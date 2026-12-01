@@ -73,6 +73,13 @@ postbacks arrive with a null user.
 - A missing check csv is logged and the monitor starts with no checks.
 - `logmsg` subscription is off by default; TorQ always subscribed.
 
+## Future work
+
+- With `connections:`ALL`, the monitor retries every process discovery lists, as TorQ did: processes
+  that are not running and rows with port 0 (one-shot processes such as a loader), which can never be
+  dialled. Each attempt logs a warning, so a short `retry` makes the log noisy. Skipping port 0 in
+  `di.torq.servers`' `register` would remove most of it.
+
 ## Example
 
 ```q

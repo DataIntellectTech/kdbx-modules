@@ -26,6 +26,9 @@ registered:0b;
 / handles subscribed to for logmsg
 subscribedhandles:0 0Ni;
 
+/ whether to subscribe to logmsg; off until processes publish log messages
+logmsgsubscriber:0b;
+
 / id of the last check request sent
 runid:0i;
 
@@ -91,8 +94,11 @@ subscribe:{[h]
   @[h;(`.ps.subscribe;`logmsg;`);{[h;e] .z.m.log[`error][`monitor;"failed to subscribe to logmsg on handle ",(string h),": ",e]}[h]];
   };
 
-/ subscribe to each live handle in hs not already subscribed to
-subscribenew:{[hs] subscribe each (hs where not null hs) except subscribedhandles;};
+subscribenew:{[hs]
+  / subscribe to logmsg on each live handle in hs not already subscribed to, if logmsgsubscriber is on
+  if[not logmsgsubscriber;:()];
+  subscribe each (hs where not null hs) except subscribedhandles;
+  };
 
 / every live connection
 livehandles:{[] exec w from .servers.SERVERS where not null w};
@@ -401,15 +407,17 @@ init:{[config;deps]
   .z.m.cleartrackinterval:named[`cleartrackinterval;astimespan`second;opt[config;`cleartrackinterval;0D01:00:00]];
   .z.m.agecheck:named[`agecheck;astimespan`second;opt[config;`agecheck;0D12:00:00]];
   .z.m.lagtime:named[`lagtime;astimespan`second;opt[config;`lagtime;0D00:01:00]];
+  .z.m.logmsgsubscriber:named[`logmsgsubscriber;cfg`asbool;opt[config;`logmsgsubscriber;0b]];
   if[registered;:.z.m.log[`info][`init;"already initialised"]];
   .z.m.registered:1b;
   inittables[];
   publishroot[];
   registerjobs deps;
   initcheck[];
-  / connect to every process, or the configured connections, and subscribe to their log messages
+  / connect to every process, or the configured connections, and subscribe to their log messages if logmsgsubscriber is on
   conns:(cfg`astoklist)opt[config;`connections;`ALL];
   (deps[`servers]`startup)[config,enlist[`connections]!enlist $[`ALL in conns;`ALL;conns]];
   subscribenew livehandles[];
-  .z.m.log[`info][`init;"initialised, ",(string count get`checkconfig)," check(s), configcsv=",string configcsv];
+  .z.m.log[`info][`init;"initialised, ",(string count get`checkconfig)," check(s), configcsv=",(string configcsv),
+    ", logmsgsubscriber=",-3!logmsgsubscriber];
   };

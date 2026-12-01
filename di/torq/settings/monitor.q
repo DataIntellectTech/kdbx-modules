@@ -15,6 +15,8 @@ agecheck:0D12:00:00
 lagtime:0D00:01:00
 / processes to connect to and collect log messages from
 connections:`ALL
+/ subscribe to every process's logmsg; off until processes publish log messages
+logmsgsubscriber:0b
 / subscribe to and check every process's heartbeats - see di.torq.heartbeat
 heartbeatsubscribeenabled:1b
 heartbeatsubscribetypes:`ALL

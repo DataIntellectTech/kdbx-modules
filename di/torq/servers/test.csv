@@ -24,6 +24,8 @@ true,0,0,q,"1=count select from handlercalls where event=`.z.pc,name=`servers",1
 comment,,,,,,,startup - connect to a live peer and a dead one
 run,0,0,q,svc.startup[svrdeps[`otherproc`deadproc]],1,1,open connections to otherproc (live) and deadproc (nothing listening) - connections+processcsv come from the config arg
 true,0,0,q,0=count svc.getservers[`selfproc],1,1,selfproc is not in connections so it is not dialled
+run,0,0,q,".servers.register[.servers.procstab;`selfproc;0b]",1,1,register this process's own proctype, as connections `ALL or discovery would
+true,0,0,q,0=count select from .servers.SERVERS where procname=`selfinst,1,1,this process's own row is never added
 true,0,0,q,1=count svc.getservers[`otherproc],1,1,otherproc connected successfully
 true,0,0,q,0=count svc.getservers[`deadproc],1,1,deadproc failed (nothing listening) so it is not live
 true,0,0,q,"warnlogged[""failed to open connection""]",1,1,the failed dial was logged at warn

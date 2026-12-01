@@ -22,10 +22,12 @@ fail,0,0,q,mon[`init][basecfg[];without`timer],1,,init without a timer dependenc
 fail,0,0,q,mon[`init][basecfg[];without`handlers],1,,init without a handlers dependency errors
 fail,0,0,q,mon[`init][basecfg[];without`servers],1,,init without a servers dependency errors
 fail,0,0,q,"mon[`init][basecfg[],enlist[`lagtime]!enlist ""junk"";mockdeps[]]",1,,an unreadable lagtime errors
+fail,0,0,q,"mon[`init][basecfg[],enlist[`logmsgsubscriber]!enlist ""junk"";mockdeps[]]",1,,an unreadable logmsgsubscriber errors
 true,0,0,q,not mpriv`registered,1,,a failed init registers nothing
 comment,0,0,q,,1,,shipped defaults
-true,0,0,q,`configcsv`configstored`runcheckinterval`checkinginterval`cleartrackinterval`agecheck`lagtime`connections`heartbeatsubscribeenabled`heartbeatsubscribetypes~key shippeddefaults[],1,,the settings file declares every tunable
+true,0,0,q,`configcsv`configstored`runcheckinterval`checkinginterval`cleartrackinterval`agecheck`lagtime`connections`logmsgsubscriber`heartbeatsubscribeenabled`heartbeatsubscribetypes~key shippeddefaults[],1,,the settings file declares every tunable
 true,0,0,q,"(""appconfig/monitorconfig.csv"";"""";0D00:00:05;0D00:00:07;0D01:00:00;0D12:00:00;0D00:01:00)~value 7#shippeddefaults[]",1,,the shipped defaults match the code defaults
+true,0,0,q,not shippeddefaults[]`logmsgsubscriber,1,,logmsg subscription is off by default
 true,0,0,q,(1b;`ALL)~shippeddefaults[]`heartbeatsubscribeenabled`heartbeatsubscribetypes,1,,the monitor subscribes to every process's heartbeats
 comment,0,0,q,,1,,init
 run,0,0,q,resetcalls[],1,,clear the log
@@ -36,6 +38,7 @@ true,0,0,q,all 2h=scheduled`mode,1,,"each rescheduled from its actual start, as 
 true,0,0,q,(();0D00:01:00;0D12:00:00)~scheduled`params,1,,checkruntime gets lagtime and cleartracker gets agecheck
 true,0,0,q,`.z.pc`.z.exit~handlers`event,1,,init registered .z.pc and .z.exit handlers
 true,0,0,q,enlist[`ALL]~startups,1,,init started connections to every process
+true,0,0,q,"logged[`info;""*logmsgsubscriber=0b""]",1,,init logs that logmsg subscription is off
 true,0,0,q,all `addcheck`copyconfig`enablecheck`disablecheck`updateconfig`forceconfig`updateconfigfammet`currentstatus`statusbyfam`timecheck`checkresulthandler`checkcount`queuecheck`truefalse`resulttrue in key `.,1,,the api is published at root for IPC callers
 true,0,0,q,all `logmsg`checkstatus`checkconfig`checktracker in tables`.,1,,the root tables exist
 true,0,0,q,3=count checkconfig,1,,"the csv row on two processes becomes two checks, plus the bad row"
@@ -164,6 +167,10 @@ true,0,0,q,1=count logmsg,1,,is not stored
 true,0,0,q,`logmsg`trade~updcalls,1,,but is passed on
 comment,0,0,q,,1,,logmsg subscriptions
 run,0,0,q,flush[],1,,clear the peer's queue
+run,0,0,q,.servers.connectcustom select from .servers.SERVERS,1,,a new connection with logmsgsubscriber off
+true,0,0,q,not PH in mpriv`subscribedhandles,1,,is not subscribed to
+true,0,0,q,"()~PH""subs""",1,,the peer received no subscription
+run,0,0,q,setpriv[`logmsgsubscriber;1b],1,,turn logmsgsubscriber on
 run,0,0,q,.servers.connectcustom select from .servers.SERVERS,1,,a new connection to the peer
 true,0,0,q,PH in mpriv`subscribedhandles,1,,is subscribed to
 true,0,0,q,"(enlist `logmsg)~PH""subs""",1,,on logmsg

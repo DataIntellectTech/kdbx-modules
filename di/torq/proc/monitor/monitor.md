@@ -5,7 +5,8 @@ The monitor process type. It does two things:
 - runs **configurable checks** against other processes on a schedule. Each check is a query sent
   asynchronously to a named process, and a result checker that judges what comes back. Results
   land in root tables that clients query over IPC.
-- **collects log messages** (`logmsg`) published by every process it connects to.
+- **collects log messages** (`logmsg`) published by every process it connects to, when
+  `logmsgsubscriber` is on.
 
 Heartbeats are not handled here. The monitor's settings turn on `di.torq.heartbeat`'s subscriber,
 which subscribes to every process's heartbeats and flags warnings and errors.
@@ -48,7 +49,8 @@ Declared in `di/torq/settings/monitor.q`; each also has the same code-side defau
 | `cleartrackinterval` | `0D01:00:00` | how often old `checktracker` rows are cleared |
 | `agecheck` | `0D12:00:00` | age at which `checktracker` rows are cleared |
 | `lagtime` | `0D00:01:00` | a check still running this long after its `nextrun` is failed |
-| `connections` | `` `ALL `` | the processes to connect to and collect log messages from |
+| `connections` | `` `ALL `` | the processes to connect to |
+| `logmsgsubscriber` | `0b` | subscribe to every connected process's `logmsg`; off until processes publish log messages |
 
 The settings file also sets `heartbeatsubscribeenabled:1b` and `heartbeatsubscribetypes:`ALL`,
 which `di.torq.heartbeat` reads.
@@ -96,7 +98,7 @@ A root `upd` wrapper stores `logmsg` rows and passes every update on to the `upd
 
 | function | description |
 |---|---|
-| `init[config;deps]` | validates deps, reads config, creates the root tables, publishes the API, registers handlers and timer jobs, loads the checks, connects and subscribes to `logmsg` |
+| `init[config;deps]` | validates deps, reads config, creates the root tables, publishes the API, registers handlers and timer jobs, loads the checks, connects, and subscribes to `logmsg` if `logmsgsubscriber` is on |
 | `addcheck[dict]` | add a check; keys `` `family`metric`process`query`resultchecker`params`period`runtime ``, type-checked |
 | `copyconfig[checkid;procname]` | add a copy of a check that runs on another process |
 | `enablecheck[checkid]` / `disablecheck[checkid]` | set whether a check runs |
@@ -139,8 +141,10 @@ A root `upd` wrapper stores `logmsg` rows and passes every update on to the `upd
   header-only csv, so it always had a file.
 - **Handles are looked up from the live server rows.** There is no attempt to reopen a dead
   connection.
-- **`logmsg` has no publisher yet.** Nothing in kdbx-modules publishes `logmsg` yet (TorQ's
-  `.lg.publish` is not ported), so the table stays empty until something does.
+- **`logmsg` subscription is off by default (`logmsgsubscriber:0b`).** Nothing in kdbx-modules
+  publishes `logmsg` yet (TorQ's `.lg.publish` is not ported). Subscribing would only make each
+  process reject the unknown table, so it stays off until log publishing exists. TorQ always
+  subscribed.
 
 ## Example
 

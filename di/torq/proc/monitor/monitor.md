@@ -70,6 +70,10 @@ postbacks arrive with a null user.
 - A check on an unconnected process fails at once with `"no handle connection"` and is retried after
   `lagtime`. TorQ recorded the same status but still sent to the null handle, leaving the check
   "running" and an unanswered `checktracker` row until the `lagtime` timeout.
+- Checks use live handles only, so a restarted process is checked again once `di.torq.servers`
+  reconnects it (its `retry`). TorQ re-dialled a dead process on every check run, which could block.
+- A result for a run no longer in `checktracker` (older than `agecheck`) is logged and ignored; TorQ
+  added a null row to `checkstatus`.
 - `copyconfig` copies the check it is given; TorQ always copied the last one.
 - A missing check csv is logged and the monitor starts with no checks.
 - `logmsg` subscription is off by default; TorQ always subscribed.

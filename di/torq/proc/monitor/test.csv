@@ -6,16 +6,16 @@ before,0,0,q,spawnpeer[],1,,start a peer q process
 comment,0,0,q,,1,,exports and dependency checks
 true,0,0,q,`init`addcheck`copyconfig`enablecheck`disablecheck`updateconfig`forceconfig`updateconfigfammet`currentstatus`statusbyfam`timecheck`version~key mon,1,,export holds the public api and version only
 true,0,0,q,(first read0 `:di/torq/proc/monitor/VERSION)~mon`version,1,,version is read from VERSION
-fail,0,0,q,mon[`addcheck] chk`peer1,1,,addcheck before init errors
-fail,0,0,q,mon[`copyconfig][1i;`peer2],1,,copyconfig before init errors
-fail,0,0,q,mon[`enablecheck] 1i,1,,enablecheck before init errors
-fail,0,0,q,mon[`disablecheck] 1i,1,,disablecheck before init errors
-fail,0,0,q,mon[`updateconfig][1i;`count;1],1,,updateconfig before init errors
-fail,0,0,q,mon[`forceconfig][1i;()!()],1,,forceconfig before init errors
-fail,0,0,q,mon[`updateconfigfammet][`f;`m;`count;1],1,,updateconfigfammet before init errors
-fail,0,0,q,mon[`currentstatus] 0Ni,1,,currentstatus before init errors
-fail,0,0,q,mon[`statusbyfam] `,1,,statusbyfam before init errors
-fail,0,0,q,mon[`timecheck] 0D00:00:01,1,,timecheck before init errors
+true,0,0,q,initerr {mon[`addcheck] chk`peer1},1,,addcheck before init signals the init guard
+true,0,0,q,initerr {mon[`copyconfig][1i;`peer2]},1,,copyconfig before init signals the init guard
+true,0,0,q,initerr {mon[`enablecheck] 1i},1,,enablecheck before init signals the init guard
+true,0,0,q,initerr {mon[`disablecheck] 1i},1,,disablecheck before init signals the init guard
+true,0,0,q,initerr {mon[`updateconfig][1i;`count;1]},1,,updateconfig before init signals the init guard
+true,0,0,q,initerr {mon[`forceconfig][1i;()!()]},1,,forceconfig before init signals the init guard
+true,0,0,q,initerr {mon[`updateconfigfammet][`f;`m;`count;1]},1,,updateconfigfammet before init signals the init guard
+true,0,0,q,initerr {mon[`currentstatus] 0Ni},1,,currentstatus before init signals the init guard
+true,0,0,q,initerr {mon[`statusbyfam] `},1,,statusbyfam before init signals the init guard
+true,0,0,q,initerr {mon[`timecheck] 0D00:00:01},1,,timecheck before init signals the init guard
 fail,0,0,q,mon[`init][basecfg[];()],1,,init with deps that are not a dict errors
 fail,0,0,q,mon[`init][basecfg[];without`log],1,,init without a log dependency errors
 fail,0,0,q,mon[`init][basecfg[];without`timer],1,,init without a timer dependency errors
@@ -24,6 +24,7 @@ fail,0,0,q,mon[`init][basecfg[];without`servers],1,,init without a servers depen
 fail,0,0,q,"mon[`init][basecfg[],enlist[`lagtime]!enlist ""junk"";mockdeps[]]",1,,an unreadable lagtime errors
 fail,0,0,q,"mon[`init][basecfg[],enlist[`logmsgsubscriber]!enlist ""junk"";mockdeps[]]",1,,an unreadable logmsgsubscriber errors
 true,0,0,q,not mpriv`registered,1,,a failed init registers nothing
+true,0,0,q,initerr {mon[`currentstatus] 0Ni},1,,the init guard still holds after a failed init
 comment,0,0,q,,1,,shipped defaults
 true,0,0,q,`configcsv`configstored`runcheckinterval`checkinginterval`cleartrackinterval`agecheck`lagtime`connections`logmsgsubscriber`heartbeatsubscribeenabled`heartbeatsubscribetypes~key shippeddefaults[],1,,the settings file declares every tunable
 true,0,0,q,"(""appconfig/monitorconfig.csv"";"""";0D00:00:05;0D00:00:07;0D01:00:00;0D12:00:00;0D00:01:00)~value 7#shippeddefaults[]",1,,the shipped defaults match the code defaults
@@ -49,8 +50,9 @@ true,0,0,q,3=count checkstatus,1,,each check has a status row
 true,0,0,q,"logged[`error;""failed to parse param value from config file at row 1*""]",1,,the unparseable params were logged
 true,0,0,q,"logged[`error;""all param values must have type dictionary*""]",1,,and the non-dictionary params
 comment,0,0,q,,1,,init is idempotent
-run,0,0,q,mon[`init][basecfg[];mockdeps[]],1,,a second init
+run,0,0,q,"mon[`init][basecfg[],enlist[`lagtime]!enlist 0D00:05;mockdeps[]]",1,,a second init with a different lagtime
 true,0,0,q,3=count scheduled,1,,adds no timer jobs
+true,0,0,q,0D00:01~mpriv`lagtime,1,,and changes no settings
 true,0,0,q,2=count handlers,1,,registers no handlers
 true,0,0,q,3=count checkconfig,1,,and does not reload the csv
 comment,0,0,q,,1,,config csv
@@ -127,6 +129,11 @@ run,0,0,q,"update resultchecker:enlist""{[p;r] 1}"" from `checkconfig where chec
 run,0,0,q,`checktracker insert (102i;.z.p;0Np;0Nn;4i;0Nh;()),1,,a tracked request
 run,0,0,q,checkresulthandler `runid`executiontime`status`result!(102i;0D;1h;5),1,,a result
 true,0,0,q,"(0h;""resultchecker function did not return a dictionary"")~statusof[4i]`status`result",1,,fails the check
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,checkresulthandler `runid`executiontime`status`result!(999i;0D;1h;5),1,,a result for a runid no longer tracked
+true,0,0,q,not any null exec checkid from checkstatus,1,,adds no null checkstatus row
+true,0,0,q,not 999i in exec runid from checktracker,1,,nor a tracker row
+true,0,0,q,"logged[`warn;""ignoring result for cleared runid 999""]",1,,and is logged
 comment,0,0,q,,1,,checkruntime and cleartracker
 run,0,0,q,"update running:1h,nextrun:.z.p-0D00:02 from `checkstatus where checkid=4i",1,,check 4 running 2 minutes past nextrun
 run,0,0,q,"update running:1h,nextrun:.z.p from `checkstatus where checkid=1i",1,,check 1 just started
@@ -144,7 +151,10 @@ true,0,0,q,`checkid`family`metric`process`status`timerstatus`running`result~cols
 true,0,0,q,(enlist 4i)~exec checkid from mon[`statusbyfam] `fam,1,,statusbyfam of a family
 true,0,0,q,5=count mon[`statusbyfam] `,1,,statusbyfam of null is every check
 true,0,0,q,`medtime`loadstatus~cols mon[`timecheck] 0D00:01,1,,timecheck columns
-true,0,0,q,first exec loadstatus from mon[`timecheck] 0D00:01,1,,network time is under a minute
+run,0,0,q,"update executiontime:0D,totaltime:0D00:00:01 from `checkstatus",1,,every check took 1s of network time
+true,0,0,q,0D00:00:01~first exec medtime from mon[`timecheck] 0D00:01,1,,the median is 1s
+true,0,0,q,first exec loadstatus from mon[`timecheck] 0D00:00:02,1,,under 2s
+true,0,0,q,not first exec loadstatus from mon[`timecheck] 0D00:00:00.5,1,,not under 0.5s
 comment,0,0,q,,1,,result checkers
 true,0,0,q,1h~first checkcount[`varname`count`cond!(`t;1;`morethan);enlist[`result]!enlist 5],1,,checkcount morethan passes
 true,0,0,q,0h~first checkcount[`varname`count`cond!(`t;9;`morethan);enlist[`result]!enlist 5],1,,checkcount morethan fails
@@ -182,8 +192,9 @@ comment,0,0,q,,1,,stored config
 run,0,0,q,"setpriv[`storedconfig;`$"":"",FIXDIR,""/stored""]",1,,point the stored config at the fixture dir
 run,0,0,q,handler[`.z.exit] 0,1,,the process exits
 true,0,0,q,"(get`checkconfig)~get `$"":"",FIXDIR,""/stored""",1,,checkconfig is saved
+run,0,0,q,delete from `checkconfig where checkid=5i,1,,drop check 5
 true,0,0,q,"mpriv[`readstoredconfig] `$"":"",FIXDIR,""/stored""",1,,a stored config reads
-true,0,0,q,5=count checkconfig,1,,upserting its checks by checkid
+true,0,0,q,5i in exec checkid from checkconfig,1,,restoring check 5 from the stored file
 true,0,0,q,"not mpriv[`readstoredconfig] `$"":"",FIXDIR,""/nosuch""",1,,a missing stored config returns false
 true,0,0,q,not mpriv[`readstoredconfig] `,1,,a null stored config returns false
 after,0,0,q,teardown[],1,,stop the peer and remove the fixture dir

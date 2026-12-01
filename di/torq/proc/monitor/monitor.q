@@ -282,6 +282,7 @@ judge:{[conf;row]
 
 / the postback target
 checkresulthandler:{[x]
+  if[not x[`runid] in exec runid from `checktracker;:.z.m.log[`warn][`checkresult;"ignoring result for cleared runid ",string x`runid]];
   row:((enlist`runid)#x),((get`checktracker) x`runid),(enlist[`receivetime]!enlist .z.p),`executiontime`status`result#x;
   `checktracker upsert row;
   conf:(get`checkconfig) row`checkid;
@@ -384,7 +385,7 @@ init:{[config;deps]
   if[not `timer in key deps;'"di.torq.proc.monitor: timer dependency is required - see di.timer"];
   if[not `handlers in key deps;'"di.torq.proc.monitor: handlers dependency is required - see di.torq.handlers"];
   if[not `servers in key deps;'"di.torq.proc.monitor: servers dependency is required - see di.torq.servers"];
-  .z.m.log:deps`log;
+  if[registered;:deps[`log][`info][`init;"already initialised"]];
   / defaults match di/torq/settings/monitor.q
   .z.m.configcsv:optpath[(cfg`apphome)[];opt[config;`configcsv;"appconfig/monitorconfig.csv"]];
   .z.m.storedconfig:optpath[(cfg`datahome)[];opt[config;`configstored;""]];
@@ -394,7 +395,8 @@ init:{[config;deps]
   .z.m.agecheck:named[`agecheck;astimespan`second;opt[config;`agecheck;0D12:00:00]];
   .z.m.lagtime:named[`lagtime;astimespan`second;opt[config;`lagtime;0D00:01:00]];
   .z.m.logmsgsubscriber:named[`logmsgsubscriber;cfg`asbool;opt[config;`logmsgsubscriber;0b]];
-  if[registered;:.z.m.log[`info][`init;"already initialised"]];
+  / set last, as it marks init done for requireinit
+  .z.m.log:deps`log;
   .z.m.registered:1b;
   inittables[];
   publishroot[];

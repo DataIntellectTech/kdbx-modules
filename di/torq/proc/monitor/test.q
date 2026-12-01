@@ -5,6 +5,8 @@ FIXDIR:"/tmp/di_monitor_k4unit_fixture";
 / a private module function or variable, for white-box tests
 mpriv:{[f] get ` sv `.m.di.0torq.0proc.0monitor,f};
 setpriv:{[f;v] (` sv `.m.di.0torq.0proc.0monitor,f) set v;};
+/ f signals the module's init guard, not some other error
+initerr:{[f] 1b~@[f;::;{x like "*init must be called*"}]};
 
 / capturing logger
 calls:([]lvl:`symbol$();ctx:`symbol$();msg:());

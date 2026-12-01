@@ -1,12 +1,8 @@
-/ di.torq.proc.monitor - runs configurable checks against other processes and collects their log messages;
-/ heartbeats are subscribed to and checked by di.torq.heartbeat; see monitor.md
+/ di.torq.proc.monitor - scheduled checks against other processes; see monitor.md
 
-/ shared config helpers - see di.util.cfg
 cfg:use`di.util.cfg;
 named:cfg`named;
 astimespan:cfg`astimespan;
-
-/ async query with a postback - see di.asyncutil
 asyncutil:use`di.asyncutil;
 
 opt:{[config;k;dflt] $[k in key config;config k;dflt]};
@@ -14,103 +10,96 @@ opt:{[config;k;dflt] $[k in key config;config k;dflt]};
 / has init run? traps a read of .z.m.log, which only init sets
 initialised:{[] @[{.z.m.log;1b};::;{[e] 0b}]};
 
-/ signal if an exported function is called before init
+/ signal if called before init
 requireinit:{[ctx]
   if[not initialised[];
     '"di.torq.proc.monitor: ",string[ctx],": init must be called before any other function"];
   };
 
-/ root tables, handlers, hooks and timer jobs are set up once per process
+/ root tables, handlers, hooks and timer jobs are set up once
 registered:0b;
 
-/ handles subscribed to for logmsg
 subscribedhandles:0 0Ni;
 
-/ whether to subscribe to logmsg; off until processes publish log messages
+/ off until processes publish logmsg
 logmsgsubscriber:0b;
 
-/ id of the last check request sent
 runid:0i;
 
-/ --- root tables -----------------------------------------------------------------------------
-/ these live at root so IPC clients can query them; module code reaches them by symbol only
+/ --- root tables: at root for IPC clients, so module code reaches them by symbol only ---------
 
-/ log messages published by other processes
 logmsgschema:([]time:`timestamp$();sym:`symbol$();proctype:`symbol$();host:`symbol$();loglevel:`symbol$();id:`symbol$();message:());
 
-/ the result of the last run of each check
+/ the last result of each check
 checkstatusschema:(
   [checkid:`int$()]
-  family:`symbol$();             / the family of checks
-  metric:`symbol$();             / the specific check
-  process:`symbol$();            / the process it runs on
-  lastrun:`timestamp$();         / when it last ran
-  nextrun:`timestamp$();         / when it next runs
+  family:`symbol$();
+  metric:`symbol$();
+  process:`symbol$();
+  lastrun:`timestamp$();
+  nextrun:`timestamp$();
   status:`short$();              / 1 passed, 0 failed
-  executiontime:`timespan$();    / time the query took on the target
+  executiontime:`timespan$();    / on the target
   totaltime:`timespan$();        / execution plus network and queue time
-  timerstatus:`short$();         / 1 if it ran within its runtime
-  running:`short$();             / 1 while a request is in flight
+  timerstatus:`short$();         / 1 if it ran within runtime
+  running:`short$();
   result:());                    / error message
 
-/ the checks to run
 checkconfigschema:(
   [checkid:`int$()]
-  family:`symbol$();             / the family of checks
-  metric:`symbol$();             / the specific check
-  process:`symbol$();            / the process it runs on
-  query:();                      / query to run, as a string
-  resultchecker:();              / name of the function that judges the result, as a string
-  params:();                     / dictionary passed to the query and the resultchecker
-  period:`timespan$();           / how often to run it
+  family:`symbol$();
+  metric:`symbol$();
+  process:`symbol$();
+  query:();                      / string
+  resultchecker:();              / function name, as a string
+  params:();                     / dictionary
+  period:`timespan$();
   runtime:`timespan$();          / how long it should take
-  active:`boolean$());           / whether it runs
+  active:`boolean$());
 
-/ check requests in flight or recently returned
+/ requests sent and their raw results
 checktrackerschema:(
   [runid:`u#`int$()]
-  sendtime:`timestamp$();        / when the request was sent
-  receivetime:`timestamp$();     / when the result came back
-  executiontime:`timespan$();    / time the query took on the target
-  checkid:`int$();               / the check that was run
-  status:`short$();              / 1 succeeded, 0 failed
-  result:());                    / the result
+  sendtime:`timestamp$();
+  receivetime:`timestamp$();
+  executiontime:`timespan$();
+  checkid:`int$();
+  status:`short$();
+  result:());
 
-/ create the root tables
 inittables:{[]
   @[`.;`logmsg;:;logmsgschema];
   @[`.;`checkstatus;:;checkstatusschema];
   @[`.;`checkconfig;:;checkconfigschema];
   @[`.;`checktracker;:;checktrackerschema];
-  / a placeholder row so the result column does not take the type of the first result
+  / placeholder row so result stays a general list
   `checktracker insert (0Ni;0Np;0Np;0Nn;0Ni;0Nh;());
   };
 
 / --- log message subscriptions ----------------------------------------------------------------
 
-/ subscribe to logmsg on handle h; a failure is logged
+/ subscribe to logmsg on h; a failure is logged, not signalled
 subscribe:{[h]
   .z.m.subscribedhandles,:h;
   @[h;(`.ps.subscribe;`logmsg;`);{[h;e] .z.m.log[`error][`monitor;"failed to subscribe to logmsg on handle ",(string h),": ",e]}[h]];
   };
 
 subscribenew:{[hs]
-  / subscribe to logmsg on each live handle in hs not already subscribed to, if logmsgsubscriber is on
+  / subscribe to new live handles in hs; a no-op while logmsgsubscriber is off
   if[not logmsgsubscriber;:()];
   subscribe each (hs where not null hs) except subscribedhandles;
   };
 
-/ every live connection
 livehandles:{[] exec w from .servers.SERVERS where not null w};
 
-/ the .servers.connectcustom wrap: subscribe to newly connected processes, then run the wrapped hook
+/ wraps .servers.connectcustom
 connectcustom:{[f;connectiontab]
   .z.m.log[`info][`monitor;"created outgoing connections"];
   subscribenew connectiontab`w;
   f connectiontab;
   };
 
-/ the .servers.addprocscustom wrap: connect to processes discovery reports, subscribe to them, then run the wrapped hook
+/ wraps .servers.addprocscustom: connect now, as servers only registers processes discovery reports
 addprocscustom:{[f;connectiontab;procs]
   .z.m.log[`info][`monitor;"received process update from discovery service for process of type "," " sv string procs,()];
   .servers.retry[];
@@ -118,7 +107,7 @@ addprocscustom:{[f;connectiontab;procs]
   f[connectiontab;procs];
   };
 
-/ the root upd wrap: store logmsg rows, then run the wrapped upd
+/ wraps root upd
 upd:{[f;t;x]
   if[t=`logmsg;`logmsg insert x];
   f[t;x];
@@ -126,10 +115,10 @@ upd:{[f;t;x]
 
 / --- check config ----------------------------------------------------------------------------
 
-/ one row per process for rows whose process column lists several
+/ one row per process in a row's process list
 duplicateconfig:{[t] @[t where count each t`process;`process;:;raze t`process]};
 
-/ read the check csv (pipe delimited); a missing file is logged and leaves no checks
+/ read the pipe-delimited check csv; a missing file is logged and leaves no checks
 readmonitoringconfig:{[file]
   .z.m.log[`info][`readconfig;"reading monitoring config from ",string file:hsym file];
   if[()~key file;:.z.m.log[`error][`readconfig;"failed to load monitoring configuration file: ",(string file)," not found"]];
@@ -141,13 +130,13 @@ readmonitoringconfig:{[file]
   addconfig duplicateconfig update params:p,process:`$";" vs/: process from c;
   };
 
-/ the params value of csv row i; a value that does not parse is logged
+/ parse csv row i's params; a failure is logged
 parseparams:{[s;i]
   @[value;s;{[s;i;e]
     .z.m.log[`error][`readconfig;"failed to parse param value from config file at row ",(string i)," with definition ",s,": ",e]}[s;i]]
   };
 
-/ read a stored checkconfig; 0b if file is null or absent, signals if it cannot be read
+/ 0b if file is null or absent; signals if it cannot be read
 readstoredconfig:{[file]
   if[null file;
     .z.m.log[`info][`readconfig;"supplied stored config file location is null: not attempting to read stored config"];
@@ -160,19 +149,19 @@ readstoredconfig:{[file]
   1b
   };
 
-/ write checkconfig to file; a null file is skipped
+/ a null file is skipped
 saveconfig:{[file]
   if[null file;:()];
   .z.m.log[`info][`saveconfig;"saving stored config to ",string file:hsym file];
   .[set;(file;get`checkconfig);{'"failed to write config file to ",(string x),": ",y}file];
   };
 
-/ load checks from the stored config if there is one, otherwise from the csv
+/ the stored config if there is one, otherwise the csv
 initcheck:{[]
   if[not readstoredconfig storedconfig;readmonitoringconfig configcsv];
   };
 
-/ add a table of checks to checkconfig and seed their checkstatus rows; checkid and active are filled when absent
+/ add checks and seed their status rows; checkid and active are filled when absent
 addconfig:{[x]
   nextcheckid:1i+0i|exec max checkid from `checkconfig;
   if[not `checkid in cols x;x:update checkid:nextcheckid+til count x from x];
@@ -185,7 +174,7 @@ addconfig:{[x]
     from x;
   };
 
-/ add one check from a dictionary of family, metric, process, query, resultchecker, params, period and runtime
+/ add one check from a dictionary, validating its keys and types
 addcheck:{[checkdict]
   requireinit[`addcheck];
   if[not 99h=type checkdict;'"input must be a dictionary"];
@@ -198,14 +187,14 @@ addcheck:{[checkdict]
   addconfig enlist req#checkdict;
   };
 
-/ add a copy of check cid that runs on process newproc
+/ copy check cid to run on newproc
 copyconfig:{[cid;newproc]
   requireinit[`copyconfig];
   if[not cid in exec checkid from `checkconfig;'"supplied checkid doesn't exist in checkconfig table"];
   addcheck update process:newproc from delete checkid from exec from `checkconfig where checkid=cid;
   };
 
-/ set whether check cid is active
+/ set whether check cid runs
 togglecheck:{[cid;status]
   requireinit[`togglecheck];
   if[not cid in exec checkid from `checkconfig;'"checkid ",(string cid)," doesn't exist"];
@@ -215,7 +204,7 @@ togglecheck:{[cid;status]
 disablecheck:togglecheck[;0b];
 enablecheck:togglecheck[;1b];
 
-/ set one params value of check cid; the key must exist and the new value must have the same type
+/ set one params value; the key must exist and the type must match
 updateconfig:{[cid;paramkey;newval]
   requireinit[`updateconfig];
   if[not cid in exec checkid from `checkconfig;'"supplied checkid doesn't exist in checkconfig table"];
@@ -226,7 +215,7 @@ updateconfig:{[cid;paramkey;newval]
   .[`checkconfig;(cid;`params;paramkey);:;newval];
   };
 
-/ replace the whole params dictionary of check cid, without checking its keys or types
+/ replace params unchecked
 forceconfig:{[cid;newconfig]
   requireinit[`forceconfig];
   if[not cid in exec checkid from `checkconfig;'"supplied checkid doesn't exist in checkconfig table"];
@@ -234,7 +223,7 @@ forceconfig:{[cid;newconfig]
   .[`checkconfig;(cid;`params);:;newconfig];
   };
 
-/ updateconfig for the first check with family f and metric m
+/ updateconfig on the first check with family f and metric m
 updateconfigfammet:{[f;m;paramkey;newval]
   requireinit[`updateconfigfammet];
   if[0=count cid:exec checkid from `checkconfig where family=f,metric=m;
@@ -244,23 +233,23 @@ updateconfigfammet:{[f;m;paramkey;newval]
 
 / --- running checks --------------------------------------------------------------------------
 
-/ the live handle to the process named procname, or null
+/ live handle to procname pn, or null
 gethandle:{[pn] exec first w from .servers.SERVERS where procname=pn,not null w};
 
-/ run on the target: evaluate the query with its params and return the run id, execution time, status and result
+/ evaluated on the target
 remotecheck:{[q;id]
   start:.z.p;
   (`runid`executiontime!(id;.z.p-start)),`status`result!@[{(1h;value x)};q;{(0h;x)}]
   };
 
-/ record a check whose process has no connection; it is retried after lagtime, as TorQ's timeout of the unsent request did
+/ fail without sending; retried after lagtime, as TorQ's timeout of the unsent request did
 nohandle:{[c]
   .z.m.log[`warn][`runcheck;"no handle connection to ",(string c`process)," for checkid ",string c`checkid];
   `checkstatus upsert (enlist[`checkid]!enlist c`checkid),
     `status`timerstatus`running`result`nextrun!(0h;0h;0h;"no handle connection";.z.p+lagtime);
   };
 
-/ send one check, a checkconfig row, to its process; the result comes back to checkresulthandler
+/ send a checkconfig row; the result posts back to checkresulthandler
 runcheck:{[c]
   .z.m.runid+:1i;
   if[null h:gethandle c`process;:nohandle c];
@@ -270,18 +259,18 @@ runcheck:{[c]
   update running:1h from `checkstatus where checkid=c`checkid;
   };
 
-/ run each active check that is due and not already running
+/ send active checks that are due and not running
 runnow:{[]
   due:exec checkid from `checkstatus where .z.p>nextrun,not running=1h;
   runcheck each 0!select from `checkconfig where active,checkid in due;
   };
 
-/ fail checks still running more than n past their nextrun
+/ fail checks still running n past nextrun
 checkruntime:{[n]
   update status:0h,timerstatus:0h,running:0h from `checkstatus where running=1h,n<.z.p-nextrun;
   };
 
-/ judge a successful result with the check's resultchecker; its status is and-ed in and its message replaces the result
+/ apply the check's resultchecker to a successful result
 judge:{[conf;row]
   r:@[value;(conf`resultchecker;conf`params;row);{[row;e]
     `status`result!(0b;"failed to run result checker for runid ",(string row`runid)," and checkid ",(string row`checkid),": ",e)}[row]];
@@ -291,7 +280,7 @@ judge:{[conf;row]
   row
   };
 
-/ the postback target, published at root: store a returned result in checktracker and checkstatus
+/ the postback target
 checkresulthandler:{[x]
   row:((enlist`runid)#x),((get`checktracker) x`runid),(enlist[`receivetime]!enlist .z.p),`executiontime`status`result#x;
   `checktracker upsert row;
@@ -303,36 +292,33 @@ checkresulthandler:{[x]
       row`executiontime;row[`receivetime]-row`sendtime;`short$conf[`runtime]>row`executiontime;0h;row`result);
   };
 
-/ delete checktracker rows sent more than age ago
 cleartracker:{[age] delete from `checktracker where age<.z.p-sendtime;};
 
 / --- status queries --------------------------------------------------------------------------
 
-/ the median network and queue time of the checks, and whether it is under n
+/ median network and queue time, and whether it is under n
 timecheck:{[n]
   requireinit[`timecheck];
   select medtime,loadstatus:n>medtime from select medtime:`timespan$med totaltime-executiontime from `checkstatus
   };
 
-/ the status of checks c, or of all checks if c is null
+/ status of checks c, or all if null
 currentstatus:{[c]
   requireinit[`currentstatus];
   if[all null c;:select checkid,family,metric,process,status,timerstatus,running,result from `checkstatus];
   select checkid,family,metric,process,status,timerstatus,running,result from `checkstatus where checkid in c
   };
 
-/ checkstatus for families f, or all, ordered by status then timerstatus
+/ checkstatus for families f, or all if null, failures first
 statusbyfam:{[f]
   requireinit[`statusbyfam];
   if[all null f;:`status`timerstatus xasc select from `checkstatus];
   `status`timerstatus xasc select from `checkstatus where family in f
   };
 
-/ --- result checkers -------------------------------------------------------------------------
-/ a check's resultchecker is a function name, resolved at root, taking p, the check's params, and r, the result row,
-/ and returning `status`result!(status;message); these four are published at root
+/ --- result checkers: named in the csv, resolved at root; f[params;resultrow] -> `status`result ---
 
-/ the result is more than or less than p`count, per p`cond
+/ result more or less than p`count, per p`cond
 checkcount:{[p;r]
   if[`morethan=p`cond;
     if[p[`count]<r`result;:`status`result!(1h;"")];
@@ -342,13 +328,13 @@ checkcount:{[p;r]
     :`status`result!(0h;"variable ",(string p`varname)," has count of ",(string r`result)," but should be less than ",string p`count)];
   };
 
-/ no subscriber queue is longer than p`count
+/ no subscriber queue longer than p`count
 queuecheck:{[p;r]
   if[not count where any each r[`result]>p`count;:`status`result!(1h;"")];
   `status`result!(0h;"There are slow subscribers to publisher that have message queues longer than ",string p`count)
   };
 
-/ the result is true or false, per p`cond
+/ result true or false, per p`cond
 truefalse:{[p;r]
   if[`true=p`cond;
     if[1b=r`result;:`status`result!(1h;"")];
@@ -358,7 +344,7 @@ truefalse:{[p;r]
     :`status`result!(0h;"variable ",(string p`varname),"is returning true, but should return false")];
   };
 
-/ the result equals p`result
+/ result equals p`result
 resulttrue:{[p;r]
   if[r[`result]=p`result;:`status`result!(1h;"")];
   `status`result!(0h;"The variable ",(string p`varname),"is returning ",(string r`result)," but should be returning ",string p`result)
@@ -366,11 +352,11 @@ resulttrue:{[p;r]
 
 / --- init ------------------------------------------------------------------------------------
 
-/ the functions and tables IPC clients call by name, as in TorQ
+/ called by name over IPC, as in TorQ
 rootapi:`addcheck`copyconfig`disablecheck`enablecheck`updateconfig`forceconfig`updateconfigfammet,
   `currentstatus`statusbyfam`timecheck`checkresulthandler`checkcount`queuecheck`truefalse`resulttrue;
 
-/ publish the api at root, and wrap upd and the .servers connection hooks
+/ publish the api and wrap upd and the .servers hooks
 publishroot:{[]
   {@[`.;x;:;.z.m x]} each rootapi;
   @[`.;`upd;:;upd@[value;`..upd;{{[t;x]}}]];
@@ -378,7 +364,7 @@ publishroot:{[]
   set[`.servers.addprocscustom;addprocscustom@[value;`.servers.addprocscustom;{{[x;y]}}]];
   };
 
-/ register the .z.pc and .z.exit handlers and the three timer jobs
+/ .z.pc and .z.exit handlers and the three timer jobs
 registerjobs:{[deps]
   register:deps[`handlers]`register;
   register[`.z.pc;`;`monitor;0j;{if[x;.z.m.subscribedhandles:subscribedhandles except x]}];
@@ -389,7 +375,7 @@ registerjobs:{[deps]
   addjob[`monitorcleartracker;cleartracker;agecheck;cleartrackinterval;2h;enlist[`description]!enlist "delete rows if over certain age"];
   };
 
-/ resolve a path setting under base; empty or null means no file
+/ empty or null means no file
 optpath:{[base;x] $[0=count s:$[-11h=type x;string x;x];`;hsym `$(cfg`resolvedir)[base;s]]};
 
 init:{[config;deps]
@@ -414,7 +400,6 @@ init:{[config;deps]
   publishroot[];
   registerjobs deps;
   initcheck[];
-  / connect to every process, or the configured connections, and subscribe to their log messages if logmsgsubscriber is on
   conns:(cfg`astoklist)opt[config;`connections;`ALL];
   (deps[`servers]`startup)[config,enlist[`connections]!enlist $[`ALL in conns;`ALL;conns]];
   subscribenew livehandles[];

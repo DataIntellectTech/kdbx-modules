@@ -8,6 +8,31 @@ policy permits; each such change is marked **behaviour**.
 The contract agenticq builds on: everything an agent's tooling needs from the process that
 enforces the policy. Each is general, and an existing client sees no difference.
 
+- **A compiler runs its own plans** (`executors`). Given the executor of each class, a planner
+  answers a gateway's `execasr` itself: it compiles the query, sends the sealed plan to its
+  executor (a plan of steps all at once, joined here), and finalizes the attested result, by
+  deferred response for a sync request and by reply for an async one, so it waits on nothing. A
+  client sends one message whatever the estate. The orchestration was agenticq's; every client
+  now has it.
+- **`locate`** - where in a query q's own error is, the failing part with a caret under it - is
+  qsp's, as a function and an api call. Served, each part is evaluated by the evaluator queries
+  are, so it works in front of a gateway too. It was agenticq's, and worked only in-process.
+- **`bin/serve.q`**: one launcher for a policy on a port, the data in the process (`-db`,
+  `-example`) or evaluated in another (`-gw`, with `-cache`), with gateway logins, the export group
+  and any setting from the command line. Replaces `examples/gateway/policy.q`.
+- **`di.qsp.cache`** (from agenticq): results by the md5 of the rewrite, in front of a gateway.
+  **`estate/exec.q`** (from agenticq's ticker example): the executor's handler. The gateway and
+  ticker examples, the estate design (`docs/estate.md`, `docs/gateway.md`) and the agenticq eval
+  scorers (`examples/agents/eval/agenticq/`) came with them.
+- **`bin/test.q` runs every suite**, each in its own process: di.qsp, and cache, locate and estate,
+  which keep their own `test.csv`.
+- **`xrank` is permitted** (**behaviour**), and pure: quantile buckets, `4 xrank x` by a group.
+  Without it an agent wrote `4&floor 4*rank x`, which puts all but one value in bucket 4. The
+  primer shows the technique.
+- **A column named for a table says rename it.** An inner select's alias that shares a table's
+  name (`orders:count i`) is dropped, as any alias that shadows a server name is; reading it back
+  now says "orders is a column this query names, but that name is taken on this server - rename
+  it", where it said "orders can only be used as the table of a select".
 - **Refusals as data.** `classify[m]` gives a refusal message's `code`
   (`family.reason`, the family the rule that explains it), its `kind`
   (`permission`, `shape`, `limit` or `runtime`) and its `subject`. `validate`
@@ -17,6 +42,101 @@ enforces the policy. Each is general, and an existing client sees no difference.
   form: `session`, `turn`, `question`, `model`, `client`, and for a query an
   agent's tooling corrected, `original` and `fixes`. It is checked, recorded in
   new audit columns, and never interpreted. A user's own login may not send it.
+- **Compile and finalize.** `run` is three steps: `compile[p;u;q]` makes every check that needs
+  no data and returns a plan, whose `expr` evaluates anywhere that holds the data, and
+  `finalize[p;plan;v;ctx]` issues the receipt and records the decision. The bounds on a result
+  (`mingroup`, `maxsize`, `maxrows`) travel in `expr` as a function that uses nothing of qsp, so
+  the handler that was there before `serve` (a gateway's) applies them, and an oversized result
+  is never sent. **behaviour:** that handler is now handed `(eval;expr)`, not `(eval;tree)`, and
+  `mingroup`'s refusals of a query's shape come before evaluation. `estimate` counts through the
+  same handler, so it works in a process that holds only the policy.
+- **defs.q loads with the policy.** `fromfiles` and `check` load a policy
+  directory's `defs.q` before its CSVs, so a policy whose filters call its own
+  functions loads anywhere, with no `-init`. A `defs.q` that fails to load is a
+  problem with the policy.
+- **Lookups run as the filter is applied.** **behaviour:** a filter's call of a
+  function defined in the process, with data for arguments
+  (`allowedsyms[`carol]`), is evaluated as the query is rewritten, and its
+  result goes into the tree as data, so the query runs where the function is
+  not defined. A call that cannot run here stays a call, as before.
+- **Sub-selects in filters.** A filter may hold `x in exec x from select x
+  from t where ...` over another policy table. It is given the query's own
+  constraints on the partition column, so it reads the same partitions.
+  **behaviour:** `column in (a select)` is now placed like any comparison,
+  rather than kept where it was written, so the partition constraint leads.
+- **Plans for an estate's processes.** `planner`, `plan`, `finalizeplan`,
+  `failplan` (`plan/init.q`): a qsp holding only the policy compiles a query,
+  splits it across the processes a catalogue names (today on an RDB, history on
+  an HDB) and seals it with an HMAC plan key per executor class. The executor
+  checks the seal, runs it and needs no qsp; the receipt and the audit record are
+  made here. A query over several processes is planned as steps, one per
+  process, and a glue that joins their values. A read over today and earlier
+  days splits when it is a plain select or grouped by date. An RDB's table is
+  read as it is, its date constraints decided at compile time and the column
+  given as `d+0*i` where used, not copied with the column added. Executors
+  attest their results and `finalize` checks them, evaluating a plan's glue
+  itself (`attest`, `signedresults`); a plan is finalized once and not after
+  `finalgrace`; issued plans are recorded as `planned`; `auditsink`; the audit log
+  is cut back to `auditmax` in batches, not copied on every decision once full. `statsfn`, `stats`,
+  `sources`: each source reports its memory, limits and table rows, and estimate
+  on a planner is made from the reports. `reader`: estimate counts each read
+  where its rows are, live. `held` and `estate`: what each
+  process holds, read from it. Refusals `plan.split`, `plan.subselect`,
+  `plan.processes` and `plan.executors` (kind `shape`), `plan.unplaced` and
+  `plan.executor`.
+- **The primer is written on a made-up schema** (`execs`, `bbo`, `parents`, `book`,
+  `refdata`), so it names nothing in a real database: on a deployment over the example equities
+  schema it told every user the names of columns they could not see. Its introduction lists the
+  schema and says to use the names `describe` gives. `examples/primer/check.q` builds that schema
+  as a small partitioned HDB and runs every example through qsp with `requirepartition` on; the
+  test suite runs it, as `examples/equities/hdb.q` checked the primer before.
+- **`told[p;u]`: what a user's brief tells them, and what it withholds.** Table descriptions,
+  column descriptions and terms, given and withheld, each withheld one by name.
+  `bin/policy.q` prints it for every user, so a reviewer signs off what each role can learn as
+  well as what it can query. The large equities example's wording was adjusted where only a word
+  ("price", a table's name) withheld a description a user should keep.
+- **A parse refusal names the bracket at fault.** `not valid q ())` now goes on to say which
+  bracket does not pair and where: one closed by the wrong kind (`aj[` closed by `)`), one
+  closing nothing, or one never closed. Brackets in strings are not counted.
+- **Descriptions and terms tell a user only of what they can read.** **behaviour:** `describe`
+  (and `brief`, and the terms `termquery` runs) gives a table's description only to a user who
+  reads the whole table, every column and every row; withholds a column description, or a term,
+  that names - as a whole word - a column the user cannot see in a table they read, or a table
+  they cannot read; and gives a term only when every column its example query reads, as q parses
+  it, is granted (a term without one, only to a user who reads its tables in full). A partial
+  reader was told of hidden columns, and of whole-table row counts, through them.
+- **Every swap in one place (`core/swaps.q`).** The wrappers qsp puts in place of q functions -
+  `notsafe`, `ascsafe`, `descsafe` and `findsafe`, swapped as the walker checks the tree, and
+  `asofsafe` and `wjsafe`, swapped only in what runs - are defined together, in a `registry`
+  (`qsp.swaps`) of what each replaces and where. Nothing a query does changed: the rewritten
+  text, the expression run and the result are byte-for-byte the same on queries using every swap,
+  and the hardening campaign's checks are unchanged.
+- **As-of joins prepared for speed and correctness.** `aj`, `aj0`, `ajf` and `ajf0` are captured
+  by value when qsp loads (it checks `.Q.ajf0` is there), and every call in a query is rewritten to
+  `asofsafe` projected on the original - self-contained, so it runs on an executor without qsp.
+  Column names are not assumed: the last key is the as-of column. An exact key holding one value
+  on both sides (a day's `date`) is dropped; the first exact key becomes one the right side has
+  `p#`/`g#` on, else its most distinct; the right side is sorted by the as-of key within the exact
+  keys if it is not, and `g#` is applied to the first exact key if it has no usable attribute.
+  `` aj[`date`sym`time] `` over a day of quotes went from 160 s to about 1 s, with the same result.
+  **behaviour:** an unsorted right side is sorted, where q's `aj` would take the last row in row
+  order rather than the latest. Replaces `safeaj`.
+- **`largeread`.** With `precheck` on, a query with a read of more than `largeread` rows (default
+  20M) is refused before it runs (`size.toobig`, kind `limit`), with the advice to narrow it or
+  go a day at a time: q's timeout cannot stop one large join, which holds the process past it.
+  **behaviour:** a policy with `precheck` on refuses such reads where it ran them before.
+- **`cross`** of two selects carries the columns of both, so a select over it, or a join over
+  that, can name them.
+- **Table descriptions.** `tables.csv` takes an optional `description`: what a table holds as a
+  whole, its size and its caveats. `tabledesc[p;t;d]` sets one for a policy built in q,
+  `tabledescof[p;t]` reads it, and `describe` (and `brief`) give each table's `description`.
+- **Primer.** A section on the level of detail to work at, and techniques for bars from the
+  session open, filling a rack by kind, aligning two series, lagged values, tick direction, runs,
+  outliers, percentiles without a lambda, snapshots, intraday profiles, aggregates that do not
+  run per partition, a two-sided book walk, and disparities and rankings. A quote's duration is
+  taken within its venue; the T-earlier example shifts the series the question names; `i` is
+  allowed where `rowindex` is on. The large equities example policy has table descriptions, the
+  surveillance guide's column caveats and `spread_bps`, and `twas` per venue.
 - **Receipts.** `(`.qsp.execasr;q;u)` returns a dictionary - `status`,
   `result`, `rewritten` and a signed `receipt`, or the refusal as data - and
   `runr` does the same in process. HMAC-SHA1 in q, tested against RFC 2202, with

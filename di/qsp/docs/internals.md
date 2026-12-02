@@ -14,7 +14,8 @@ same behaviour from the user's side. This page names the functions behind it.
 |---|---|
 | `init.q` | The module's entry point, loaded by `` use`di.qsp ``. Loads the submodules, runs the pipeline (`go`), keeps the audit log, installs the message handlers, and exports the public API. |
 | `core/tree.q` | What a q parse tree looks like. Every shape qsp depends on is read from q's own parser at load. Also the refusal helpers (`chk`, `fault`), the file-handle guard, and the marker symbols. Depends on nothing. |
-| `core/fns.q` | The function whitelist: `defaults`, the never-allow list, name-to-value resolution, and the guarded replacements for `not` and the sort grades. The pure functions, the argument `rules` for everything else, and the run-time symbol checks the walker wraps around computed arguments. |
+| `core/swaps.q` | Every q function qsp swaps for a wrapper, in one `registry`: the secure swaps the walker makes while it checks the tree (`not` → `notsafe`, the `select[<c]` grade → `ascsafe`/`descsafe`, `x?y` → `findsafe`), and the execute swaps made only in what runs (`aj`, `aj0`, `ajf`, `ajf0` → `asofsafe`; `wj`, `wj1` → `wjsafe`). Every wrapper names no global, so a plan runs it where qsp is not loaded; `qsql.q` prints the secure ones back as what they replaced. Depends on `core.tree`. |
+| `core/fns.q` | The function whitelist: `defaults`, the never-allow list and name-to-value resolution. The pure functions, the argument `rules` for everything else, and the run-time symbol checks the walker wraps around computed arguments. |
 | `core/order.q` | Where the row filter goes in a where clause. A pure function of the table's info and the constraints. |
 | `core/walk.q` | The walker. Checks every node of a parse tree and rewrites each select so it reads only what the user may see. |
 | `core/qsql.q` | A rewritten tree written back as q-SQL, with the run-time checks shown as the expressions they check: `explain`, `runx`, a gateway's `execasx` and the admin UI use it. `text` returns the q-SQL only when parsing it gives back the same tree - checks aside, a one-item vector as `enlist` - and the parse tree otherwise, so it never misstates what ran. |
@@ -24,6 +25,7 @@ same behaviour from the user's side. This page names the functions behind it.
 | `policy/review.q` | What a policy means: `access` (who can read what), `diff` (what a change changes), and `text`, which writes a constraint back as q. |
 | `policy/suite.q` | A policy's own tests, `tests.csv`: reads and checks it (an `equals` value is parsed and evaluated only if it is plain data), and gives a test's verdict from what running it returned. `init.q` runs them (`runtests`), with the audit log off. |
 | `core/codes.q` | A refusal as data: `classify` matches a message against an ordered table of patterns, first match wins, giving its `code` (`family.reason`), `kind` (`permission`, `shape`, `limit`, `runtime`) and `subject`, taken from the message. A message no pattern knows is `refusals.other`, kind `permission`. |
+| `plan/init.q` | Plans for an estate's processes: the catalogue, which rows a query reads (its constraints on the partition column, tested against a century of days), the parts it splits into (an RDB's read with the partition column added), and sealing with a key ring per executor class. `init.q`'s `planner`, `plan`, `finalizeplan` and `failplan` use it. |
 | `receipt/init.q` | Receipts: HMAC-SHA1 over `-33!`, the key ring (a directory of `<kid>.key` files, the newest signing), `issue` and `verify` (the bytes signed are `-8!` of every field but `sig`), and the store of receipts and small results, fetched only by a receipt's user or gateway. |
 | `mcp/mcp.q` | An MCP server over stdio, a q script rather than part of the module: a client of a policed process over IPC, which loads `api` for its JSON encoding. |
 | `api/init.q` | What a gateway or a query generator asks a policed process: `limits`, `memstats`, `users`, `functions`, `rules` (for an LLM agent: each rule with its reason, examples either way, and the text of its refusal), `primer` (`api/primer.md`, read on each call: how to write q that qsp accepts, as markdown for an agent's context), `access`, `describe` (one user's view of the policy, with the rules). Each takes a format last, `` `q `` or `` `json ``, which changes the encoding and never the content. `init.q` adds `version`, `validate` and `explain`, exports the lot as `qsp.api`, and serves the same calls over IPC as `` (`.qsp.api;name;...) ``. |
@@ -51,7 +53,8 @@ same behaviour from the user's side. This page names the functions behind it.
 | `examples/equities/README.md` | The example: its roles, how to run it and load its policy, and queries that surprise people. |
 | `examples/equities/mkhdb.q` | Builds the example equities HDB: four date-partitioned tables, four splayed reference tables, fixed data. |
 | `examples/equities/policy/*.csv` | The example's policy, as files: `config`, `gateways`, `grants`, `members`, `schema`, `tables`, and its tests, `tests.csv`. |
-| `examples/equities/policy/defs.q` | The q the example policy names: the lookup functions its filters call, and its fixed clock. Kept with the CSVs so it is reviewed with them. `fromfiles` doesn't load it. |
+| `examples/equities/policy/defs.q` | The q the example policy names: the lookup functions its filters call, and its fixed clock. Kept with the CSVs so it is reviewed with them. `fromfiles` loads it first, before the CSVs. |
+| `examples/primer/check.q` | Builds the primer's made-up schema (`execs`, `bbo`, `parents`, `book`, `refdata`) as a small partitioned HDB and runs every q example in `api/primer.md` through qsp, with `requirepartition` on. The test suite runs it. |
 | `examples/equities/setup.q` | What `hdb.q` and `demo.q` share: builds the HDB if `-db` doesn't exist, loads it, `defs.q` and the policy (`-policy DIR`, or `policy/`). |
 | `examples/equities/hdb.q` | Loads the example (`setup.q`), then walks through `policy/tests.csv`, showing what each query returns and checking each test passes, the agent rules' examples, and every q example in the primer. Exits 1 if any doesn't. With `-p`, it then serves the policy. |
 | `examples/equities/demo.q` | Loads the example (`setup.q`) and opens `qsp.adminui` on it. With `-check`, calls each of the admin UI's endpoints and exits 1 if one answers wrongly. |
@@ -86,11 +89,12 @@ api/init.q ─────► core.tree  policy  policy.review
 policy/suite.q ─► core.tree  policy.files
 policy/files.q ─► core.tree  core.fns  policy  policy.f
 policy/review.q ► core.tree  core.fns  policy
-policy/f.q ─────► core.tree  core.fns
+policy/f.q ─────► core.tree  core.fns  core.swaps
 policy/init.q ──► core.tree  core.fns
-core/walk.q ────► core.tree  core.fns  policy  core.order
-core/order.q ───► core.tree  core.fns
-core/fns.q ─────► core.tree
+core/walk.q ────► core.tree  core.fns  core.swaps  policy  core.order
+core/order.q ───► core.tree  core.fns  core.swaps
+core/fns.q ─────► core.tree  core.swaps
+core/swaps.q ───► core.tree
 core/tree.q       (nothing)
 core/codes.q      (nothing)
 ```
@@ -154,9 +158,11 @@ the module.
 
 ### 1. Entry: `run` → `go`
 
-`run`, `runx` and the message handlers all call `go[p;u;q]` in `init.q`. It
+`run`, `runx` and the message handlers all call `go[ev;p;u;q]` in `init.q`. It
 returns `(result;rewritten tree)`. `run` keeps the result, and `runx` also
-returns the tree as text.
+returns the tree as text. `go` is `gox`, which runs `compilex` (every check that
+needs no data, returning a plan), evaluates the plan's `expr` with `ev`, and
+runs `finalizex` (the receipt and the audit record).
 
 Over IPC, `.z.pg` and `.z.ps` are `req`, which first:
 
@@ -231,7 +237,7 @@ checks `depth` against `maxdepth`, then picks the first rule that fits:
 | test, in order | handler | what it does |
 |---|---|---|
 | `tree.isquery` (a list of 5+ headed by `?` or `!`) | `query` | step 6 |
-| `tree.isfn` (type 100h–112h) | `walkfn` | must be on the whitelist, matched by identity (`fnok`). `fns.subst` swaps `not` for `notsafe` |
+| `tree.isfn` (type 100h–112h) | `walkfn` | must be on the whitelist, matched by identity (`fnok`). `swaps.secure` swaps `not` for `notsafe` |
 | a symbol atom | `walksym` | a name. It must be in `scope`, or `notinscope` refuses it, naming whether it is a table, a fault, or unknown |
 | a symbol vector of 2+ | `walkcall` | a call by name: the first item must be in `calls`. Each argument is walked |
 | a dictionary | refused | |
@@ -403,7 +409,7 @@ after it keep their place. The date constraint no longer leads, so with
 by and select slots take their rewritten forms. If the query has a limit or a
 sort, `extras` walks the limit with no names in scope. It walks the sort in
 the read columns, or with a by in the output columns, and swaps the grade for
-`fns.ascsafe` or `fns.descsafe`. `query` returns the node and its output
+`swaps.ascsafe` or `swaps.descsafe`. `query` returns the node and its output
 columns.
 
 The rewritten tree:
@@ -609,7 +615,7 @@ they explain or walk through the change.
 |---|---|---|
 | whitelist a function by default | the `catalog` call that builds `defaults` in `core/fns.q` | `catalog` refuses anything on the never list. Add attack tests for anything it can reach |
 | forbid a function outright | `nevernames` in `core/fns.q` (or `operators`, if it has no name) | list it under [What is never allowed](../qsp.md#what-is-never-allowed) |
-| guard a primitive by argument type | a wrapper like `notsafe` in `core/fns.q`, added to `subfrom`/`subto` | if the wrapper can appear in a filter, `review.fname` must name it, or `access` shows a lambda |
+| guard a primitive by argument type, or make a slow call fast | a wrapper in `core/swaps.q`, a row in its `registry`, and its swap in `secure` (or the walker, where the call's shape decides) or `execute` | if the wrapper can appear in a filter, `review.fname` must name it, or `access` shows a lambda |
 | let a new head stand in a table slot | `preserve` or `exprcols` in `core/walk.q` | it must keep exactly its input's columns. If unsure, it projects nothing |
 | a new query shape | `query` and its slot handlers in `core/walk.q` | if it changes slot positions, detect them in `core/tree.q` |
 | a new config setting | `defaultconfig` in `policy/init.q`. `settingok` checks its type | `files.literal` reads it from `config.csv`, and `scaffold` writes its default, with no change needed in either unless it holds a function. Document it in qsp.md's [Configuration](../qsp.md#configuration) |

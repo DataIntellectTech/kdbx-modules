@@ -37,6 +37,8 @@ defaultconfig:([
   maxpartitions:0W;       / refuse a query that would read more partitions than this
   maxqueries:0W;          / most queries one user may run in a minute
   precheck:0b;            / estimate before running, and refuse what cannot fit
+  largeread:20000000;     / a read of more rows than this may run past the timeout: estimate
+                          / warns of it, and precheck refuses it before it runs
   audit:1b;               / record every decision
   auditmax:10000;         / rows kept in the audit log
   agentgroup:`;           / the group agent users belong to: bin/policy.q lints it
@@ -153,6 +155,21 @@ colinfo:{[p;t;c;b;d]
   ci:$[`colinfo in key p;p`colinfo;emptycolinfo];
   p[`colinfo]:(delete from ci where tbl=t,col=c),([]tbl:enlist t;col:enlist c;bytes:enlist b;description:enlist (),d);
   :p;
+  };
+
+/ tabledesc[p;t;d]: what table t holds as a whole - its grain, what one row is, how it relates to
+/ the others, its scale - for describe to give with the table. Kept in colinfo, under a null column
+tabledesc:{[p;t;d]
+  tree.chk[known[p;t];"unregistered table ",string t];
+  tree.chk[10h=abs type d;"a description must be a string"];
+  ci:$[`colinfo in key p;p`colinfo;emptycolinfo];
+  p[`colinfo]:(delete from ci where tbl=t,null col),([]tbl:enlist t;col:enlist `;bytes:enlist 0n;description:enlist (),d);
+  :p;
+  };
+/ table t's description, "" when it has none
+tabledescof:{[p;t]
+  ci:$[`colinfo in key p;select from p`colinfo where tbl=t,null col;emptycolinfo];
+  :$[count ci;first ci`description;""];
   };
 
 / term n: what it means, how it is computed (formula, in words), an example query q, the tables it
@@ -291,6 +308,15 @@ fnlabel:{[v] :$[null n:fns.name v;-3!v;string n];};
 / can name n be read in this process?
 defined:{[n] :@[{get x;1b};n;0b];};
 
+/ the names constraint x of a filter on table t reads that are not columns of t. A sub-select in
+/ it over another of the policy's tables - orderId in (exec orderId from orders where clientId in
+/ c) - reads that table's columns, and runs where the data is, with the rest of the query
+filternames:{[p;t;x]
+  if[tree.isquery x;if[-11h=type x 1;if[known[p;x 1];:raze .z.s[p;x 1] each 2_x]]];
+  if[(0h=type x)and 1<count x;:raze .z.s[p;t] each x];
+  :(tree.namerefs x) except (tree.agedmark;tree.usermark;tree.nowmark),columnsof[p;t];
+  };
+
 chkfilter:{[p;t;f]
   / check a static row filter now, as a grant is made; a lambda's result is checked per query
   l:normfilter f;
@@ -301,7 +327,7 @@ chkfilter:{[p;t;f]
   tree.chk[0=count v;"filter uses ",(", "sv fnlabel each v),", which is never permitted"];
   / every name a filter reads must be a column, or defined here - a misspelt column otherwise
   / refuses every query the grant covers
-  n:distinct (raze tree.namerefs each l) except (tree.agedmark;tree.usermark;tree.nowmark),columnsof[p;t];
+  n:distinct raze filternames[p;t] each l;
   bad:n where not defined each n;
   tree.chk[0=count bad;"filter names ",(", "sv string bad),", neither a column of ",string[t]," nor defined"];
   };
@@ -490,6 +516,9 @@ resolve:{[p;u;t;x]
   / quoted data - parse's form for a constant, as qsp.f.eq[c;qsp.USER] and
   / qsp.f.isin[c;(qsp.USER;`shared)] write it - and a marker in it is a value. Anywhere else it
   / is a name, the argument of a call such as `deskof`qsp.user, and becomes a quoted value
+  / a sub-select - a filter's (exec orderId from orders where clientId in clientsof qsp.USER) -
+  / is a query, not data: its constraints are resolved as constraints on its own table
+  if[tree.isquery x;:(x 0;$[0h=type x 1;.z.s[p;u;t] x 1;x 1];tree.setc .z.s[p;u;$[-11h=type x 1;x 1;t]] each tree.getc x 2),3_x];
   if[(1=count x)and(type x) in 0 11h;:enlist resolvedata[p;u;first x]];
   if[11h=type x;:resolvesyms[p;u;t;x]];
   if[-11h=type x;:resolvesym[p;u;x]];
@@ -525,9 +554,45 @@ rawfilter:{[p;u;t]
   if[any 0=count each f;:()];
   :$[1=count f;first f;enlist ortree andtree each f];
   };
-filterfor:{[p;u;t] :resolve[p;u;t] each rawfilter[p;u;t];};
+/ a lookup in a row filter - a call of a function defined in this process with only data for
+/ arguments, such as clientsof[`trader1] - is evaluated as the filter is applied, and its result
+/ goes into the query as data. So a query compiled here runs where that function is not defined:
+/ an RDB, an HDB, a gateway. The lookup still runs on every query, so a change to what it reads
+/ applies to the next one. A call that fails here, because what it reads is not loaded here, stays
+/ a call, evaluated where the query runs: if it fails there too the query is refused, never widened
+isdata:{[x] t:type x; :$[t<0;t<>-11h;t in 0 11h;1=count x;1b];};
+islookup:{[cs;x]
+  if[not -11h=type f:first x;:0b];
+  if[f in cs;:0b];
+  if[not (type @[get;f;{::}]) within 100 104h;:0b];
+  :all isdata each 1_x;
+  };
+fold:{[cs;x]
+  if[not 0h=type x;:x];
+  if[tree.isquery x;:(x 0;$[0h=type x 1;.z.s[cs] x 1;x 1];tree.setc .z.s[cs] each tree.getc x 2),3_x];
+  if[2>count x;:x];
+  x:.z.s[cs] each x;
+  if[not islookup[cs;x];:x];
+  r:@[{(1b;eval x)};x;{(0b;x)}];
+  if[not r 0;:x];
+  :data r 1;
+  };
+/ value v as a constant in a parse tree, in the form parse gives its text where that is exact - an
+/ empty list is `symbol$(), and a list of one enlist `C3 - so what runs can be shown as q-SQL
+enlistfn:first parse "enlist 1";
+data:{[v]
+  if[1<count v;:enlist v];
+  if[0>type v;:enlist v];
+  c:$[1=count v;(enlistfn;tree.lit first v);@[{parse -3!x};v;{(::)}]];
+  :$[(@[eval;c;{(::)}])~v;c;enlist v];
+  };
+filterfor:{[p;u;t]
+  f:resolve[p;u;t] each rawfilter[p;u;t];
+  if[0=count f;:f];
+  :fold[distinct raze columnsof[p] each key p`tabs] each f;
+  };
 
-export:([allcols;defaultconfig;new;known;table;partition;refresh;droptable;columnsof;colinfo;colinfofor;term;emptyterms;info;
+export:([allcols;defaultconfig;new;known;table;partition;refresh;droptable;columnsof;colinfo;colinfofor;tabledesc;tabledescof;term;emptyterms;info;
   grant;revoke;member;unmember;allowfunction;denyfunction;allowcall;
   allowjoincall;denycall;gateway;scopegateway;inscope;ingroup;mingroup;mingroupof;configure;entitiesfor;grantsfor;columnsfor;
   rawfilter;filterfor;parseparams;paramterm;exampleargs;terminst]);

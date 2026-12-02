@@ -2,7 +2,7 @@
 / a directory of CSVs is a policy in a form a permissions team can edit in a spreadsheet and
 / review in a pull request. fromfiles reads it into a policy value - the same value the builders
 / return - so nothing downstream knows or cares where a policy came from
-/   tables.csv     tbl,partition                  required
+/   tables.csv     tbl,partition[,mingroup,description]  required
 /   grants.csv     entity,tbl,columns,filter      required
 /   members.csv    user,entity
 /   gateways.csv   login
@@ -11,6 +11,7 @@
 /   schema.csv     tbl,col,typ,att                tables not loaded in this process
 / and beside them, not part of the policy:
 /   tests.csv      user,query,expect,value,note   what the policy must do (suite.q)
+/   defs.q         the q the policy names: its lookups and clock. Loaded before the CSVs
 / lines that are blank or start with # are ignored. Every row is checked, and every problem in
 / every file is reported at once with its file and line, so a broken policy is fixed in one pass
 / rather than one error at a time. A policy with any problem does not load: there is no
@@ -20,13 +21,14 @@
 
 tree:use`...core.tree;
 fns:use`...core.fns;
+swaps:use`...core.swaps;
 pol:use`...policy;
 f:use`..f;
 
 / file -> its header, in the order the files are applied. (Built with !, as tables is a reserved
 / word and cannot be a key in a dictionary literal.)
 files:`config`functions`schema`tables`grants`members`gateways`terms!(
-  `setting`value;`action`name;`tbl`col`typ`att`bytes`description;`tbl`partition`mingroup;
+  `setting`value;`action`name;`tbl`col`typ`att`bytes`description;`tbl`partition`mingroup`description;
   `entity`tbl`columns`filter;`user`entity;`login`users;`term`meaning`formula`q`tables`caveat`params`example);
 required:`tables`grants;
 / files a policy directory holds that are not the policy, and how many of their fields a row must
@@ -183,7 +185,7 @@ markers:{[x]
     tree.chk[3=count x;"qsp.aged takes a column and a timespan: qsp.aged[time;0D00:15]"];
     :f.aged[x 1;x 2]];
   / not, as the walker would substitute it in a query (fns.q)
-  if[(fns.resolve`not)~first x;:fns.notsafe,.z.s each 1_x];
+  if[(fns.resolve`not)~first x;:swaps.notsafe,.z.s each 1_x];
   :.z.s each x;
   };
 
@@ -258,6 +260,8 @@ tablerow:{[sc;p;r]
     k:"J"$m;
     tree.chk[not null k;"mingroup must be a whole number of rows, not ",m];
     p:pol.mingroup[p;t;k]]];
+  / description, optional: what the table holds as a whole, for describe
+  if[`description in key r;if[count d:trim r`description;p:pol.tabledesc[p;t;d]]];
   if[null pc:sym r`partition;:p];
   if[null c:p[`tabs;t];:pol.partition[p;t;pc]];
   tree.chk[c=pc;string[t]," is partitioned on ",string[c],", not ",string pc];
@@ -355,12 +359,23 @@ step:{[n;fn;s;r]
 
 unknownfile:{[n] :problem[n;0;"unknown file - a policy directory holds only ",", "sv string[key headers],\:".csv"];};
 
+/ defs.q, if the directory has one: the q the policy names - the lookups its filters call, its
+/ clock. It is part of the policy, reviewed with the grants that call it, so it is loaded with
+/ them, before the CSVs, every time the policy is. A defs.q that fails to load is a problem with
+/ the policy like any other, and the policy does not load
+loaddefs:{[dn]
+  f:dn,"/defs.q";
+  if[()~key hsym `$f;:noerrors];
+  :@[{system"l ",x;noerrors};f;{problem[`defs.q;0;"does not load: ",x]}];
+  };
+
 build:{[d]
   / (policy; errors) for a directory
   dn:dirname d;
   k:key hsym `$dn;
   if[0h=type k;:(pol.new[];problem[`;0;"no policy directory at ",dn])];
   if[-11h=type k;:(pol.new[];problem[`;0;dn," is a file, not a policy directory"])];
+  if[count e:loaddefs dn;:(pol.new[];e)];
   / a misspelt file name would otherwise be skipped as an absent optional file
   e:noerrors,raze unknownfile each k where (k like "*.csv")and not k in `$(string key headers),\:".csv";
   rd:readfile[d] each key files;

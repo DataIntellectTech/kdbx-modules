@@ -15,6 +15,7 @@
 
 tree:use`..tree;
 fns:use`..fns;
+swaps:use`..swaps;
 pol:use`...policy;
 ord:use`..order;
 
@@ -53,10 +54,12 @@ istable:{[c;n] :n in key c[`p;`tabs];};
 granted:{[c;n] :any n in/: cols4[c] each c`reads;};
 
 notinscope:{[c;n]
-  / refuse a name that is not in scope, saying why
+  / refuse a name that is not in scope, saying why. A column the query named itself comes first:
+  / an alias named for a table (orders:count i) is dropped as any shadowing alias is, and "rename
+  / it" is the fix - "orders can only be used as the table of a select" sent the writer elsewhere
+  shadowed[c;n];
   tree.chk[not istable[c;n];string[n]," can only be used as the table of a select, not as a value"];
   if[granted[c;n];tree.fault string[n]," is not in scope here - the inner select/update does not project it"];
-  shadowed[c;n];
   ownalias[c;n];
   tree.chk[0b;"unknown or not-permitted column: ",string n];
   };
@@ -83,9 +86,9 @@ headsym:{[c;scope;h]
   / both could apply
   if[h in c[`p;`calls];:h];
   if[h in scope;:h];
+  shadowed[c;h];
   tree.chk[not istable[c;h];string[h]," can only be used as the table of a select, not as a value"];
   if[granted[c;h];tree.fault string[h]," is not in scope here - the inner select/update does not project it"];
-  shadowed[c;h];
   ownalias[c;h];
   tree.chk[not h=`by;"by goes before from in q-SQL: write select ... by col from ..., not ... from ... by col"];
   tree.chk[0b;string[h]," is neither a permitted function nor a column in scope"];
@@ -123,6 +126,8 @@ if[9>count preserve;'"qsp: cannot resolve q's own sort and key primitives - refu
 takeop:@[fns.resolve;`$"#";{gone}];
 dropop:@[fns.resolve;`$"_";{gone}];
 dictop:@[fns.resolve;`$"!";{gone}];
+/ a cross of two tables is a table with the columns of both
+crossop:@[fns.resolve;`cross;{gone}];
 
 litsyms:{[x] :$[(0h=type x)&(1=count x)&11h=type first x;(),first x;`symbol$()];};
 takelit:{[x] :$[11h=abs type x;(),x;litsyms x];};
@@ -179,6 +184,7 @@ exprcols:{[c;h;a;cs]
   if[h~dictop;:keyedcols[a;cs]];
   cs:distinct raze cs;
   if[any h~/:tree.joins;:cs];
+  if[h~crossop;:cs];
   if[isjoincall[c;h];:cs];
   if[h~takeop;:$[2=count a;takecols[first a;cs];nocols]];
   if[h~dropop;:$[2=count a;dropcols[first a;cs];nocols]];
@@ -225,7 +231,7 @@ walk:{[c;scope;depth;n]
 walkfn:{[c;n]
   / a function value: whitelisted, and swapped for its guarded wrapper if it has one
   tree.chk[fnok[c;n];"function not permitted: ",fnstr[c;n]];
-  :(fns.subst n;nocols);
+  :(swaps.secure n;nocols);
   };
 
 / a dotted temporal accessor on a column in scope - time.minute, time.hh, d.year - is q's cast of
@@ -381,7 +387,7 @@ wjstatic:{[c;f;x]
 guarded:{[c;h;h2;a]
   / (head;arguments) of an application, with every symbol q could resolve as a global name checked
   if[tree.isfn h;
-    if[(h~fns.findop)&2=count a;:(fns.findsafe;a)];
+    if[(h~fns.findop)&2=count a;:(swaps.findsafe;a)];
     :(h2;guard[c;;h;]'[fns.rules[h;count a];a])];
   / a call the policy trusts; or a column, indexed by the arguments - and checked as it runs, as
   / a column of functions applies the one it reaches: f[0;g;y] over select f:(each;count)
@@ -532,7 +538,7 @@ execlist:{[c;outscope;depth;s]
 / select[n;<c]: parse adds a limit slot, and a sort slot (enlist (grade;expression)). q evaluates
 / both. The sort is applied to the rows the select reads, or with a by to the rows it returns, and
 / a name that table lacks resolves to a global - so the sort is walked in exactly that table's
-/ columns, and its grade is swapped for one that only sorts (fns.ascsafe)
+/ columns, and its grade is swapped for one that only sorts (swaps.ascsafe)
 
 sortbad:"unsupported sort - write select[<col] or select[>col]";
 
@@ -543,7 +549,7 @@ sortslot:{[c;scope;depth;s]
   tree.chk[(0h=type o)and 2=count o;sortbad];
   i:(tree.ascop;tree.descop)?o 0;
   tree.chk[i<2;sortbad];
-  :enlist ((fns.ascsafe;fns.descsafe) i;first walk[c;scope;depth+1;o 1]);
+  :enlist ((swaps.ascsafe;swaps.descsafe) i;first walk[c;scope;depth+1;o 1]);
   };
 
 extras:{[c;depth;s;out;x]
@@ -557,6 +563,28 @@ extras:{[c;depth;s;out;x]
   b:s`byslot;
   tree.chk[s[`istab]and(b~0b)or 99h=type b;"a sort is only supported on select, without distinct"];
   :(n;sortslot[c;$[99h=type b;out;s`vcols];depth;x 1]);
+  };
+
+/ a sub-select in a row filter reads the partitions the query reads, not every partition of its
+/ table: the query's constraints that fix its partition column - date=d, date within (a;b) - are
+/ put first in each sub-select over a table partitioned by the same column. For a filter such as
+/ orderId in (exec orderId from orders where clientId in c) that reads a day's orders for a day's
+/ fills. A row whose lookup lies in another partition is hidden, never shown
+samepartitions:{[p;t;w;pf]
+  if[0=count pf;:pf];
+  ti:pol.info[p;t];
+  if[null pc:ti`partition;:pf];
+  k:w where ord.partfixed[ti] each w;
+  if[0=count k;:pf];
+  :addparts[p;pc;k] each pf;
+  };
+addparts:{[p;pc;k;x]
+  if[tree.isquery x;
+    if[-11h=type x 1;if[pol.known[p;x 1];if[pc~pol.info[p;x 1]`partition;:(x 0;x 1;tree.setc k,tree.getc x 2),3_x]]];
+    / exec x from select x from t: q's exec cannot read a partitioned table itself
+    :(x 0;.z.s[p;pc;k] x 1),2_x];
+  if[0h=type x;:.z.s[p;pc;k] each x];
+  :x;
   };
 
 query:{[c;scope;depth;q]
@@ -578,7 +606,7 @@ query:{[c;scope;depth;q]
   bc:byclause[c;outscope;depth;q 3];
   s:([isupd;base;vcols;a:q 4;byslot:bc 0;bycols:bc 1;names:bc 2;istab:not (q 3)~()]);
   sc:selectclause[c;outscope;depth;s];
-  pf:$[base;pol.filterfor[c`p;c`u;ts`tn];()];
+  pf:$[base;samepartitions[c`p;ts`tn;w;pol.filterfor[c`p;c`u;ts`tn]];()];
   / an update/delete runs over a select pinned to the grants; a select gets the filter in its where
   q[1]:$[base and isupd;(tree.selop;ts`tn;tree.setc pf;0b;vcols!vcols);ts`slot];
   if[base and not isupd;w:ord.place[pol.info[c`p;ts`tn];c`cfg;w;pf]];

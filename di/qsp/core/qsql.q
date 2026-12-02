@@ -9,6 +9,7 @@
 
 tree:use`..tree;
 fns:use`..fns;
+swaps:use`..swaps;
 
 guards:(fns.nosym;fns.fnarg;fns.castarg;fns.fbyarg;fns.wjagg;fns.scalar;fns.pair;fns.pattern);
 composeop:first first parse"a<>b";
@@ -22,9 +23,10 @@ ascop:sortprim"<";
 descop:sortprim">";
 
 fnname:{[nm;x]
-  if[x~fns.notsafe;:"not"];
-  if[x~fns.ascsafe;:"iasc"];
-  if[x~fns.descsafe;:"idesc"];
+  / a secure wrapper by the function it replaced (swaps.q)
+  if[x~swaps.notsafe;:"not"];
+  if[x~swaps.ascsafe;:"iasc"];
+  if[x~swaps.descsafe;:"idesc"];
   if[(count nm)>i:(value nm)?x;:string (key nm)i];
   / a binary primitive by its glyph: .q names some of them too - lsq is !
   if[102h=type x;:-3!x];
@@ -58,11 +60,11 @@ qt:{[nm;x]
   h:first x;
   a:1_x;
   if[(2=count x)and any h~/:guards;:qt[nm;a 0]];
-  if[h~fns.findsafe;h:fns.findop];
+  if[h~swaps.findsafe;h:fns.findop];
   if[h~enlist;:$[1=count a;"enlist ",argt[nm;a 0];"(",(";"sv qt[nm] each a),")"]];
   / a<>b, a<=b and a>=b are a composition of not with =, > and <
   if[(0h=type h)and 3=count h;
-    if[(composeop~h 0)and any (h 1)~/:(not;fns.notsafe);
+    if[(composeop~h 0)and any (h 1)~/:(not;swaps.notsafe);
       if[(count key negated)>i:(key negated)?h 2;:argt[nm;a 0],(value negated)[i],argt[nm;a 1]]]];
   if[0h=type h;:"(",qt[nm;h],")[",(";"sv qt[nm] each a),"]"];
   if[-11h=type h;:string[h],"[",(";"sv qt[nm] each a),"]"];
@@ -81,7 +83,7 @@ isop:{[nm;x]
   if[h~enlist;:2=count x];
   if[0h=type h;:3=count h];
   if[not tree.isfn h;:0b];
-  if[h~fns.findsafe;:1b];
+  if[h~swaps.findsafe;:1b];
   :(2=count x)or(3=count x)and isinfix fnname[nm;h];
   };
 argt:{[nm;x] s:qt[nm;x]; :$[isop[nm;x];"(",s,")";s];};
@@ -107,15 +109,16 @@ qquery:{[nm;x]
   ex:not (0b~b)or(1b~b)or(99h=type b)and(99h=type a)or a~();
   ext:"";
   if[5<count x;
-    ext:"[",qt[nm;x 5],$[6<count x;";",$[any (first first x 6)~/:(fns.descsafe;descop);">";"<"],qt[nm;last first x 6];""],"]"];
+    ext:"[",qt[nm;x 5],$[6<count x;";",$[any (first first x 6)~/:(swaps.descsafe;descop);">";"<"],qt[nm;last first x 6];""],"]"];
   :$[ex;"exec";"select",$[b~1b;" distinct";""]],ext,$[count c:qcols[nm;a];" ",c;""],bys," from ",src,wh;
   };
 
 / ------------------------------------------------------------------ the round trip
 / a general list that stays one, whatever its items
 glist:{[r] :$[0h=type r;r;1_(::),r];};
-subk:(fns.notsafe;fns.ascsafe;fns.descsafe);
-subv:(not;ascop;descop);
+/ the secure wrappers and the functions they replaced, from swaps.q
+subk:(swaps.notsafe;swaps.ascsafe;swaps.descsafe);
+subv:swaps.original each subk;
 
 / x with qsp's run-time checks taken out, its guarded functions put back, and each one-item vector
 / literal written as the enlist it parses back from: what the text says
@@ -126,7 +129,7 @@ plain:{[x]
     if[(1=count x)and(type x) within 1 19h;if[not (type x) in 10 11h;:(enlist;first x)]];
     :x];
   if[(2=count x)and any (first x)~/:guards;:.z.s x 1];
-  if[(first x)~fns.findsafe;:glist fns.findop,.z.s each x 1];
+  if[(first x)~swaps.findsafe;:glist fns.findop,.z.s each x 1];
   :glist .z.s each x;
   };
 

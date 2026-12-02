@@ -22,6 +22,7 @@
 
 tree:use`..tree;
 fns:use`..fns;
+swaps:use`..swaps;
 
 / q renders a<>b, a<=b and a>=b as (';not;=) and friends. Map each back to the operator it stands
 / for - and the walker may already have substituted not for its guarded wrapper, so both shapes
@@ -29,7 +30,7 @@ fns:use`..fns;
 compform:{[o] :first first tree.getc (parse"select from qspprobe where a",o," b")2;};
 negation:{[o] :((compform o)2;fns.resolve`$o);};
 negations:@[{negation each ("<>";"<=";">=")};::;{()}];
-nots:(fns.resolve`not;fns.notsafe);
+nots:(fns.resolve`not;swaps.notsafe);
 
 normop:{[h]
   / the operator a constraint head stands for
@@ -104,6 +105,11 @@ movable:{[ti;c]
   op:normop first c;
   if[not any op~/:moveops;:0b];
   if[-11h<>type c 1;:0b];
+  / column in (a select): a query of its own, pinned to its own table's grants as the walker
+  / walks it, or written into a row filter by the policy, whose answer does not depend on the
+  / rows in front of it - so in tests each row the same wherever it is placed. Any other use of
+  / a nested select is not moved
+  if[tree.isquery c 2;:(op~fns.resolve`in)and not `i~c 1];
   if[tree.hasquery c 2;:0b];
   if[`i in (c 1),tree.namerefs c 2;:0b];
   l:literal c 2;

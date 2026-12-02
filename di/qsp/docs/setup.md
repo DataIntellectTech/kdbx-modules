@@ -57,7 +57,7 @@ This writes the policy directory:
 
 | file | holds |
 |---|---|
-| `tables.csv` | every table, and its partition column |
+| `tables.csv` | every table, its partition column and, optionally, a description of what it holds |
 | `schema.csv` | every column, with its type and attribute, so the policy can be checked without the data |
 | `grants.csv` | one row per table listing **all** its columns, with the entity left blank |
 | `config.csv` | every setting at its default |

@@ -68,6 +68,8 @@ randombytes:{[n]
 
 newkey:{[dir]
   / write a new key into directory dir, and return its kid. It signs once the ring is reloaded
+  / dir: a symbol, or a string - the directory as written
+  if[10h=type dir;dir:`$dir];
   kid:`$"k",{x where x in .Q.n} string .z.p;
   f:` sv (hsym dir),`$string[kid],".key";
   f 1: randombytes 32;

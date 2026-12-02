@@ -1,8 +1,9 @@
 / check and review a policy kept as files - for CI, and for pull requests
 /   q di/qsp/bin/policy.q -dir policy                             check, then who can read what
 /   q di/qsp/bin/policy.q -dir new/policy -was old/policy         ...and what the change changes
-/   q di/qsp/bin/policy.q -dir p -init defs.q -user alice bob     load q first; only these users
-/   q di/qsp/bin/policy.q -dir p -init /path/to/hdb defs.q -test  ...and run the policy's tests.csv
+/   q di/qsp/bin/policy.q -dir p -user alice bob                  only these users
+/   q di/qsp/bin/policy.q -dir p -init /path/to/hdb -test         load the data, and run tests.csv
+/ the policy's own defs.q is loaded with it (fromfiles)
 /   q di/qsp/bin/policy.q -dir p -init /path/to/hdb -measure      measure bytes per row into schema.csv
 / exits 1 if the policy would not load, so a broken policy fails the build. Tables not loaded here
 / are described by the policy's schema.csv, so no data is needed. -init loads q that the policy
@@ -77,6 +78,11 @@ if[count T;
     -1"== tests: ",string[count T]," in tests.csv, well formed - run them with -test, loading the data with -init\n"]];
 -1"== who can read what";
 show qsp.access[p;$[`user in key o;`$o`user;`]];
+/ what each user's brief tells them, and what it withholds: descriptions and terms naming
+/ something a user cannot see are not told to them (api.describe)
+-1"\n== what each user is told";
+us:$[`user in key o;`$o`user;exec distinct user from qsp.access[p;`]];
+show {flip {$[0h=type x;{$[count x;", " sv string x;"-"]} each x;x]} each flip x} {[p;u] qsp.told[p;u]}[p] each us;
 if[`was in key o;
   w:problems first o`was;
   -1"\n== what changes, from ",first[o`was]," to ",first o`dir;

@@ -44,6 +44,12 @@ patterns:flip `code`kind`how`pattern`subject!flip (
   (`tables.expression;     `shape;     `prefix;"the columns this expression projects cannot be known"; `none);
   (`tables.expression;     `shape;     `prefix;"a table expression must be over a nested select"; `none);
   (`partition.fullscan;    `shape;     `prefix;"full table scan: ";                       `word);
+  (`plan.processes;        `shape;     `infix; ", which are on different processes";       `none);
+  (`plan.split;            `shape;     `infix; "today's rows and earlier days are on different processes"; `none);
+  (`plan.executors;        `shape;     `infix; "reached through different executors";      `none);
+  (`plan.subselect;        `shape;     `infix; ", on another process, and q runs a query in one place"; `none);
+  (`plan.unplaced;         `limit;     `prefix;"no process in the catalogue holds ";       `word);
+  (`plan.executor;         `runtime;   `prefix;"the executor refused the plan: ";          `after);
   (`partitioned.wrap;      `shape;     `prefix;"update/delete on a partitioned table must wrap a select"; `none);
   (`maxpartitions.toomany; `limit;     `prefix;"too many partitions: ";                   `word);
   (`writes.wrap;           `shape;     `prefix;"update/delete must wrap a select";        `none);

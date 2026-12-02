@@ -70,6 +70,9 @@ Graded by `judge.py --openai-model gpt-5.4` against `conversations-surveillance.
 | `surveillance-e3e8-gpt54` + `-convo` | GPT-5.4 | **18/22** | **10/20** | **28/42** | 23 | **$3.23** |
 | `surveillance-e3e8-gpt54-v2` + `-convo` | GPT-5.4 | **17/22** | **13/20** | **30/42** | 30 | **$2.08** |
 | agenticq: `agenticq-gpt56terra-single` + `-convo` | gpt-5.6-terra | **20/22** | **17/20** | **37/42** | 16 | **$2.19** |
+| agenticq (2 Dec): `agenticq-gate-gpt54` | gpt-5.4, no reasoning (chat completions) | 20/22 | 17/20 | 37/42 | 22 | ~$2 |
+| agenticq (2 Dec): `agenticq-responses-gpt54` | gpt-5.4, medium reasoning (Responses API) | 18/22 *(17 as scored: row counts cut from the record)* | 19/20 | 37/42 | 16 | ~$3.50 |
+| agenticq (2 Dec): `agenticq-low-gpt54` | gpt-5.4, low reasoning (Responses API) | **21/22** *(19 as scored: the stack ran before the record fix)* | **19/20** | **40/42** | 15 | ~$2-3, 12 min |
 
 agenticq with gpt-5.6-terra (`eval/run_openai.py` in agenticq, against `serve.q -large`): ~12 s and
 ~41k input tokens per single-shot question; 875 of 887 numbers traced to a receipt. Misses: `h-6`,
@@ -82,3 +85,17 @@ Findings from the fresh GPT-5.4 full-42 run (`v2`, after `safeaj` + unkeyed `lj`
 - **`complex` jumped from 0/4 to 4/4 (100%)** and **`book` turn 3 passed** (`HealthCare`, `6.76 bps`) once the unkeyed `lj` guard replaced opaque `'type` errors with actionable `by <keycol>` advice. `boundary` held at **2/2** and `markout` turn 2 passed in 18s thanks to `safeaj`.
 - **Single-shot misses (5):** `h-2` (exact right counts, labeled `` `bid``/`` `ask`` instead of `` `atbid``/`` `atask``), `h-1` (venue-interleaved `deltas time`), `h-5` (5-level book walk), `h-12` (nearest quote), `h-19` (`"through 2026.10.02"` read as 6 months).
 - **Conversational misses (7):** `correlation` 1 (price-level vs returns correlation), `investigation` 2 (right answer, omitted ORCL's 4.27% figure), `investigation` 5 (concluded TWAP over IS), `markout` 3 (carried 5-day window instead of 2026.10.07), `markout` 4 (0.0 bps error), `markout` 5 (fill counts instead of per-trader markout), `book` 2 (mild buying pressure over 2 days vs balanced book on 2026.10.05).
+
+
+## agenticq, 2 December
+
+After agenticq's restructure, three runs on gpt-5.4 with `agenticq eval` (the server's own agent,
+every query dry-run before it runs). What moved the score: qsp's primer restored to the agent's
+prompt (it had carried agenticq's half only), OpenAI's Responses API so the model reasons while it
+calls tools (chat completions refuses a reasoning effort with tools for gpt-5.4), exact figures in
+answers (`245,496`, not `245.5k`, which the graders' number parser cannot read), and averages per
+item over every item. Two record fixes changed scores but no answers: each call's result keeps its
+row count within the record's 4,000 characters, in the compact JSON the scorer's regex reads, and
+`query` is the one the answer's figures trace to. Low reasoning scored best at a third of medium's
+time. Its misses: `h-2` (a right table; the scorer replays the sanity check the model ran last) and
+`complex` turn 4 (a drawdown from a slightly different mid join).

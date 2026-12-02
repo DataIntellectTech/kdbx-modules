@@ -28,6 +28,7 @@ rcpt:use`.receipt;
 pol:use`.policy;
 ord:use`.core.order;
 walker:use`.core.walk;
+swaps:use`.core.swaps;
 qsql:use`.core.qsql;
 f:use`.policy.f;
 api:use`.api;
@@ -35,6 +36,9 @@ polfiles:use`.policy.files;
 rev:use`.policy.review;
 suite:use`.policy.suite;
 admin:use`.admin;
+planning:use`.plan;
+loc:use`.locate;
+est:use`.estate;
 
 / module version from the VERSION file
 version:first read0`:::VERSION;
@@ -88,19 +92,33 @@ nullctx:`session`turn`question`model`client`original`fixes!(0Ng;0N;"";`;`;"";`sy
 noextra:`gateway`ctx`wantreceipt`receipt`resulthash!(`;nullctx;0b;0Ng;"");
 
 record:{[p;u;q;rw;d;m;x]
-  / add a decision to the audit log, keeping at most auditmax rows
+  / add a decision to the audit log, keeping at most auditmax rows, and hand it to the sink
   if[not p[`config;`audit];:()];
   c:x`ctx;
-  logname upsert ([]time:enlist .z.p;user:enlist u;query:enlist $[10h=abs type q;q;render q];
+  r:([]time:enlist .z.p;user:enlist u;query:enlist $[10h=abs type q;q;render q];
     rewritten:enlist rw;allowed:enlist d=`allowed;decision:enlist d;reason:enlist m;
-    code:enlist $[d=`allowed;`;codes.classify[m]`code];gateway:enlist x`gateway;
+    code:enlist $[d in `allowed`planned;`;codes.classify[m]`code];gateway:enlist x`gateway;
     session:enlist c`session;turn:enlist c`turn;question:enlist c`question;model:enlist c`model;
     client:enlist c`client;original:enlist c`original;fixes:enlist c`fixes;
     receipt:enlist x`receipt;resulthash:enlist x`resulthash);
-  if[p[`config;`auditmax]<count get logname;logname set neg[p[`config;`auditmax]] sublist get logname];
+  logname upsert r;
+  / trimmed in batches: cut back to auditmax once it is a tenth (at least 100 rows) over, so a full
+  / log is not copied on every decision. audit[] shows the newest auditmax
+  m:p[`config;`auditmax];
+  if[(m+100|m div 10)<count get logname;logname set neg[m] sublist get logname];
+  .z.m.shown:m;
+  / the sink keeps what auditmax trims, outside this process. One that fails is not the query's
+  / failure: it is said on stderr, and the decision stands
+  if[not (::)~sink;@[sink;first r;{-2"qsp: the audit sink failed: ",x}]];
   };
+/ auditsink[f]: f is called with each decision as it is recorded - a dictionary, one row of the
+/ audit log - to keep it durably: append it to a file, send it to a log service. (::) for none
+sink:(::);
+auditsink:{[f] tree.chk[(f~(::))or(type f) within 100 112h;"auditsink takes a function, or (::)"]; .z.m.sink:f;};
 
-audit:{[] :get logname;};
+/ the rows audit shows: the last policy's auditmax that recorded one
+shown:0W;
+audit:{[] :neg[shown] sublist get logname;};
 clearaudit:{[] logname set 0#get logname;};
 audittable:{[] :logname;};
 
@@ -129,8 +147,34 @@ reservednames:{[s]
   :n where n in (key `.q),.Q.res;
   };
 
+/ the first bracket of text s that does not pair, said with where it is: one closed by the wrong
+/ kind, one closing nothing, or one never closed; "" when they all pair. Brackets in a string do
+/ not count. q's parser says only ) or ], which a writer cannot place in a long query
+bracketfault:{[s]
+  op:"([{";cl:")]}";
+  / the text around character i, to point at it
+  near:{[s;i] :"(",trim[(0|i-20)_(i+21) sublist s],"...)";};
+  st:`long$();q:0b;i:0;
+  while[i<count s;
+    c:s i;
+    $[q;
+      / in a string: an escape skips the next character, a quote ends it
+      $[c="\\";i+:1;c="\"";q:0b;::];
+      [if[c="\"";q:1b];
+       if[c in op;st,:i];
+       if[c in cl;
+         if[0=count st;:"the ",(enlist c)," at character ",string[i]," ",near[s;i]," closes nothing"];
+         j:last st;
+         if[not (op?s j)=cl?c;
+           :"the ",(enlist s j)," at character ",string[j]," ",near[s;j]," is closed by ",(enlist c)," at character ",string[i],": close it with ",enlist cl op?s j];
+         st:-1_st]]];
+    i+:1];
+  :$[count st;"the ",(enlist s last st)," at character ",string[last st]," ",near[s;last st]," is never closed";""];
+  };
+
 parsefail:{[s;e]
   m:"qsp: not valid q (",tree.described[e],")";
+  if[count b:@[bracketfault;s;""];m,:": ",b];
   if[(e~"assign")and count r:reservednames s;
     one:1=count r;
     m,:": ",(", " sv string r),$[one;" is a q function, so it cannot";" are q functions, so they cannot"],
@@ -149,13 +193,7 @@ rows:{[v]
   :count v;
   };
 
-sizecheck:{[cfg;v]
-  / maxsize and maxrows bound the result, not the work: by the time they are consulted the query
-  / has run. See requirepartition for the work
-  if[not cfg[`maxsize]>-22!v;:"result exceeds the maximum permitted size"];
-  if[cfg[`maxrows]<rows v;:"result exceeds the maximum permitted row count"];
-  :"";
-  };
+/ maxsize and maxrows: see bounder, which travels in the plan
 
 / does base query x prune its table's partitions?
 prunedby:{[p;x] :ord.prunes[pol.info[p;x 1];tree.getc x 2];};
@@ -332,34 +370,21 @@ ratecheck:{[p;u]
   :"";
   };
 
-/ ensure aj/aj0 and wj/wj1 right-hand tables have `p# or `g# on the first join key: multi-partition
-/ selects drop `p#, which otherwise forces an O(N*M) linear scan that can block the process past -T
-safeaj:{[f;k;l;r]
-  if[(98h=type r)&(1<count k)&(-11h=type c:first k);
-    if[(c in cols r)&not (attr r c) in `p`g; r:@[r;c;`g#]]];
-  :f[k;l;r];
-  };
-safewj:{[f;w;k;l;rs]
-  if[(0h=type rs)&(0<count rs)&(1<count k)&(-11h=type c:first k);
-    r:first rs;
-    if[(98h=type r)&(c in cols r)&not (attr r c) in `p`g; rs:@[rs;0;@[;c;`g#]]]];
-  :f[w;k;l;rs];
-  };
-prepaj:{[x]
-  if[0h<>type x;:x];
-  if[0=count x;:x];
-  if[(4=count x)&any (first x)~/:(aj;aj0); :(safeaj first x),.z.s each 1_x];
-  if[(5=count x)&any (first x)~/:(wj;wj1); :(safewj first x),.z.s each 1_x];
-  :.z.s each x;
-  };
-
 go:{[ev;p;u;q] :2#gox[ev;p;u;q;noextra];};
 
-gox:{[ev;p;u;q;x]
-  / parse, rewrite, pre-check, evaluate, bound - recording the decision. Every gate lives here,
-  / and the decision kind follows from the stage that refused. Returns (result; rewritten tree;
-  / receipt, or (::) when x did not ask for one). ev evaluates the rewritten tree: eval, or over
-  / IPC the handler that was there before serve. x is what the call adds (noextra)
+/ ------------------------------------------------------------------ compile, evaluate, finalize
+/ A query is answered in three steps, and only the middle one needs the data:
+/ - compilex checks everything that needs no data - the user, the rate, parse, rewrite, the
+/   partition checks, mingroup's shape - and returns a plan. Its expr is ordinary q: the rewritten
+/   tree, wrapped in the bounds on its result, which need nothing of qsp. So the plan can be
+/   evaluated by any process that holds the data, and an oversized result is refused there,
+/   before it is sent anywhere
+/ - the caller evaluates expr: eval in process, or over IPC the handler that was there before serve
+/ - finalizex issues the receipt, when one was asked for, and records the decision
+/ gox runs the three in turn. A refusal at any step is recorded, and signalled
+
+compilex:{[p;u;q;x]
+  / q as user u -> the plan: user, query, rewritten (the settled tree) and expr (what to evaluate)
   chkpolicy p;
   no:refusex[p;u;q;;;;x];
   if[not isuser[p;u];no[();`denied;"not a user of this policy: ",-3!u]];
@@ -372,22 +397,89 @@ gox:{[ev;p;u;q;x]
   if[count m:partitioncheck[p;rw];no[rw;`denied;m]];
   rw:settle[p;rw];
   if[count m:partitionlimit[p;rw];no[rw;`denied;m]];
+  mg:mingroupplan[p;u;s 1;rw];
+  if[count mg 0;no[rw;`denied;mg 0]];
+  :`user`query`rewritten`expr!(u;q;rw;boundexpr[p`config;mg 1;swaps.execute rw]);
+  };
+compile:{[p;u;q] :compilex[p;u;q;noextra];};
+
+finalizex:{[p;pl;v;x]
+  / plan pl evaluated to v: the receipt (or (::) when x asks for none), and the decision recorded
+  rc:(::);
+  if[x`wantreceipt;
+    rc:receiptfor[p;pl`user;pl`query;pl`rewritten;v;x];
+    x[`receipt]:rc`id;x[`resulthash]:rc`resulthash];
+  record[p;pl`user;pl`query;pl`rewritten;`allowed;"";x];
+  :rc;
+  };
+finalize:{[p;pl;v;c]
+  / the receipt for plan pl, evaluated to v, with context c (a dictionary, or (::))
+  e:noextra;
+  e[`wantreceipt]:1b;
+  if[not (::)~c;e[`ctx]:chkctx c];
+  :finalizex[p;pl;v;e];
+  };
+
+gox:{[ev;p;u;q;x]
+  / compile, evaluate with ev, finalize. ev evaluates a tree: eval, or over IPC the handler that
+  / was there before serve. x is what the call adds (noextra). Returns (result; rewritten tree;
+  / receipt, or (::) when x did not ask for one)
+  pl:compilex[p;u;q;x];
+  rw:pl`rewritten;
+  no:refusex[p;u;q;rw;;;x];
   / precheck: a result that cannot fit is refused before the work, not after it
   if[p[`config;`precheck];
-    e:@[sizeof[p;u];rw;{(::)}];
-    if[99h=type e;if[`toobig~e`verdict;no[rw;`denied;"too big to run: ",first e`advice]]]];
-  v:@[{(1b;x y)}[ev];prepaj rw;{(0b;x)}];
-  / a qsp check the walker placed in the tree refused a value the query computed
-  if[not v 0;no[rw;$[isqsp v 1;`denied;`error];evalerror v 1]];
-  / mingroup: groups too small to hide a hidden value are suppressed, or the query refused
-  mg:mingroupapply[p;u;s 1;rw;v 1];
-  if[count mg 0;no[rw;`denied;mg 0]];
-  v[1]:mg 1;
-  if[count m:sizecheck[p`config;v 1];no[rw;`denied;m]];
-  rc:(::);
-  if[x`wantreceipt;rc:receiptfor[p;u;q;rw;v 1;x];x[`receipt]:rc`id;x[`resulthash]:rc`resulthash];
-  record[p;u;q;rw;`allowed;"";x];
-  :(v 1;rw;rc);
+    e:@[sizeofx[ev;p;u];rw;{(::)}];
+    if[99h=type e;
+      if[`toobig~e`verdict;no[`denied;"too big to run: ",first e`advice]];
+      / a read too large to finish inside the timeout: q checks its timeout between operations,
+      / so one large join (an aj over a week of quotes) runs on past it, holding the process
+      / a local: q-sql resolves a module's globals in the caller's namespace
+      lr:readlimit p;
+      if[count b:select from e[`reads] where rows>lr;
+        b:first b;
+        no[`denied;"too big to run: it reads ",string[b`rows]," rows of ",string[b`table],
+          ", more than ",string[lr]," - it may run past the timeout, which cannot stop it: narrow its dates or instruments, or aggregate a day at a time"]]]];
+  v:@[{(1b;x y)}[ev];pl`expr;{(0b;x)}];
+  / a qsp check in the tree - a guard, or the bounds - refused a value the query computed
+  if[not v 0;no[$[isqsp v 1;`denied;`error];evalerror v 1]];
+  :(v 1;rw;finalizex[p;pl;v 1;x]);
+  };
+
+/ ------------------------------------------------------------------ bounds
+/ maxsize, maxrows and mingroup bound the result, not the work: they need the value. So they
+/ travel in the plan as a function applied to it, which uses nothing of qsp and runs wherever the
+/ query is evaluated
+
+/ the bounds on a result. mx is maxsize, mr maxrows; mg is () for no mingroup, or (k;how;what):
+/ the fewest rows each output row must summarise, `one for an ungrouped aggregate or `grp for a
+/ grouped select, and what the query tests. v is the result; n, with mingroup, the rows each
+/ output row summarises (a count query with the same where and by), and () without
+bounder:{[mx;mr;mg;v;n]
+  if[count mg;
+    if[`one~mg 1;
+      if[1<>count v;'"qsp: mingroup: this query ",(mg 2),"it must aggregate - group with by, or return one row"];
+      v:$[(mg 0)>first n`qspn;0#v;v]];
+    if[`grp~mg 1;
+      k:mg 0;
+      ok:key select from n where qspn>=k;
+      kc:cols ok;
+      r:0!v;
+      v:kc xkey r where (kc#r) in ok]];
+  if[not mx>-22!v;'"qsp: result exceeds the maximum permitted size"];
+  / the rows in a result, as rows counts them
+  t:type v;
+  nr:$[t<0;1;t=98h;count v;t=99h;$[98h=type key v;count v;max (count v),count each value v];
+    t=0h;max (count v),count each v;count v];
+  if[mr<nr;'"qsp: result exceeds the maximum permitted row count"];
+  :v;
+  };
+
+/ the expression a plan evaluates: rewritten tree rw with the bounds of config cfg applied to its
+/ value, and with mingroup plan mg (() for none) the count query beside it
+boundexpr:{[cfg;mg;rw]
+  if[0=count mg;:(bounder[cfg`maxsize;cfg`maxrows;();;()];rw)];
+  :(bounder[cfg`maxsize;cfg`maxrows;3#mg];rw;mg 3);
   };
 
 / ------------------------------------------------------------------ mingroup
@@ -411,32 +503,27 @@ hiddentested:{[p;u;x]
   :h inter distinct raze tree.namerefs each (tree.getc x 2),b;
   };
 
-/ (refusal or "";result) for user query q0, rewritten to rw, whose result is v
-mingroupapply:{[p;u;q0;rw;v]
+/ (refusal or "";plan) for user query q0, rewritten to rw. The plan is () when no mingroup
+/ applies, else (k;how;what;count query) for bounder and boundexpr. Everything that can be
+/ decided from the query is decided here; what needs the result is bounder's
+mingroupplan:{[p;u;q0;rw]
   bs:tree.basequeries q0;
-  if[0=count bs;:("";v)];
+  if[0=count bs;:("";())];
   bs:bs where 0<{[p;x] pol.mingroupof[p;x 1]}[p] each bs;
-  if[0=count bs;:("";v)];
+  if[0=count bs;:("";())];
   h:hiddentested[p;u] each bs;
   bs:bs where 0<count each h;
   h:h where 0<count each h;
-  if[0=count bs;:("";v)];
+  if[0=count bs;:("";())];
   t:bs[0;1];
   k:pol.mingroupof[p;t];
   what:"tests ",(", " sv string first h)," of ",string[t],", which you cannot read: ";
   if[not (1=count tree.basequeries q0)and q0~first bs;
-    :("mingroup: this query ",what,"it must be one select over ",string[t],", not nested or joined";v)];
+    :("mingroup: this query ",what,"it must be one select over ",string[t],", not nested or joined";())];
   b:rw 3;
-  if[(b~())or b~1b;:("mingroup: this query ",what,"it must be a select, grouped with by or aggregated to one row";v)];
+  if[(b~())or b~1b;:("mingroup: this query ",what,"it must be a select, grouped with by or aggregated to one row";())];
   / the rows each output row summarises, counted by the same where and by
-  n:eval (first rw;rw 1;rw 2;b;(enlist`qspn)!enlist (count;`i));
-  if[b~0b;
-    if[1<>count v;:("mingroup: this query ",what,"it must aggregate - group with by, or return one row";v)];
-    :("";$[k>first n`qspn;0#v;v])];
-  ok:key select from n where qspn>=k;
-  kc:cols ok;
-  r:0!v;
-  :("";kc xkey r where (kc#r) in ok);
+  :("";(k;$[b~0b;`one;`grp];what;(first rw;rw 1;rw 2;b;(enlist`qspn)!enlist (count;`i))));
   };
 
 / ------------------------------------------------------------------ receipts
@@ -569,6 +656,12 @@ quiet:{[p;u;q] t:settle[p;rewrite[p;u;q]]; :$[installed;chain[`.z.pg;t];eval t];
 / the partition column pc - an embargo - as run would narrow a query over every one
 visibledates:{[p;u;t;pc]
   pv:@[value;`.Q.pv;()];
+  / a planner's dates are what the table's sources hold, read from them: its RDB's day and its
+  / HDB's partitions. Until they have been read, .Q.pv and the clock's date
+  if[not (::)~planner;
+    srcs:exec source from planner[`catalogue] where table=t,rows in `today`history;
+    pv:$[any srcs in key planner`held;asc distinct raze planner[`held] srcs inter key planner`held;
+      t in exec table from planner[`catalogue] where rows=`today;asc distinct pv,`date$p[`config;`clock][];pv]];
   if[0=count pv;:pv];
   rw:@[{settle[x;rewrite[x;y;z]]}[p;u];"select from ",string[t]," where ",string[pc]," within ",(-3!first pv)," ",-3!last pv;{()}];
   if[()~rw;:pv];
@@ -589,8 +682,9 @@ tableshape:{[p;u;t]
   w:"";
   if[not null pc;
     ds:visibledates[p;u;t;pc];
-    r[`dates]:`first`last`count!(first ds;last ds;count ds);
+    / no dates known - no partitions loaded here - says nothing, rather than empty bounds
     if[0=count ds;:1_r];
+    r[`dates]:`first`last`count!(first ds;last ds;count ds);
     w:" where ",string[pc],"=",-3!last ds];
   / each read on its own: one that fails - a gateway that is down - costs its column, not the
   / dates already found
@@ -654,7 +748,7 @@ rowbytes:{[p;u;x]
   };
 
 / the rows base query x's where clause selects
-readrows:{[x] :first first value flip eval (tree.selop;x 1;x 2;0b;(enlist`n)!enlist(count;`i));};
+readrows:{[ev;x] :first first value flip ev (tree.selop;x 1;x 2;0b;(enlist`n)!enlist(count;`i));};
 
 / reducing aggregates: a select with no by whose columns are all aggregates returns 1 row
 aggfns:(count;sum;avg;min;max;med;dev;sdev;var;svar;first;last;wavg;wsum;cor;cov;scov;all;any;prd);
@@ -690,25 +784,36 @@ resultrows:{[bs;ns;gs;x]
 
 / the work a read may do before the timeout is a guess: past this many rows, say so
 largeread:20000000;
+/ the policy's largeread, or the default for a policy configured before it existed
+readlimit:{[p] :$[`largeread in key p`config;p[`config;`largeread];largeread];};
 
 limitsnow:{[p] :`maxrows`maxsize`timeout_s`memory_cap_bytes!(p[`config;`maxrows];p[`config;`maxsize];`long$system"T";.Q.w[]`wmax);};
 
-estimate:{[p;u;q]
+estimate:{[p;u;q] :estimatex[eval;p;u;q];};
+/ ev counts the rows: eval in process, or the handler that was there before serve, so a process
+/ that holds only the policy counts them where the data is
+estimatex:{[ev;p;u;q]
   v:validate[p;u;q];
   if[not v 0;:`allowed`reason`reads`result`limits`verdict`advice!(0b;v 1;();()!();limitsnow p;`refused;enlist v 1)];
-  :sizeof[p;u;settle[p;rewrite[p;u;q]]];
+  :sizeofx[ev;p;u;settle[p;rewrite[p;u;q]]];
   };
 
 / the estimate of rewritten, settled tree rw: what estimate returns for an allowed query, and what
 / precheck consults before run evaluates
-sizeof:{[p;u;rw]
-  lim:limitsnow p;
+sizeof:{[p;u;rw] :sizeofx[eval;p;u;rw];};
+sizeofx:{[ev;p;u;rw] :sizeofy[ev;1b;{0N};limitsnow p;p;u;rw];};
+/ ...where ex says whether ev's counts are exact or bounds (a source's rows, before the filters that
+/ are not on the partition column), gb gives the most groups a grouped base query can return, or
+/ 0N, and lim the limits the reads meet
+sizeofy:{[ev;ex;gb;lim;p;u;rw]
   bs:tree.basequeries rw;
-  ns:readrows each bs;
+  ns:readrows[ev] each bs;
   gs:{not 0b~x 3} each bs;
   bpr:rowbytes[p;u] each bs;
   reads:([]table:bs[;1];rows:ns;bytes:`long$ns*bpr;grouped:gs);
-  rr:resultrows[bs;ns;gs;rw];
+  gn:gb each bs;
+  rr:resultrows[bs;?[gs and not null gn;ns&gn;ns];gs;rw];
+  if[not ex;rr[1]:0b];
   i:first where bs~\:rw;
   rb:$[null rr 0;0N;not null i;`long$(rr 0)*bpr i;`long$(rr 0)*sum bpr];
   res:`rows`exact`bytes!(rr 0;rr 1;rb);
@@ -727,7 +832,7 @@ sizeof:{[p;u;rw]
     adv,:enlist "its reads come to about ",string[sum reads`bytes]," bytes, more than the process may use (-w ",
       string[lim`memory_cap_bytes],"): narrow its dates and instruments"];
   / a local: q-sql resolves a module's globals in the caller's namespace
-  lr:largeread;
+  lr:readlimit p;
   big:select from reads where rows>lr;
   if[count big;
     adv,:{"it reads ",string[x`rows]," rows of ",string[x`table],", which may run past the timeout: narrow its dates or instruments, or filter it to what the other side of a join needs"} each big];
@@ -876,6 +981,304 @@ verify:{[r] :rcpt.verify r;};
 newreceiptkey:{[dir] :rcpt.newkey dir;};
 reloadkeys:{[p] :rcpt.loadkeys p[`config;`receiptkeys];};
 
+/ ------------------------------------------------------------------ plans for the estate's processes
+/ planner[catalogue;keys] makes this process a compiler for an estate whose data is elsewhere: a
+/ query is compiled as its user, split across the processes that hold its rows (plan/init.q's
+/ catalogue), and sealed with the plan key of the executor class that runs it - keys/<via>/*.key.
+/ An executor (a gateway, with estate/exec.q) checks the seal and
+/ runs it; finalize, given what it returned, issues the receipt and records the decision. The
+/ executor needs no qsp, and this process no data
+
+planner:(::);
+planttl:0D00:00:30;
+finalgrace:0D01:00;
+
+setplanner:{[cf;kd]
+  / planner[::;::] makes this process an ordinary qsp again
+  if[(::)~cf;.z.m.planner:(::);:()];
+  c:planning.catalogue cf;
+  vias:distinct c`via;
+  rs:vias!{[kd;v] planning.ring (dirpath kd),"/",string v}[kd] each vias;
+  .z.m.planner:([catalogue:c;rings:rs;done:(`guid$())!`timestamp$();held:(`symbol$())!();heldat:(`symbol$())!`timestamp$();reader:(::);
+    / a null entry keeps stats a dictionary: reports with the same keys would make it a table
+    stats:(enlist`)!enlist(::);statsat:(`symbol$())!`timestamp$();signed:1b]);
+  :c;
+  };
+
+/ signedresults[b]: whether finalize takes only results an executor attested (the default), or a
+/ plain value too - an executor that cannot sign, whose results are then only its runner's word
+setsigned:{[b]
+  tree.chk[not (::)~planner;"this process is not a planner: call qsp.planner first"];
+  tree.chk[-1h=type b;"signedresults takes a boolean"];
+  .z.m.planner[`signed]:b;
+  };
+
+/ reader[f]: how estimate counts rows where they are. f[(source;expr)] evaluates expr on catalogue
+/ source - a plan this process seals, run by the executor - and returns its value. Without one,
+/ estimate on a planner makes every check but the count, and says unknown
+setreader:{[f]
+  tree.chk[not (::)~planner;"this process is not a planner: call qsp.planner first"];
+  .z.m.planner[`reader]:f;
+  };
+
+/ stats[source;r]: what a source reported about itself, r from statsfn evaluated there - memory,
+/ timeout, threads and dates, and the rows of its tables. A report without partitioned rows keeps
+/ the ones it last sent: an HDB's change only when it gains a partition. Estimates are made from
+/ these, so making one asks no process anything
+setstats:{[s;r]
+  tree.chk[not (::)~planner;"this process is not a planner: call qsp.planner first"];
+  tree.chk[s in planner[`catalogue]`source;"not a source in the catalogue: ",string s];
+  tree.chk[99h=type r;"a source's report is a dictionary, from statsfn"];
+  o:$[s in key planner`stats;planner[`stats] s;()!()];
+  if[(`rows in key r)and `rows in key o;r[`rows]:(select from o`rows where not table in r[`rows;`table]),r`rows];
+  .z.m.planner[`stats;s]:o,r;
+  .z.m.planner[`statsat;s]:.z.p;
+  };
+
+/ sources[] -> each catalogue source: its memory, timeout and threads as it last reported them,
+/ and when
+sources:{[]
+  tree.chk[not (::)~planner;"this process is not a planner: call qsp.planner first"];
+  srcs:exec distinct source from planner`catalogue;
+  st:planner`stats;
+  f:{[st;s;k] $[s in key st;$[k in key st s;st[s;k];0N];0N]}[st];
+  w:{[st;s;k] $[s in key st;$[`mem in key st s;st[s;`mem;k];0N];0N]}[st];
+  :([]source:srcs;used:w[;`used] each srcs;heap:w[;`heap] each srcs;wmax:w[;`wmax] each srcs;
+    timeout:`long$f[;`timeout] each srcs;threads:`long$f[;`threads] each srcs;reported:planner[`statsat] srcs);
+  };
+
+/ held[source;dates]: what a catalogue source holds now, as read from it - an HDB's partitions,
+/ an RDB's day. Plans route today to the day an RDB holds, brief reports the dates, and estate
+/ lists them. A history source's partitions are also .Q.pv here, for maxpartitions to count
+setheld:{[s;ds]
+  tree.chk[not (::)~planner;"this process is not a planner: call qsp.planner first"];
+  tree.chk[s in planner[`catalogue]`source;"not a source in the catalogue: ",string s];
+  .z.m.planner[`held;s]:asc distinct `date$(),ds;
+  .z.m.planner[`heldat;s]:.z.p;
+  hs:exec distinct source from planner`catalogue where rows=`history;
+  if[s in hs;`.Q.pv set asc distinct raze planner[`held] hs inter key planner`held];
+  .z.m.shapecache:()!();
+  };
+
+/ estate[] -> every catalogue row with what its source holds now: earliest, latest and count of its
+/ dates, and when they were read (null: not yet). For whoever runs the estate - a gateway login
+estate:{[]
+  tree.chk[not (::)~planner;"this process is not a planner: call qsp.planner first"];
+  c:planner`catalogue;
+  h:planner`held;
+  / a table that is not partitioned has no dates, wherever it is
+  f:{[h;s;r] $[r=`all;0#.z.d;s in key h;h s;0#.z.d]}[h]'[c`source;c`rows];
+  / rows: as the source last counted them - an HDB's every partition, any other's table
+  st:planner`stats;
+  n:{[st;t;s] $[s in key st;$[`rows in key st s;exec sum rows from st[s;`rows] where table=t;0N];0N]}[st]'[c`table;c`source];
+  :c,'([]earliest:first each f;latest:last each f;dates:count each f;read:planner[`heldat] c`source;nrows:n);
+  };
+dirpath:{[d] s:$[10h=type d;d;string d]; :$[":"=first s;1_s;s];};
+
+/ plan[p;u;q;ctx] -> the sealed plan for query q as user u. Signals a refusal, recorded as run
+/ records one
+plan:{[p;u;q;c]
+  tree.chk[not (::)~planner;"this process is not a planner: call qsp.planner first"];
+  x:noextra;
+  if[not (::)~c;x[`ctx]:chkctx c];
+  pl:compilex[p;u;q;x];
+  r:@[{(1b;planning.partsheld . x)};(p;planner`catalogue;planner`held;pl);{(0b;x)}];
+  if[not r 0;refusex[p;u;q;pl`rewritten;`denied;r 1;x]];
+  pl[`ctx]:x`ctx;
+  via:r[1] 0;
+  rg:planner[`rings] via;
+  ph:policyhash p;
+  / issued: recorded now, so a plan that is never run - or never finalized - is still in the log
+  record[p;u;q;pl`rewritten;`planned;"";@[x;`ctx;:;pl`ctx]];
+  if[(::)~r[1] 2;:planning.seal[rg;pl;via;r[1] 1;planttl;ph]];
+  / steps: each part that reads from one process, sealed as a plan of its own and bounded as a
+  / result is; the glue joins their values, the whole result's bounds around it
+  b:first pl`expr;
+  st:{[rg;via;b;pl;ph;s] (s 2;planning.seal[rg;`user`query`rewritten`ctx!(pl`user;pl`query;s 1;pl`ctx);via;enlist (s 0;(b;s 1));planttl;ph])}[rg;via;b;pl;ph] each r[1] 1;
+  pl[`glue]:(b;r[1] 2);
+  pl[`steps]:st[;0]!st[;1];
+  :planning.seal[rg;pl;via;();planttl;ph];
+  };
+/ the same as data: status, the plan and what runs, as q-SQL - or the refusal, as execasr's
+planr:{[p;u;q;c]
+  r:@[{(1b;plan . x)};(p;u;q;c);{(0b;x)}];
+  if[r 0;:`status`plan`rewritten!(`ok;r 1;readable[p;r[1]`rewritten])];
+  :refusalreply[p;r 1];
+  };
+
+/ sealparts[via;parts] -> a plan of this process's own, not a user's: parts sealed for executor
+/ class via, to read what the compiler needs to know of the estate - the HDB's partitions. Never
+/ offered over IPC
+sealparts:{[via;ps]
+  tree.chk[not (::)~planner;"this process is not a planner: call qsp.planner first"];
+  tree.chk[via in key planner`rings;"no plan key for executor class ",string via];
+  pl:`user`query`rewritten`ctx!(`;"";();nullctx);
+  :planning.seal[planner[`rings] via;pl;via;ps;planttl;""];
+  };
+
+/ estimate on a compiler, which has no rows to count: every check that needs none, the split
+/ across the processes included, and then a verdict of unknown - the bounds are enforced where
+/ the plan runs, and a result over them is refused there
+planestimate:{[p;u;q]
+  lim:limitsnow p;
+  r:@[{(1b;compile . x)};(p;u;q);{(0b;x)}];
+  pl:r 1;
+  if[r 0;r:@[{(1b;planning.partsheld . x)};(p;planner`catalogue;planner`held;r 1);{(0b;x)}]];
+  if[not r 0;:`allowed`reason`reads`result`limits`verdict`advice!(0b;tree.prefix tree.clean r 1;();()!();lim;`refused;enlist r 1)];
+  / the sources' reports: the estimate from their row counts, asking no process anything
+  e:@[{(1b;statsestimate . x)};(p;u;pl`rewritten);{(0b;x)}];
+  if[e 0;if[not (::)~e 1;:e 1]];
+  / a reader: each read's rows counted where they are, by the sources that hold them, and the
+  / estimate made from the counts as it is in a process with the data
+  if[not (::)~planner`reader;
+    e:@[{(1b;sizeofx . x)};(planreads[p];p;u;pl`rewritten);{(0b;x)}];
+    if[e 0;:e 1]];
+  ps:r[1] 1;
+  :`allowed`reason`reads`result`limits`verdict`advice!(1b;"";([]table:`symbol$();rows:`long$();bytes:`long$();grouped:`boolean$());
+    `rows`exact`bytes!(0N;0b;0N);lim;`unknown;
+    enlist "this process plans queries and holds no data, so it cannot count rows. The plan reads ",
+      (", " sv string ps[;0]),": run it - maxrows (",string[lim`maxrows],") and maxsize are enforced there, and a result over them is refused, not sent");
+  };
+
+/ the estimate of rewritten tree rw from what the sources last reported, or :: when a source it
+/ reads has not reported its rows. Rows read are the sources' counts of the dates read, exact when
+/ nothing but the partition column filters a read, else at most that; a grouped read returns at
+/ most its by columns' distinct values multiplied; and the limits are the sources' own - the
+/ least timeout and memory cap of those read
+statsestimate:{[p;u;rw]
+  c:planner`catalogue;
+  st:planner`stats;
+  td:planning.todays[p;c;planner`held];
+  d0:`date$p[`config;`clock][];
+  bs:tree.basequeries rw;
+  if[any null planning.statrows[p;c;td;d0;st] each bs;:(::)];
+  ex:all {[p;b] w:tree.getc b 2; ti:pol.info[p;b 1]; :all ord.partfixed[ti] each w}[p] each bs;
+  ev:{[p;c;td;d0;st;x] :([]n:enlist planning.statrows[p;c;td;d0;st;x]);}[p;c;td;d0;st];
+  gb:planning.groupbound[p;c;td;d0;st];
+  srcs:distinct raze {[p;c;td;d0;b] (planning.readholders[p;c;td;d0;b])`source}[p;c;td;d0] each bs;
+  lim:limitsnow p;
+  ts:{x where 0<x} {[st;s] `long$st[s;`timeout]}[st] each srcs;
+  ws:{x where 0<x} {[st;s] st[s;`mem;`wmax]}[st] each srcs;
+  lim[`timeout_s]:$[count ts;min ts;0];
+  lim[`memory_cap_bytes]:$[count ws;min ws;0];
+  r:sizeofy[ev;ex;gb;lim;p;u;rw];
+  at:min planner[`statsat] srcs;
+  r[`advice],:enlist "estimated from the row counts ",(", " sv string srcs)," last reported (",string[`second$at],
+    ")",$[ex;"";": its filters keep at most these rows"],", without asking them anything";
+  :r;
+  };
+
+/ an evaluator for sizeofx on a planner: x, a count of one read (readrows), evaluated on each
+/ source that holds its rows - today's with the partition column added - and the counts summed
+planreads:{[p]
+  c:planner`catalogue;
+  td:planning.todays[p;c;planner`held];
+  d0:`date$p[`config;`clock][];
+  :{[p;c;td;d0;f;x]
+    hs:distinct select source, rows from planning.holdersin[p;c;td;d0;x];
+    ns:{[p;td;f;x;h] v:f (h`source;$[`today=h`rows;planning.addcolumn[p;td;x];x]); :first first value flip 0!v}[p;td;f;x] each hs;
+    :([]n:enlist sum ns)}[p;c;td;d0;planner`reader];
+  };
+
+/ finalize a sealed plan s, which ran and returned v: check it is one this process sealed and has
+/ not been finalized, then issue its receipt and record the decision, for gateway gw. The receipt,
+/ or a signal
+/ v is the executor's attested result (planning.attest), or for a plan of steps a dictionary of
+/ each step's: the receipt is for what the executor returned, checked here - the glue evaluated
+/ here on the steps' values - not for what whoever ran the plan says it returned. A planner made
+/ with signed:0b takes a plain value too, as its receipt's only witness
+finalizeplan:{[p;s;v;gw]
+  / the result is checked before the plan is marked finalized: a result that fails leaves the plan
+  / to be finalized with the right one, or failed
+  checkplan s;
+  v:$[(planner`signed)or(planning.isattested v)or(count s`steps)and 99h=type v;planning.attested[planner[`rings] s`via;s;v];v];
+  x:sealedplan[s;gw];
+  x[`wantreceipt]:1b;
+  :finalizex[p;`user`query`rewritten#s;v;x];
+  };
+/ check s is a plan sealed here and not yet finalized, mark it finalized, and give what its decision
+/ is recorded with
+sealedplan:{[s;gw]
+  checkplan s;
+  .z.m.planner[`done]:(where (planner`done)>.z.p-1D)#planner`done;
+  .z.m.planner[`done;s`id]:.z.p;
+  x:noextra; x[`gateway]:gw; x[`ctx]:s`ctx;
+  :x;
+  };
+/ signals unless s is a plan sealed here, in time, and not yet finalized
+checkplan:{[s]
+  tree.chk[not (::)~planner;"this process is not a planner: call qsp.planner first"];
+  tree.chk[99h=type s;"not a plan"];
+  tree.chk[s[`via] in key planner`rings;"not a plan this process sealed"];
+  m:planning.unsealed[planner[`rings] s`via;s];
+  tree.chk[0=count m;"not a plan this process sealed: ",m];
+  / a plan runs within planttl of being sealed, and its result comes back within finalgrace of
+  / that; later, it was never run, or ran past any timeout. Finalized ids are kept longer than
+  / this, so none is finalized twice
+  tree.chk[.z.p<s[`expires]+finalgrace;"this plan expired before it was finalized"];
+  tree.chk[not s[`id] in key planner`done;"this plan has already been finalized"];
+  };
+/ a sealed plan s that its executor refused or failed with message m - a result bound, the
+/ timeout, a name the process does not have: recorded as run records it, denied for qsp's own
+/ refusals and an error for q's, and answered as execasr answers
+failplan:{[p;s;m;gw]
+  r:@[{(1b;sealedplan . x)};(s;gw);{(0b;x)}];
+  if[not r 0;:refusalreply[p;r 1]];
+  m:$[10h=type m;m;-3!m];
+  if["exec: "~6#m;m:"qsp: the executor refused the plan: ",6_m];
+  d:$[isqsp m;`denied;`error];
+  m:tree.prefix tree.described tree.clean evalerror m;
+  record[p;s`user;s`query;s`rewritten;d;m;r 1];
+  :refusalreply[p;m];
+  };
+finalizer:{[p;s;v;gw]
+  r:@[{(1b;finalizeplan . x)};(p;s;v;gw);{(0b;x)}];
+  :$[r 0;`status`receipt!(`ok;r 1);refusalreply[p;r 1]];
+  };
+
+/ ------------------------------------------------------------------ running plans at the executors
+/ executors[d] gives a planner the processes that run its plans - d: via -> ([host;port;login;pass]),
+/ the gateways with estate/exec.q of each executor class in the catalogue. Then an execasr from a
+/ gateway login is compiled here, run at the executor the plan names, and finalized here, and is
+/ answered as execasr answers in a process that holds the data: a client sends one message,
+/ whatever the estate. It waits on nothing: a sync request is answered by deferred response, an
+/ async one by its reply, and the process serves others while the executors work
+
+setexecutors:{[d]
+  tree.chk[not (::)~planner;"this process is not a planner: call qsp.planner first"];
+  r:est.executors d;
+  / the executors' connections closing, and answers that never come, fail the plans waiting
+  if[not estatehooked;
+    .z.m.estatehooked:1b;
+    pc:@[value;`.z.pc;{{}}];
+    .z.pc:{[pc;w] est.dropped w; pc w}[pc];
+    ts:@[value;`.z.ts;{{}}];
+    .z.ts:{[ts;x] est.expire planttl+finalgrace; ts x}[ts];
+    if[0=system"t";system"t 1000"]];
+  :r;
+  };
+estatehooked:0b;
+
+/ is message x a gateway's execasr that this planner's executors run?
+isestaterun:{[p;x] :$[(::)~planner;0b;0=count est.list[];0b;isgatewaycall[p;x];execasr~first x;0b];};
+
+/ execasr x from gateway gw, run at the executors: cb gets what execasr answers
+estatecall:{[p;x;gw;cb]
+  r:@[{[p;gw;x]
+    if[not isuser[p;x 2];refuse[p;$[-11h=type x 2;x 2;gw];x 1;();`denied;"not a user of this policy: ",-3!x 2]];
+    if[not pol.inscope[p;gw;x 2];refuse[p;gw;x 1;();`denied;
+      "gateway ",string[gw]," may not run queries as ",string[x 2]," - it may name only members of ",string p[`gwscope] gw]];
+    :1b}[p;gw];x;{x}];
+  if[not 1b~r;:cb refusalreply[p;r]];
+  pr:planr[p;x 2;x 1;$[4=count x;x 3;::]];
+  if[not `ok~pr`status;:cb pr];
+  s:pr`plan;
+  est.run[s;{[p;s;pr;gw;cb;v]
+    if[not v 0;:cb failplan[p;s;v 1;gw]];
+    f:finalizer[p;s;v[1] 0;gw];
+    cb $[`ok~f`status;`status`result`rewritten`receipt!(`ok;v[1] 1;pr`rewritten;f`receipt);f]}[p;s;pr;gw;cb]];
+  };
+
 / ------------------------------------------------------------------ the api
 / qsp.api: api/init.q's endpoints, and the pipeline's own, each taking a format last - `q or `json (see
 / api/init.q). validate gives a dictionary here, ([allowed;reason]), so it reads the same in JSON
@@ -918,12 +1321,27 @@ apivalidate:{[p;u;q;f]
   :api.encode[f;(`allowed`reason`rule!(v 0;v 1;ruleof[p;v 1])),c];
   };
 apiexplain:{[p;u;q;f] :api.encode[f;explain[p;u;q]];};
+/ locate[p;u;q] -> where in query q, run as user u, q's own error is: the part that fails alone on
+/ the first rows of each table, with a caret under it in q - or "" when no part fails, or q is not
+/ one qsp allows. Only the error and the query's own text come back, never a value
+locatex:{[ev;p;u;q]
+  x:@[rewrite[p;u];q;{`fail}];
+  if[`fail~x;:""];
+  :@[loc.at[x;q;qsql.text p`fns];ev;{""}];
+  };
+locate:{[p;u;q] :locatex[eval;p;u;q];};
+/ served, each part is evaluated by the evaluator queries are - a gateway's, where the data is. A
+/ planner holds none, and locates nothing
+apilocate:{[p;u;q;f]
+  tree.chk[10h=type q;"locate takes a query, a string"];
+  :api.encode[f;$[(::)~planner;locatex[$[installed;chain[`.z.pg];eval];p;u;q];""]];
+  };
 / term n's query with arguments a filled in, for user u: the query text, to run like any other. A
-/ term the user cannot see - one naming a table it cannot read - is no term to it
+/ term the user cannot see - one naming a table or column it cannot read - is no term to it
 termquery:{[p;u;n;a]
   if[10h=type n;n:`$n];
   tree.chk[-11h=type n;"term takes a term's name, then its arguments"];
-  t:api.termsfor[p;exec tbl from rev.access[p;u]];
+  t:api.termsforuser[p;u];
   tree.chk[n in t`term;"no term ",string[n]," that this user can read"];
   :pol.terminst[p;n;a];
   };
@@ -941,13 +1359,13 @@ apireceipt:{[id;caller;f]
   };
 / estimate, with a refusal as data as validate gives it
 apiestimate:{[p;u;q;f]
-  e:estimate[p;u;q];
+  e:$[(::)~planner;estimatex[$[installed;chain[`.z.pg];eval];p;u;q];planestimate[p;u;q]];
   if[not e`allowed;e,:`code`kind`subject#codes.classify e`reason];
   :api.encode[f;e];
   };
-apis:``version`limits`memstats`users`functions`rules`primer`access`describe`validate`explain`estimate`brief`history`verify`receipt!(::;
+apis:``version`limits`memstats`users`functions`rules`primer`access`describe`validate`explain`estimate`brief`history`verify`receipt`locate!(::;
   apiversion;api.limits;api.memstats;api.users;api.functions;api.rules;api.primer;api.access;apidescribe;
-  apivalidate;apiexplain;apiestimate;apibrief;apihistory;apiverify;apireceipt);
+  apivalidate;apiexplain;apiestimate;apibrief;apihistory;apiverify;apireceipt;apilocate);
 
 / ------------------------------------------------------------------ the api over IPC
 / (`.qsp.api;name;...) calls the api by name against the served policy: process facts, and the
@@ -958,10 +1376,10 @@ apis:``version`limits`memstats`users`functions`rules`primer`access`describe`vali
 / when it does not. `.qsp.limits alone is (`.qsp.api;`limits), as the original qsp answered it
 
 / each call: which only a gateway may make, which name a user, and how many arguments follow
-apinames:`version`limits`memstats`users`functions`rules`primer`access`describe`validate`explain`estimate`brief`history`verify`receipt`reloadkeys`codes`term;
-apigwonly:`limits`memstats`users`reloadkeys;
-apiuser:`access`describe`validate`explain`estimate`brief`history`term;
-apinargs:apinames!0 0 0 0 0 0 0 0 0 1 1 1 0 1 1 1 0 0 2;
+apinames:`version`limits`memstats`users`functions`rules`primer`access`describe`validate`explain`estimate`brief`history`verify`receipt`reloadkeys`codes`term`plan`finalize`failed`estate`sources`locate;
+apigwonly:`limits`memstats`users`reloadkeys`plan`finalize`failed`estate`sources;
+apiuser:`access`describe`validate`explain`estimate`brief`history`term`plan`locate;
+apinargs:apinames!0 0 0 0 0 0 0 0 0 1 1 1 0 1 1 1 0 0 2 2 2 2 0 0 1;
 / and what it does, as [policy;user;arguments;format]
 apifns:apinames!(
   {[p;u;a;f] apiversion f};{[p;u;a;f] api.limits[p;f]};{[p;u;a;f] api.memstats f};
@@ -973,7 +1391,10 @@ apifns:apinames!(
   {[p;u;a;f] apibrief[p;u;f]};{[p;u;a;f] apihistory[p;u;first a;f]};
   {[p;u;a;f] apiverify[first a;f]};{[p;u;a;f] apireceipt[first a;.z.u;f]};
   {[p;u;a;f] api.encode[f;reloadkeys p]};{[p;u;a;f] api.encode[f;codes.table[]]};
-  {[p;u;a;f] api.encode[f;termquery[p;u;a 0;a 1]]});
+  {[p;u;a;f] api.encode[f;termquery[p;u;a 0;a 1]]};
+  {[p;u;a;f] api.encode[f;planr[p;u;a 0;a 1]]};{[p;u;a;f] api.encode[f;finalizer[p;a 0;a 1;.z.u]]};
+  {[p;u;a;f] api.encode[f;failplan[p;a 0;a 1;.z.u]]};{[p;u;a;f] api.encode[f;estate[]]};{[p;u;a;f] api.encode[f;sources[]]};
+  {[p;u;a;f] apilocate[p;u;first a;f]});
 
 / (`.qsp.api;`limits) is a symbol vector - q stores a list of symbols as one - and a call with
 / a string argument is a general list
@@ -1041,6 +1462,8 @@ serverunx:{[h;p;u;q] r:go[chain h;p;u;q]; :(r 0;readable[p;r 1]);};
 req:{[h;x]
   / the handler h: run message x as the caller, under the served policy
   if[0=.z.w;:priorof[h] x];
+  / an executor's answer to a plan this compiler sent it
+  if[est.isreply[.z.w;x];:est.incoming x];
   p:served;
   / .z.pw admits only logins of the policy served when the connection opened. Check again: the
   / policy may have been swapped since, or .z.pw replaced
@@ -1048,6 +1471,8 @@ req:{[h;x]
   if[x~limitsmsg;x:(apimsg;`limits)];
   if[isapicall x;:@[apicall[p];x;{[p;x;e] refuse[p;.z.u;x;();$[isqsp e;`denied;`error];e]}[p;x]]];
   if[isasync x;:asyncreq[h;x]];
+  / a query a planner's executors run: answered when they have, by deferred response
+  if[isestaterun[p;x];w:.z.w;-30!(::);estatecall[p;x;.z.u;{[w;r] @[-30!;(w;0b;r);{}]}[w]];:(::)];
   if[isgatewaycall[p;x];
     / execasr answers with data whatever happens, so its caller has one shape to read
     :$[execasr~first x;@[gatewaycall[h;p];x;{[p;x;m] $[99h=type m;m;refusalreply[p;m]]}[p;x]];gatewaycall[h;p;x]]];
@@ -1082,6 +1507,8 @@ asyncreq:{[h;x]
   / for a reply with its id, and a signal would leave it waiting
   w:.z.w;
   m:x 2;
+  if[$[islogin[served;.z.u];isestaterun[served;m];0b];
+    :estatecall[served;m;.z.u;{[w;id;r] @[neg w;(replymsg;id;(1b;r));{}]}[w;x 1]]];
   r:$[isasync m;(0b;"qsp: an async request cannot carry another");@[{(1b;req[x;y])}[h];m;{(0b;x)}]];
   a:$[r 0;r;(0b;refusal[served;r 1])];
   @[neg w;(replymsg;x 1;a);{[e] }];
@@ -1133,14 +1560,17 @@ export:([
   droptable:pol.droptable;grant:pol.grant;revoke:pol.revoke;member:pol.member;
   unmember:pol.unmember;allowfunction:pol.allowfunction;denyfunction:pol.denyfunction;
   allowcall:pol.allowcall;allowjoincall:pol.allowjoincall;denycall:pol.denycall;
-  gateway:pol.gateway;configure:pol.configure;colinfo:pol.colinfo;term:pol.term;paramterm:pol.paramterm;mingroup:pol.mingroup;
+  asofsafe:swaps.asofsafe;swaps:swaps.registry;gateway:pol.gateway;configure:pol.configure;colinfo:pol.colinfo;tabledesc:pol.tabledesc;term:pol.term;paramterm:pol.paramterm;mingroup:pol.mingroup;
   / keep one as files
   fromfiles:polfiles.fromfiles;check:polfiles.check;scaffold:polfiles.scaffold;schemadrift:polfiles.schemadrift;
   measure:polfiles.measure;remeasure:polfiles.remeasure;
   / inspect one
-  columnsfor:pol.columnsfor;filterfor:pol.filterfor;access:rev.access;diff:rev.diff;api:apis;
+  columnsfor:pol.columnsfor;filterfor:pol.filterfor;access:rev.access;diff:rev.diff;api:apis;told:api.told;
   / enforce it
   run;runx;rewrite;explain;validate;estimate;fullscans;checkterms;agentlint;termquery;runterm;
+  / the pipeline in its steps: compile needs no data, the plan's expr evaluates where the data
+  / is, finalize issues the receipt and records the decision
+  compile;finalize;auditsink;planner:setplanner;executors:setexecutors;locate;plan;planr;finalizeplan;finalizer;failplan;sealparts;held:setheld;reader:setreader;stats:setstats;signedresults:setsigned;attest:planning.attest;fillsteps:planning.fillsteps;sources;statsfn:planning.statsfn;estate;newplankey:rcpt.newkey;catalogue:planning.catalogue;
   / a refusal as data: its code, kind and subject, and the published codes
   classify:codes.classify;codes:codes.table;refusal;
   / test it

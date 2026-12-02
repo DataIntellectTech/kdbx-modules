@@ -6,6 +6,7 @@
 
 tree:use`...core.tree;
 fns:use`...core.fns;
+swaps:use`...core.swaps;
 
 eq:{[c;v] :((=);c;tree.lit v);};
 ne:{[c;v] :((<>);c;tree.lit v);};
@@ -14,7 +15,7 @@ le:{[c;v] :((<=);c;tree.lit v);};
 gt:{[c;v] :((>);c;tree.lit v);};
 ge:{[c;v] :((>=);c;tree.lit v);};
 isin:{[c;v] :(in;c;tree.lit v);};
-notin:{[c;v] :(fns.notsafe;(in;c;tree.lit v));};
+notin:{[c;v] :(swaps.notsafe;(in;c;tree.lit v));};
 inrange:{[c;v] :(within;c;tree.lit v);};
 matches:{[c;v] :(like;c;tree.lit v);};
 both:{[a;b] :((&);a;b);};

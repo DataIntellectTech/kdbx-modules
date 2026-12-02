@@ -1,0 +1,80 @@
+tbl,col,typ,att,bytes,description
+coverage,user,s,,8,"A trader's login. One row per client the trader covers; the trader role's row filter on orders, routes and execs reads this table."
+coverage,clientId,s,,3,"A client the trader covers: C1, C2 or C3, as clientId in orders."
+execs,date,d,,4,"Trading day of the fill (partition). Today's fills are on the real-time database, earlier days in the HDB."
+execs,time,n,,8,"Local (New York) time of day the fill was recorded, a timespan from midnight: 0D10:15:00 is 10:15. Join to quote on sym and time for the market at the fill."
+execs,sym,s,p,4.9,"Ticker of the stock filled: AAPL, MSFT, AMZN, GOOG, META, NVDA, TSLA or JPM."
+execs,orderId,j,,8,The client's parent order this fill belongs to; matches orderId in orders and routes. Unique across days.
+execs,childId,j,,8,The child route this fill completes; matches childId in routes (the route's NEW and FILLED rows). One fill per filled route.
+execs,execId,j,,8,"The fill's own id, unique across days."
+execs,side,s,,4.4,"BUY or SELL, from the client's side of the parent order. For costs, a BUY that pays more than the reference is a cost; a SELL that receives less is a cost."
+execs,price,f,,8,Fill price in USD per share. M (midpoint) fills are at the mid; R fills at the far side of the quote; A fills at the near side.
+execs,qty,j,,8,"Shares filled, in multiples of 100 (100 to 500)."
+execs,venue,s,,5.2,"Where it filled: lit exchanges XNAS, XNYS, BATS, ARCA, EDGX, EDGA, or the dark pool UBS_PIN."
+execs,liquidity,c,,1,"A character: A = added liquidity (rested passively, at the near side), R = removed liquidity (crossed the spread), M = midpoint fill in the dark pool."
+execs,bid,f,,8,"Best bid in USD on the quote the child route was priced from, just before the fill. The mid is (bid+ask)%2: use it for effective spread and markouts."
+execs,ask,f,,8,"Best ask in USD on the quote the child route was priced from, just before the fill."
+execs,fee,f,,8,Net venue fee for the fill in USD (not per share); negative is a rebate. Maker-taker venues pay a rebate for A and charge for R; EDGA is inverted; the dark pool charges a flat midpoint fee.
+orders,date,d,,4,"Trading day of the order event (partition). An order lives within one day: it starts, works for 1-4 minutes, and ends the same day."
+orders,time,n,,8,"Local time of day the event was recorded, a timespan from midnight. For NEW it equals startTime; for FILLED the time of the last fill; for CANCELLED the order's endTime."
+orders,sym,s,p,4.9,Ticker of the stock ordered.
+orders,orderId,j,,8,"The parent order's id, unique across days. Each order has two rows here: NEW, then FILLED or CANCELLED. Take the last row per orderId for its final state."
+orders,clientId,s,,3,"The client who sent the order: C1, C2 or C3. Restricted: traders see only the clients they cover, and other roles may not see it at all."
+orders,side,s,,4.4,BUY or SELL.
+orders,qty,j,,8,"Shares the client asked for, 1,000 to 9,900. Compare with the sum of execs qty for the order to get the filled amount; an order CANCELLED at its endTime has some unfilled."
+orders,algo,s,,4.2,"The execution algorithm: VWAP, TWAP, POV or IS. All are worked on a linear schedule over the order's window here, so differences between algos are small."
+orders,limitPx,f,,8,"The client's limit price in USD, or null for no limit. About a third of orders carry one, set 1% through the arrival price; a child route that would breach it is not sent."
+orders,arrivalPx,f,,8,The mid price in USD when the order arrived: the benchmark for implementation shortfall.
+orders,startTime,n,,8,Local time of day the order's working window opens (a timespan).
+orders,endTime,n,,8,Local time of day the window closes; whatever is unfilled then is CANCELLED.
+orders,status,s,,5.7,"The event: NEW when the order arrives, FILLED when its last share fills, CANCELLED when its window ends with shares unfilled. Not a current state: count orders by their last row."
+quote,date,d,,4,"Trading day (partition). The largest table, about 100,000 rows a day: always filter by date and sym, and aggregate or snapshot rather than list."
+quote,time,n,,8,"Local time of day the quote was recorded, a timespan from midnight, 09:30 to 16:00."
+quote,sym,s,p,4.9,"Ticker: AAPL, MSFT, AMZN, GOOG, META, NVDA, TSLA or JPM."
+quote,bid,f,,8,Best bid in USD. One consolidated quote stream: the latest row for a sym at a time is the touch.
+quote,ask,f,,8,Best ask in USD. The spread ask-bid is 1 to 3 cents.
+quote,bsize,j,,8,"Shares bid at the best bid, 100 to 1,000."
+quote,asize,j,,8,"Shares offered at the best ask, 100 to 1,000."
+quote,quoteId,j,,8,"The quote's id, unique across days. Carries no meaning beyond identity."
+routes,date,d,,4,Trading day of the route event (partition).
+routes,time,n,,8,"Local time of day of the event, a timespan from midnight. A route's FILLED or CANCELLED row comes 1-50 ms after its NEW row."
+routes,sym,s,p,4.9,Ticker of the stock routed.
+routes,orderId,j,,8,The parent order the child route works; matches orders and execs.
+routes,childId,j,,8,"The child route's id. Each child has a NEW row, then a FILLED row (with one fill in execs, same childId) or a CANCELLED row (the venue did not fill it)."
+routes,venue,s,,5.4,"Where the child was sent: XNAS, XNYS, BATS, ARCA, EDGX, EDGA (lit) or UBS_PIN (dark). Lit venues fill about 80% of routes, the dark pool about 30%."
+routes,side,s,,4.4,"BUY or SELL, the parent order's side."
+routes,price,f,,8,"The child's price in USD: the mid for dark routes, the far side to cross, the near side to rest."
+routes,qty,j,,8,"Shares in the child route, 100 to 500."
+routes,status,s,,5.9,"NEW (sent), FILLED or CANCELLED. Count routes sent with status=`NEW; fill rate by venue is filled qty over NEW qty."
+trade,date,d,,4,"Trading day (partition). About 16,000 market trades a day across all names."
+trade,time,n,,8,"Local time of day of the trade, a timespan from midnight, 09:30 to 16:00."
+trade,sym,s,p,4.9,"Ticker: AAPL, MSFT, AMZN, GOOG, META, NVDA, TSLA or JPM."
+trade,price,f,,8,"Trade price in USD per share, within a cent of the mid at the time."
+trade,size,j,,8,"Shares traded, 100 to 500."
+trade,venue,s,,5.4,"Venue the trade printed on: XNAS, XNYS, BATS, ARCA, EDGX, EDGA or UBS_PIN. These are market prints, not the firm's own fills (those are in execs)."
+trade,tradeId,j,,8,"The trade's id, unique across days. Carries no meaning beyond identity."
+instruments,sym,s,,,"Ticker, the join key to trade, quote, orders, routes and execs: AAPL, AMZN, GOOG, JPM, META, MSFT, NVDA, TSLA. Reference data, on the reference process: not partitioned, no date."
+instruments,name,C,,,Company name.
+instruments,sector,s,,,"GICS-style sector: Technology, ConsumerDiscretionary, Communication, Financials."
+instruments,listing,s,,,Primary listing exchange MIC: XNAS (Nasdaq) or XNYS (NYSE).
+instruments,currency,s,,,Trading currency: USD.
+instruments,lotSize,j,,,Round lot in shares.
+instruments,tickSize,f,,,Minimum price increment in USD.
+instruments,adv,j,,,"Average daily volume in shares, consolidated, for sizing an order as a percent of ADV."
+clients,clientId,s,,,"Agency client id, the join key to orders.clientId: C1, C2, C3. A trader sees only the clients they cover."
+clients,name,C,,,Client's legal name.
+clients,clientType,s,,,"Pension, HedgeFund or AssetManager."
+clients,region,s,,,"Client's region: AMER, EMEA."
+clients,tier,j,,,"Service tier, 1 the highest."
+clients,commissionBps,f,,,Agreed commission in basis points of notional.
+clients,onboarded,d,,,Date the client was onboarded.
+venues,venue,s,,,"Venue code, the join key to trade.venue, routes.venue and execs.venue: XNAS, XNYS, ARCA, BATS, EDGA, EDGX, UBS_PIN."
+venues,name,C,,,Venue name.
+venues,venueType,s,,,lit (an exchange) or dark (an ATS: UBS_PIN).
+venues,pricing,s,,,"Fee model: makertaker, inverted (pays takers, charges makers) or flat."
+venues,makerFee,f,,,"USD per share charged to the resting (maker) side; negative is a rebate."
+venues,takerFee,f,,,"USD per share charged to the removing (taker) side; negative is a rebate."
+algos,algo,s,,,"Execution algo, the join key to orders.algo: VWAP, TWAP, POV, IS."
+algos,name,C,,,Algo's full name.
+algos,urgency,s,,,"How aggressively it trades: low, medium, high."
+algos,benchmark,s,,,"The price it is measured against: vwap, twap or arrival (implementation shortfall)."

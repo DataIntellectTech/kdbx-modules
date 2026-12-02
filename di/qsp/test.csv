@@ -37,6 +37,9 @@ true,0,0,q,".t.allow[P;`llmu;""select from (select from trade where size>15)"";L
 true,0,0,q,".t.allow[P;`llmu;""update c:sums size from select from trade""; update c:sums size from LLMC#A12]",1,,an update wrapping a select
 true,0,0,q,".t.allow[P;`llmu;""select from `size xdesc select from trade"";`size xdesc LLMC#A12]",1,,a sort in the table position
 true,0,0,q,".t.allow[P;`llmu; ""select sym,size,bid from (select sym,size from trade) lj 1!select sym,bid from quote""; select sym,size,bid from (select sym,size from A12) lj 1!select sym,bid from quote]",1,,a join of two pinned selects
+true,0,0,q,".t.allow[P;`llmu;""select sym,size,n from (select sym,size from trade) cross (select n:count sym from trade)""; select sym,size,n from (select sym,size from A12) cross select n:count sym from A12]",1,,a cross of two pinned selects carries the columns of both
+true,0,0,q,".t.allow[P;`llmu;""select sym,size,n from ((select sym,size from trade) cross (select n:count sym from trade)) lj 1!select sym,bid from quote""; select sym,size,n from ((select sym,size from A12) cross select n:count sym from A12) lj 1!select sym,bid from quote]",1,,...and through a join over it
+true,0,0,q,".t.deny[P;`llmu;""select pnl from (select sym from trade) cross (select n:count sym from trade)""]",1,,...but never a column neither side granted
 true,0,0,q,".t.allow[P;`llmu;""select from trade where not account in `A1`A2"";0#LLMC#A12]",1,,negating the filter does not widen it
 true,0,0,q,".t.allow[P;`llmu; ""select from trade where size=max size"";LLMC#select from A12 where size=max size]",1,,max is over permitted rows (the policy filter runs first)
 true,0,0,q,".t.allow[P;`llmu;""select from trade where size=(max;size) fby sym""; LLMC#select from A12 where size=(max;size) fby sym]",1,,fby is over permitted rows
@@ -176,7 +179,15 @@ true,0,0,q,".t.allow[P;`alice;""select distinct sym from trade"";([]sym:`aaa`bbb
 true,0,0,q,".t.allow[P;`bob;""select distinct sym from trade"";([]sym:enlist`ccc)]",1,,a lambda filter: bob
 true,0,0,q,"0<count ss[qsp.explain[P;`alice;""select from trade""];""`aaa`bbb""]",1,,...its values are in what ran
 true,0,0,q,".t.allow[P;`carol;""select distinct sym from trade"";([]sym:0#`)]",1,,"a lookup left in the tree, with USER"
-true,0,0,q,"qsp.explain[P;`carol;""select from trade""] like ""*allowedsyms?`carol?*""",1,,"...it stays a call, keyed on the user literally"
+true,0,0,q,"qsp.explain[P;`carol;""select from trade""] like ""*where sym in (`symbol$())""",1,,"...a lookup runs as the filter is applied, and its result is data in what runs"
+true,0,0,q,"not qsp.explain[P;`carol;""select from trade""] like ""*allowedsyms*""",1,,"...so the query runs where allowedsyms is not defined: an RDB, an HDB, a gateway"
+run,0,0,q,"onesym:{[u] enlist `aaa}; PO:qsp.member[qsp.grant[P;`one;`trade;`date`sym;enlist (in;`sym;(`onesym;qsp.USER))];`una;`one]",1,,
+true,0,0,q,".t.eq[qsp.explain[PO;`una;""select from trade""];""select date, sym from trade where sym in (enlist `aaa)""]",1,,"...a lookup's one value is written as q writes it, so what ran reads back as q-SQL"
+true,0,0,q,".t.eq[exec distinct sym from qsp.run[PO;`una;""select from trade""];enlist`aaa]",1,,
+run,0,0,q,"nolookup:{[u] exec sym from nosuchtable where user=u}",1,,
+run,0,0,q,"PN:qsp.member[qsp.grant[P;`nl;`trade;`date`sym;enlist (in;`sym;(`nolookup;qsp.USER))];`dora;`nl]",1,,
+true,0,0,q,"qsp.explain[PN;`dora;""select from trade""] like ""*nolookup?`dora?*""",1,,"a lookup that cannot run here stays a call, evaluated where the query runs..."
+true,0,0,q,".t.err[(qsp.run;PN;`dora;""select from trade"");""qsp: not found when the query ran: nosuchtable*""]",1,,"...and refuses there if it cannot run there either: never a wider filter"
 true,0,0,q,".t.eq[qsp.explain[P;`llmu;""select from trade""];""select date, sym, account, size, price from trade where account in `A1`A2""]",1,,"explain gives q-SQL: the query as it runs, with the row filter and the columns pinned"
 true,0,0,q,".t.eq[eval parse qsp.explain[P;`llmu;""select s:sum size by sym from trade where size>10""];qsp.run[P;`llmu;""select s:sum size by sym from trade where size>10""]]",1,,"...text that, run as it is, gives exactly what qsp ran: it is shown only when it parses back to the same tree"
 true,0,0,q,".t.deny[P;`carol;""select from trade where sym in allowedsyms`alice""]",1,,...and the caller cannot make that call themselves
@@ -242,6 +253,8 @@ true,0,0,q,".t.deny[P;`llmu;""select r:allowedsyms[`alice] from select allowedsy
 run,0,0,q,shadowfn:{x},1,,a process global a writer could pick as an alias
 true,0,0,q,".t.err[(qsp.run;P;`llmu;""select m:sum shadowfn from select shadowfn:size from trade"");""qsp: shadowfn is a column this query names, but that name is taken on this server*""]",1,,"an alias that shadows a process global is dropped, and the refusal says to rename it"
 true,0,0,q,".t.err[(qsp.run;P;`llmu;""select m:shadowfn 0 from select shadowfn:size from trade"");""qsp: shadowfn is a column this query names, but that name is taken on this server*""]",1,,...applied as well as read
+true,0,0,q,".t.err[(qsp.run;P;`llmu;""select m:sum trade from select trade:size from trade"");""qsp: trade is a column this query names, but that name is taken on this server*""]",1,,"...a column named for a table too: rename it, not 'only the table of a select'"
+true,0,0,q,".t.eq[asc distinct (qsp.run[P;`llmu;""select q:4 xrank size from trade""])`q;0 1 2 3]",1,,"xrank is permitted: quantile buckets, pure"
 true,0,0,q,".t.err[(qsp.run;P;`llmu;""select m:sum shadowfn from select size from trade"");""qsp: unknown or not-permitted column: shadowfn""]",1,,"a global's name the query does not alias gets the plain refusal, which says nothing of the server"
 true,0,0,q,".t.eq[count qsp.run[P;`llmu;""select m:sum shadowfn_ from select shadowfn_:size from trade""];1]",1,,...and the rename runs
 true,0,0,q,".t.allow[P;`llmu;""select from trade where size<>10, price>=2"";select from (LLMC#A12) where size<>10, price>=2]",1,,"<> and >=, which q writes as compositions"
@@ -355,6 +368,16 @@ true,0,0,q,".t.eq[count qsp.run[HR;`llmu;""select from ticks where date in 2020.
 true,0,0,q,".t.err[(qsp.run;HR;`extu;""select from ticks"");""qsp: full table scan*""]",1,,an embargo alone does not bound the partitions
 true,0,0,q,".t.eq[ order[qsp.grant[H;`llm;`ticks;qsp.ALL;enlist qsp.f.notin[`account;`A3]];`llmu;""select from ticks where size>1, date=2020.01.01""];`date`expr`size]",1,,"a not filter is movable: the date still leads"
 true,0,0,q,".t.eq[count qsp.run[qsp.grant[HR;`llm;`ticks;qsp.ALL;enlist qsp.f.notin[`account;`A3]];`llmu;""select from ticks where date=2020.01.01""];3]",1,,...so requirepartition allows it
+comment,0,0,q,,1,,"a sub-select in a row filter reads the partitions the query reads"
+run,0,0,q,"FS:qt.getc (parse ""select from x where account in (exec account from select account from ticks where sym=`aaa)"")2",1,,
+run,0,0,q,"HS:qsp.member[qsp.grant[HR;`sub;`ticks;qsp.ALL;FS];`subu;`sub]",1,,
+true,0,0,q,".t.eq[exec size from qsp.run[HS;`subu;""select from ticks where date=2020.01.01""];1 2 3]",1,,"the accounts that traded aaa: A1 and A2, not A3"
+true,0,0,q,"qsp.explain[HS;`subu;""select from ticks where date=2020.01.01""] like ""*account in (exec account from (select account from ticks where date=2020.01.01, sym=`aaa))*""",1,,"...the sub-select is given the query's constraint on date, first, so it reads that partition and no other"
+true,0,0,q,".t.eq[first order[HS;`subu;""select from ticks where sym=`aaa, date=2020.01.01""];`date]",1,,"...and the query's own date constraint still leads: account in (a select) is placed like any comparison"
+true,0,0,q,".t.eq[first qsp.validate[HS;`subu;""select from ticks where date within 2020.01.01 2020.01.02""];1b]",1,,"...a range too: requirepartition passes, for the query and the sub-select"
+true,0,0,q,"qsp.explain[HS;`subu;""select from ticks where date within 2020.01.01 2020.01.02""] like ""*(exec account from (select account from ticks where date within 2020.01.01 2020.01.02, sym=`aaa))*""",1,,
+true,0,0,q,".t.eq[first order[HR;`llmu;""select from ticks where account in (exec account from select account from ticks where date=2020.01.01, sym=`aaa), date=2020.01.01""];`date]",1,,"a user's column in (a select) moves too: the select is walked as the user, and its answer does not depend on the rows in front of it"
+true,0,0,q,".t.err[(qsp.run;HR;`llmu;""select from ticks where size=(exec max size from ticks where date=2020.01.01), date=2020.01.01"");""qsp: full table scan*""]",1,,"...any other use of a nested select stays where it is written"
 true,0,0,q,".t.eq[count qsp.run[qsp.grant[HR;`llm;`ticks;qsp.ALL;enlist qsp.f.either[qsp.f.eq[`account;`A1];qsp.f.eq[`account;`A2]]];`llmu;""select from ticks where date=2020.01.01""];3]",1,,...and so is an or
 true,0,0,q,".t.eq[count qsp.run[qsp.member[HR;`llmu;`ext];`llmu;""select from ticks where date=2020.01.01""];4]",1,,"...and a user in two filtered groups, whose filters are ORed"
 true,0,0,q,".t.eq[ order[qsp.grant[H;`llm;`ticks;qsp.ALL;enlist (=;`size;(max;`size))];`llmu;""select from ticks where date=2020.01.01""];`size`date]",1,,"a filter that reads other rows still leads"
@@ -419,7 +442,7 @@ true,0,0,q,".t.eq[ {qsp.run[qsp.configure[P;([auditmax:3])];`llmu;""select from 
 true,0,0,q,".t.eq[ {n:count qsp.audit[];qsp.validate[P;`llmu;""select pnl from trade""];count[qsp.audit[]]-n}[];0]",1,,validate records nothing
 true,0,0,q,".t.eq[qsp.validate[P;`llmu;""select pnl from trade""];(0b;""qsp: unknown or not-permitted column: pnl"")]",1,,validate
 run,0,0,q,qsp.auditto`myaudit,1,,
-true,0,0,q,.t.eq[(qsp.audittable[];count myaudit);(`myaudit;count qsp.audit[])],1,,auditto moves the log under a global name
+true,0,0,q,".t.eq[(qsp.audittable[];(neg count qsp.audit[]) sublist myaudit);(`myaudit;qsp.audit[])]",1,,"auditto moves the log under a global name: audit[] is its newest auditmax rows"
 run,0,0,q,PA:qsp.grant[qsp.member[qsp.table[P;`myaudit;::];`aud;`auditors];`auditors;`myaudit;qsp.ALL;()],1,,
 true,0,0,q,"0<count qsp.run[PA;`aud;""select from myaudit where decision=`denied""]",1,,...which can be granted like any table
 true,0,0,q,".t.deny[PA;`llmu;""select from myaudit""]",1,,...and is refused to everyone else
@@ -511,10 +534,11 @@ run,0,0,q,"r:raze @[system;""curl -s -m 2 -u llmu:x -d 'select from trade' 'http
 true,0,0,q,"r like ""*qsp: HTTP access is not permitted*""",1,,HTTP POST is refused
 comment,0,0,q,,1,,"test/server.q set a .z.pg and a .z.ps before serve, which keep every message in seen. PS is its policy: P with seen granted"
 run,0,0,q,PS:qsp.grant[qsp.table[P;`seen;`h`m];`llm;`seen;qsp.ALL;()],1,,
-true,0,0,q,".t.eq[last exec m from u""select from seen where h=`pg"";(eval;qsp.rewrite[PS;`llmu;""select from seen where h=`pg""])]",1,,"a .z.pg set before serve still runs: it is handed every policed query, as (eval;the rewritten tree)"
+true,0,0,q,".t.eq[last exec m from u""select from seen where h=`pg"";(eval;qsp.compile[PS;`llmu;""select from seen where h=`pg""]`expr)]",1,,"a .z.pg set before serve still runs: it is handed every policed query, as (eval;the plan's expr)"
+true,0,0,q,".t.eq[(last exec m from u""select from seen where h=`pg"")[1;1];qsp.compile[PS;`llmu;""select from seen where h=`pg""]`rewritten]",1,,"...which is the rewritten tree, with the bounds on its result applied to it"
 run,0,0,q,"(neg u)""select from trade"";u""1""",1,,
-true,0,0,q,".t.eq[last exec m from u""select from seen where h=`ps"";(eval;qsp.rewrite[PS;`llmu;""select from trade""])]",1,,"...and so does a .z.ps: async messages are policed exactly as sync ones"
-true,0,0,q,".t.eq[last exec m from g qsp.gatewaywrap[""select from seen where h=`pg"";`llmu];(eval;qsp.rewrite[PS;`llmu;""select from seen where h=`pg""])]",1,,...and a gateway's query runs through it as the user it names
+true,0,0,q,".t.eq[last exec m from u""select from seen where h=`ps"";(eval;qsp.compile[PS;`llmu;""select from trade""]`expr)]",1,,"...and so does a .z.ps: async messages are policed exactly as sync ones"
+true,0,0,q,".t.eq[last exec m from g qsp.gatewaywrap[""select from seen where h=`pg"";`llmu];(eval;qsp.compile[PS;`llmu;""select from seen where h=`pg""]`expr)]",1,,...and a gateway's query runs through it as the user it names
 comment,0,0,q,,1,,the MCP server: JSON-RPC on stdin and stdout
 run,0,0,q,".t.mcpin:""/tmp/qspmcp"",string[.z.i],"".in""; .t.mcpout:""/tmp/qspmcp"",string[.z.i],"".out""",1,,
 run,0,0,q,".t.mcpmsg:{[m] .j.j m,enlist[`jsonrpc]!enlist""2.0""}; .t.mcpcall:{[id;n;a] .t.mcpmsg `id`method`params!(id;""tools/call"";`name`arguments!(n;a))}",1,,
@@ -601,6 +625,22 @@ true,0,0,q,.t.eq[qsp.api.users[P;`q]`users;`alice`ana`bob`carol`junior`llmu],1,,
 true,0,0,q,.t.eq[qsp.api.functions[qsp.allowcall[P;`notional];`q]`calls;1#`notional],1,,functions: the calls too
 true,0,0,q,.t.eq[exec tbl from qsp.api.describe[P;`llmu;`q]`tabs;`trade`quote],1,,describe: the tables the user may read
 true,0,0,q,.t.eq[first exec types from qsp.api.describe[P;`llmu;`q]`tabs;`date`symbol`symbol`long`float],1,,...their columns' types by name
+true,0,0,q,".t.eq[exec description from qsp.api.describe[P;`llmu;`q]`tabs;("""";"""")]",1,,"...each with its description, empty where none is written"
+true,0,0,q,".t.eq[first exec description from qsp.api.describe[qsp.tabledesc[P;`trade;""One row per fill.""];`ana;`q]`tabs;""One row per fill.""]",1,,"tabledesc: what a table holds as a whole, given by describe to a user who reads the whole table"
+true,0,0,q,".t.eq[first exec description from qsp.api.describe[qsp.tabledesc[P;`trade;""One row per fill.""];`llmu;`q]`tabs;""""]",1,,"...and withheld from one who reads part of it (llmu: no trader or pnl, two accounts): it would describe what they cannot read"
+true,0,0,q,".t.eq[first exec description from qsp.api.describe[qsp.tabledesc[P;`quote;""Top of book.""];`llmu;`q]`tabs where (qsp.api.describe[P;`llmu;`q]`tabs)[`tbl]=`quote;""Top of book.""]",1,,"...and given for a table it reads in full"
+true,0,0,q,".t.eq[last first exec descriptions from qsp.api.describe[qsp.colinfo[P;`trade;`price;0n;""Fill price; the pnl column has the profit.""];`llmu;`q]`tabs where (qsp.api.describe[P;`llmu;`q]`tabs)[`tbl]=`trade;""""]",1,,"a column description naming a column the user cannot see is withheld (llmu: no pnl)"
+true,0,0,q,".t.eq[{r:first select from x`tabs where tbl=`trade; (r`descriptions) (r`columns)?`price} qsp.api.describe[qsp.colinfo[P;`trade;`price;0n;""Fill price; the pnl column has the profit.""];`ana;`q];""Fill price; the pnl column has the profit.""]",1,,"...and given to one who can"
+true,0,0,q,".t.eq[{r:first select from x`tabs where tbl=`trade; (r`descriptions) (r`columns)?`price} qsp.api.describe[qsp.colinfo[P;`trade;`price;0n;""Fill price, against the quote table.""];`ana;`q];""""]",1,,"...and one naming a table the user cannot read is withheld (ana: no quote)"
+true,0,0,q,"not `pnlsum in (qsp.api.describe[qsp.term[P;`pnlsum;""profit"";"""";""select s:sum pnl from trade"";`trade;""""];`llmu;`q]`terms)`term",1,,"a term whose example query reads a column the user cannot see is not shown (llmu: no pnl)"
+true,0,0,q,"`pnlsum in (qsp.api.describe[qsp.term[P;`pnlsum;""profit"";"""";""select s:sum pnl from trade"";`trade;""""];`ana;`q]`terms)`term",1,,"...and is to one who can"
+true,0,0,q,"`turnover in (qsp.api.describe[qsp.term[P;`turnover;""money traded"";"""";""select t:sum price*size from trade"";`trade;""""];`llmu;`q]`terms)`term",1,,"...and one reading only granted columns is shown"
+true,0,0,q,"not `turn2 in (qsp.api.describe[qsp.term[P;`turn2;""money traded"";""sum of price times size; compare with trader"";""select t:sum price*size from trade"";`trade;""""];`llmu;`q]`terms)`term",1,,"...but not when its prose names a column the user cannot see (llmu: no trader)"
+true,0,0,q,".t.err[(qsp.termquery;qsp.term[P;`pnlsum;""profit"";"""";""select s:sum pnl from trade"";`trade;""""];`llmu;`pnlsum;()!());""qsp: no term pnlsum that this user can read""]",1,,"...and a term not shown cannot be run as one"
+true,0,0,q,".t.eq[(qsp.told[qsp.term[qsp.tabledesc[P;`trade;""One row per fill.""];`pnlsum;""profit"";"""";""select s:sum pnl from trade"";`trade;""""];`llmu])`tabledescswithheld`termswithheld;(enlist`trade;enlist`pnlsum)]",1,,"told: what a user's brief withholds, by name - a reviewer signs it off (bin/policy.q prints it for every user)"
+true,0,0,q,".t.eq[(qsp.told[qsp.term[qsp.tabledesc[P;`trade;""One row per fill.""];`pnlsum;""profit"";"""";""select s:sum pnl from trade"";`trade;""""];`ana])`tabledescs`tabledescswithheld`termswithheld;(1;`symbol$();`symbol$())]",1,,"...and nothing withheld from a user who reads it all"
+true,0,0,q,".t.eq[first exec descriptions from qsp.api.describe[qsp.tabledesc[P;`trade;""One row per fill.""];`llmu;`q]`tabs;first exec descriptions from qsp.api.describe[P;`llmu;`q]`tabs]",1,,...and the columns' descriptions are as they were
+true,0,0,q,".t.err[(qsp.tabledesc;P;`nosuch;""x"");""qsp: unregistered table nosuch""]",1,,
 true,0,0,q,.t.eq[(qsp.api.describe[P;`llmu;`q]`rules)~qsp.api.rules[P;`q];1b],1,,...and the rules
 true,0,0,q,".t.err[(qsp.api.describe;P;`nobody;`q);""qsp: not a user of this policy: `nobody""]",1,,...for a user of the policy only
 true,0,0,q,".t.err[(qsp.api.describe;P;`llm;`q);""qsp: not a user of this policy: `llm""]",1,,...not a group
@@ -653,6 +693,11 @@ true,0,0,q,".t.err[(qsp.run;qsp.configure[P;([maxrows:2;precheck:1b])];`llmu;""s
 true,0,0,q,".t.eq[count qsp.run[qsp.configure[P;([maxrows:2;precheck:1b])];`llmu;""select n:count sym by account from trade""];2]",1,,"precheck: a grouped query whose upper bound exceeds maxrows still runs and is checked on its actual result"
 true,0,0,q,".t.eq[(qsp.estimate[qsp.configure[P;([maxrows:2;precheck:1b])];`llmu;""select n:count sym from trade""])[`result;`rows];1]",1,,"estimate: an ungrouped aggregate returns 1 row"
 true,0,0,q,".t.eq[count qsp.run[qsp.configure[P;([maxrows:2;precheck:1b])];`llmu;""select n:count sym from trade""];1]",1,,"precheck: an ungrouped aggregate is not refused when input rows exceed maxrows"
+true,0,0,q,".t.err[(qsp.run;qsp.configure[P;([largeread:3;precheck:1b])];`llmu;""select n:count sym from trade"");""qsp: too big to run: it reads 4 rows of trade, more than 3 - it may run past the timeout*""]",1,,"precheck: a read over largeread is refused before it runs, however small its result"
+true,0,0,q,".t.eq[count qsp.run[qsp.configure[P;([largeread:4;precheck:1b])];`llmu;""select n:count sym from trade""];1]",1,,"...and a read of largeread rows or fewer runs"
+true,0,0,q,".t.eq[count qsp.run[qsp.configure[P;([largeread:3])];`llmu;""select n:count sym from trade""];1]",1,,"...and without precheck it only warns"
+true,0,0,q,".t.eq[`code`kind#qsp.classify ""qsp: too big to run: it reads 30000000 rows of quotes, more than 20000000 - it may run past the timeout""; `code`kind!(`size.toobig;`limit)]",1,,"...as a limit refusal, which the agent fixes rather than gives up on"
+true,0,0,q,"any (qsp.estimate[qsp.configure[P;([largeread:3])];`llmu;""select n:count sym from trade""])[`advice] like ""*may run past the timeout*""",1,,"estimate warns of a read over largeread"
 true,0,0,q,".t.eq[count qsp.run[qsp.configure[P;([maxrows:10;precheck:1b])];`llmu;""select from trade""];4]",1,,...and a query that fits runs as before
 true,0,0,q,".t.eq[qsp.estimate[H;`llmu;""select from ticks where date=2020.01.01""][`result;`rows];count qsp.run[H;`llmu;""select from ticks where date=2020.01.01""]]",1,,a partitioned read is counted in the partitions it reads
 comment,0,0,q,,1,,refusals that say what to change
@@ -678,6 +723,26 @@ true,0,0,q,".t.err[(qsp.run;P;`llmu;""aj[`sym`bid; select sym,price from trade; 
 true,0,0,q,".t.err[(qsp.run;P;`llmu;""(select sym,price from trade) lj select sym,bid from quote"");""qsp: lj requires a keyed right-hand table*""]",1,,"lj/ij/pj with an unkeyed right-hand select is refused before it runs with how to key it"
 true,0,0,q,"0<count qsp.run[P;`llmu;""(select sym,price from trade) lj select last bid by sym from quote""]",1,,"...and a keyed right-hand select with by is accepted"
 true,0,0,q,".t.eq[count qsp.run[P;`llmu;""aj[`sym; select sym,price from trade; select sym,bid from quote]""];4]",1,,...and one with its keys on both sides runs
+comment,0,0,q,,1,,"swaps (core/swaps.q): every q function qsp swaps for a wrapper, in one registry"
+true,0,0,q,".t.eq[qsp.swaps`name;`not`iasc`idesc`find`aj`aj0`ajf`ajf0`wj`wj1]",1,,"the registry names every swap"
+true,0,0,q,".t.eq[distinct qsp.swaps`at;`secure`execute]",1,,"...each swapped while the walker checks the tree, or only in what runs"
+true,0,0,q,"all {not x~y} .' flip qsp.swaps`original`wrapper",1,,"...and every wrapper differs from what it replaces"
+true,0,0,q,"all {0=count 1_-1_(value x)3} each distinct qsp.swaps`wrapper",1,,"...and no wrapper names a global (value's third item is its context, its globals, its context): a plan runs it where qsp is not loaded"
+true,0,0,q,"(enlist`zz)~1_-1_(value {zz+x})3",1,,"...which that test would see"
+true,0,0,q,".t.eq[count qsp.run[P;`llmu;""select from trade where not size>15""];count select from A12 where not size>15]",1,,"not runs through notsafe"
+true,0,0,q,".t.err[(qsp.run;P;`llmu;""select from trade where not `a""); ""*not*""]",1,,"...which refuses not on a symbol"
+comment,0,0,q,,1,,"as-of joins: aj, aj0, ajf and ajf0 captured by value when qsp loads, and every call in a query rewritten to asofsafe on it"
+run,0,0,q,".t.al:([]k:`a`b`a`c;ts:3 5 9 2;q:1 2 3 4); .t.ar:([]d:6#2026.01.01;k:`a`b`a`b`a`b;ts:1 2 4 6 8 10;v:10 20 30 40 50 60)",1,,
+true,0,0,q,".t.eq[qsp.asofsafe[aj;`k`ts;.t.al;.t.ar];aj[`k`ts;.t.al;`k`ts xasc .t.ar]]",1,,"column names are not assumed: the last key is the as-of one"
+true,0,0,q,".t.eq[qsp.asofsafe[aj;`d`k`ts;update d:2026.01.01 from .t.al;.t.ar];aj[`k`ts;update d:2026.01.01 from .t.al;`k`ts xasc .t.ar]]",1,,"an exact key holding one value on both sides (a day's date) is dropped: it matches every row"
+true,0,0,q,".t.eq[qsp.asofsafe[aj;`k`ts;.t.al;reverse .t.ar];aj[`k`ts;.t.al;`k`ts xasc .t.ar]]",1,,"an unsorted right side is sorted: q's aj would silently take the last row, not the latest"
+true,0,0,q,"not aj[`k`ts;.t.al;reverse .t.ar]~aj[`k`ts;.t.al;`k`ts xasc .t.ar]",1,,"...where q's own aj on it is wrong"
+true,0,0,q,".t.eq[qsp.asofsafe[aj0;`k`ts;.t.al;.t.ar];aj0[`k`ts;.t.al;`k`ts xasc .t.ar]]",1,,"aj0 too"
+true,0,0,q,".t.eq[qsp.asofsafe[ajf;`k`ts;.t.al;.t.ar];ajf[`k`ts;.t.al;`k`ts xasc .t.ar]]",1,,"...and ajf"
+true,0,0,q,".t.eq[qsp.asofsafe[aj;`k`ts;.t.al;1!.t.ar];aj[`k`ts;.t.al;`k`ts xasc .t.ar]]",1,,"...and a keyed right side"
+true,0,0,q,".t.err[(qsp.asofsafe;aj;`k`tt;.t.al;.t.ar);""aj: the left side has no column tt to join on""]",1,,"a key missing from a side is named"
+true,0,0,q,"(::)~@[{qsp.asofsafe[aj;`k`ts;.t.al;x];};`k`ts xasc .t.ar;{x}]",1,,"a sorted right side needs nothing but its attribute"
+true,0,0,q,".t.eq[qsp.run[P;`llmu;""aj[`date`sym`date;select date,sym,size from trade;select date,sym,price from trade]""];aj[`sym`date;select date,sym,size from A12;select date,sym,price from A12]]",1,,"through run: the call in the query is rewritten"
 true,0,0,q,".t.eq[qsp.api.explain[P;`llmu;""select from trade"";`q];qsp.explain[P;`llmu;""select from trade""]]",1,,explain
 true,0,0,q,"any qsp.api.rules[qsp.configure[P;([requirepartition:1b])];`q][`rule] like ""*partition column*""",1,,the rules follow the config
 true,0,0,q,"not any qsp.api.rules[P;`q][`rule] like ""*partition column*""",1,,...
@@ -699,6 +764,150 @@ true,0,0,q,".t.err[(.z.ws;""select from trade"");""qsp: websocket access is not 
 run,0,0,q,qsp.serve P0,1,,
 true,0,0,q,qsp.active[]~P0,1,,one call swaps it
 run,0,0,q,"system""cd "",.t.cwd",1,,
+comment,0,0,q,,1,,"plans: a compiled query split across the processes that hold its rows (plan/init.q). The clock says 2020.01.02 is today"
+run,0,0,q,qpl:use`di.qsp.plan,1,,
+run,0,0,q,".t.pt:""/tmp/qspplan"",string .z.i; system""rm -rf "",.t.pt; system""mkdir -p "",.t.pt; .t.cat:.t.pt,""/catalogue.csv""",1,,
+run,0,0,q,"(hsym`$.t.cat) 0: (""table,source,rows,via"";""# where each table's rows are"";""ticks,rdb,today,gw"";""ticks,hdb,history,gw"";""trade,db,all,gw2"")",1,,
+run,0,0,q,CAT:qsp.catalogue .t.cat,1,,
+true,0,0,q,.t.eq[CAT`source;`rdb`hdb`db],1,,"the catalogue: table, source, rows, via, with comments"
+true,0,0,q,".t.err[(qsp.catalogue;.t.cat,""x"");""qsp: catalogue not found: *""]",1,,...a missing file is refused
+run,0,0,q,"(hsym`$.t.pt,""/badcat.csv"") 0: (""table,source,rows,via"";""ticks,rdb,yesterday,gw"")",1,,
+true,0,0,q,".t.err[(qsp.catalogue;.t.pt,""/badcat.csv"");""qsp: a catalogue row's rows is today, history or all""]",1,,...rows is today, history or all
+run,0,0,q,"PLH:qsp.compile[H;`llmu;""select from ticks where date=2020.01.01""]",1,,
+true,0,0,q,".t.eq[qpl.parts[H;CAT;PLH];(`gw;enlist (`hdb;PLH`expr);::)]",1,,"an earlier day: the history process, the plan's expr as it is"
+run,0,0,q,"PL2:qsp.compile[H;`llmu;""select from ticks where date=2020.01.02""]",1,,
+run,0,0,q,"R2:qpl.parts[H;CAT;PL2]",1,,
+true,0,0,q,".t.eq[R2[1;;0];enlist`rdb]",1,,today: the RDB...
+true,0,0,q,"not any {(x 0)~qt.updop} each qt.basequeries last R2[1;0]",1,,"...reading ticks itself, not a copy with the date column added: the date constraint is decided here"
+true,0,0,q,"not `date in raze {qt.namerefs qt.getc x 2} each qt.basequeries last R2[1;0]",1,,...and dropped from the RDB's where clause
+run,0,0,q,"system""cd "",.t.dir; .t.tkv:get`ticks; .t.d2:delete date from select from ticks where date=2020.01.02; system""cd "",.t.cwd",1,,
+run,0,0,q,".t.rdbsim:{[e] system""cd "",.t.dir; `ticks set .t.d2; r:@[eval;e;{(`err;x)}]; `ticks set .t.tkv; system""cd "",.t.cwd; r}; .t.hdb:{[e] system""cd "",.t.dir; r:eval e; system""cd "",.t.cwd; r}",1,,
+run,0,0,q,".t.rdbq:{[q] PL:qsp.compile[H;`llmu;q]; R:qpl.parts[H;CAT;PL]; (.t.hdb PL`expr;.t.rdbsim last first R 1)}",1,,
+true,0,0,q,"{x~y} . .t.rdbq ""select from ticks where date=2020.01.02""",1,,"the RDB's rows, read without the column, are what the HDB returns for that day: a plain select..."
+true,0,0,q,"{x~y} . .t.rdbq ""select n:count size by date, sym from ticks where date=2020.01.02""",1,,...grouped by the date
+true,0,0,q,"{x~y} . .t.rdbq ""select n:count size, date from ticks where date=2020.01.02""",1,,"...the date beside an aggregate: a row per input row, as on the HDB"
+true,0,0,q,"{x~y} . .t.rdbq ""select first date, size:sum size by sym from ticks where date=2020.01.02""",1,,...the date aggregated per group
+true,0,0,q,"{x~y} . .t.rdbq ""select sym, size from ticks where date=2020.01.02, size>0""",1,,...with other constraints kept
+run,0,0,q,"PW:qsp.compile[H;`llmu;""select from ticks where date within 2020.01.01 2020.01.02""]; RW:qpl.parts[H;CAT;PW]",1,,
+true,0,0,q,".t.eq[.t.rdbsim RW[1;1;1];select from (.t.hdb PW`expr) where date=2020.01.02]",1,,"over both days: the RDB's part is that day's rows of the whole"
+run,0,0,q,"PF:qsp.compile[H;`llmu;""select from ticks where date=2020.01.01""]; EF:qpl.addcolumn[H;(enlist`ticks)!enlist 2020.01.02;PF`expr]",1,,
+true,0,0,q,"any {(x 0)~qt.updop} each qt.basequeries EF",1,,"a read whose date constraint is false for the RDB's day keeps the column, as before..."
+true,0,0,q,".t.eq[count .t.rdbsim EF;0]",1,,...and selects nothing
+run,0,0,q,"PD:qsp.compile[H;`llmu;""select distinct sym from ticks where date=2020.01.02""]",1,,
+true,0,0,q,"(any {(x 0)~qt.updop} each qt.basequeries qpl.addcolumn[H;(enlist`ticks)!enlist 2020.01.02;PD`expr])and {x~y} . .t.rdbq ""select distinct sym from ticks where date=2020.01.02""",1,,"a select distinct keeps the column, and is right"
+true,0,0,q,".t.eq[(qpl.parts[H;CAT;qsp.compile[H;`llmu;""select from ticks where date within 2020.01.01 2020.01.02""]])[1;;0];`hdb`rdb]",1,,"both: a plain select is split, its parts appended by the executor"
+true,0,0,q,".t.err[(qpl.parts;H;CAT;qsp.compile[H;`llmu;""select n:count sym by sym from ticks where date within 2020.01.01 2020.01.02""]);""qsp: the query reads ticks (rdb, hdb) - today's rows and earlier days are on different processes*""]",1,,...an aggregation over both is refused: its result cannot be put together from theirs
+true,0,0,q,".t.err[(qpl.parts;H;CAT;qsp.compile[H;`llmu;""select from ticks where date within 2020.01.01 2020.01.02, sym in exec sym from select sym from ticks where date within 2020.01.01 2020.01.02""]);""qsp: the query reads ticks (rdb, hdb) - today's rows and earlier days*""]",1,,"...and a query whose tables are together on each side, today and history, is told to split by day, not by process"
+true,0,0,q,".t.eq[(qpl.parts[HS;CAT;qsp.compile[HS;`subu;""select from ticks where date within 2020.01.01 2020.01.02""]])[1;;0];`hdb`rdb]",1,,"...but a row filter's own sub-select splits with the query: it reads each day's rows beside that day's"
+true,0,0,q,".t.eq[(qpl.parts[H;CAT;qsp.compile[H;`extu;""select from ticks where date=2020.01.02""]])[1;;0];enlist`hdb]",1,,"a query whose dates match nothing - an embargo of today, asked for today - reads the history process, and is empty, as it is in process"
+true,0,0,q,".t.eq[(qpl.parts[P;CAT;qsp.compile[P;`llmu;""select from trade""]]);(`gw2;enlist (`db;qsp.compile[P;`llmu;""select from trade""]`expr);::)]",1,,an unpartitioned table: wherever all its rows are
+true,0,0,q,".t.err[(qpl.parts;P;CAT;qsp.compile[P;`llmu;""select from quote""]);""qsp: no process in the catalogue holds quote""]",1,,...and a table the catalogue does not name is refused
+run,0,0,q,".t.pk:.t.pt,""/plankeys""; system""mkdir -p "",.t.pk,""/gw "",.t.pk,""/gw2""; qsp.newplankey hsym`$.t.pk,""/gw""; qsp.newplankey hsym`$.t.pk,""/gw2""",1,,
+run,0,0,q,"RG:qpl.ring .t.pk,""/gw""",1,,
+run,0,0,q,"S:qpl.seal[RG;PLH,(enlist`ctx)!enlist (::);`gw;enlist (`hdb;PLH`expr);0D00:00:30;""ph""]",1,,
+true,0,0,q,".t.eq[key S;qpl.fields,`sig]",1,,"a sealed plan: id, user, policy, issued, expires, ctx, via, query, rewritten, parts, glue, steps, kid, sig"
+true,0,0,q,".t.eq[qpl.unsealed[RG;S];""""]",1,,...signed with the class's key
+true,0,0,q,".t.eq[qpl.unsealed[RG;@[S;`parts;:;enlist (`hdb;(?;`ticks;();0b;()))]];""its signature does not match""]",1,,...so its parts cannot be changed
+true,0,0,q,".t.eq[qpl.unsealed[qpl.ring .t.pk,""/gw2"";S];""signed with a key this process does not hold""]",1,,...and another class's key does not verify it
+true,0,0,q,".t.err[(qsp.plan;H;`llmu;""select from ticks where date=2020.01.01"";::);""qsp: this process is not a planner*""]",1,,plan needs qsp.planner first
+run,0,0,q,"qsp.planner[.t.cat;.t.pk]",1,,
+run,0,0,q,"SP:qsp.plan[H;`llmu;""select from ticks where date=2020.01.01"";::]",1,,
+true,0,0,q,".t.eq[(SP`via;SP[`parts;;0];SP`user);(`gw;enlist`hdb;`llmu)]",1,,"plan: compiled, split and sealed"
+true,0,0,q,".t.eq[(last qsp.audit[])`decision`user`allowed;(`planned;`llmu;0b)]",1,,"...and recorded as planned when it is issued, so a plan never run is still in the log"
+run,0,0,q,".t.sk:(); qsp.auditsink {.t.sk,:enlist x}; qsp.plan[H;`llmu;""select from ticks where date=2020.01.01"";::]; @[{qsp.plan[H;`llmu;x;::]};""select pnl from ticks"";::]; qsp.auditsink (::)",1,,
+true,0,0,q,".t.eq[.t.sk[;`decision];`planned`denied]",1,,"auditsink: each decision handed to it as it is recorded, to keep outside the process"
+true,0,0,q,".t.err[(qsp.auditsink;1);""qsp: auditsink takes a function, or (::)""]",1,,
+run,0,0,q,"qsp.auditsink {'""disk full""}; .t.sp:qsp.plan[H;`llmu;""select from ticks where date=2020.01.01"";::]; qsp.auditsink (::)",1,,
+true,0,0,q,".t.eq[.t.sp`user;`llmu]",1,,...a sink that fails does not fail the decision
+run,0,0,q,"system""cd "",.t.dir; V:eval SP[`parts;0;1]; VR:qsp.run[H;`llmu;""select from ticks where date=2020.01.01""]; system""cd "",.t.cwd",1,,
+true,0,0,q,".t.eq[V;VR]",1,,"...its part evaluates to what run returns"
+true,0,0,q,".t.err[(qsp.finalizeplan;H;SP;V;`gw9);""qsp: the executor's result is not signed*""]",1,,"finalize takes only a result the executor attested: a plain value is its runner's word..."
+true,0,0,q,".t.err[(qsp.finalizeplan;H;SP;@[qsp.attest[RG SP`kid;SP`id;V];`value;:;0#V];`gw9);""qsp: the result is not the one the executor signed""]",1,,...a changed value does not match the executor's hash
+true,0,0,q,".t.err[(qsp.finalizeplan;H;SP;@[qsp.attest[RG SP`kid;SP`id;0#V];`hash`sig;:;(qpl.resulthash 0#V;reverse (qsp.attest[RG SP`kid;SP`id;0#V])`sig)];`gw9);""qsp: the executor's signature on the result does not match""]",1,,...and a signature not made with the plan's key does not verify
+true,0,0,q,".t.err[(qsp.finalizeplan;H;SP;qsp.attest[RG SP`kid;first -1?0Ng;V];`gw9);""qsp: the executor's signature on the result does not match""]",1,,"...nor one made for another plan"
+run,0,0,q,"FR2:qsp.finalizeplan[H;SP;qsp.attest[RG SP`kid;SP`id;V];`gw9]",1,,
+true,0,0,q,".t.eq[(FR2`user;FR2`gateway;FR2`rows;FR2`resulthash);(`llmu;`gw9;count V;raze string -33!-8!V)]",1,,finalize: the receipt for what ran
+true,0,0,q,".t.err[(qsp.finalizeplan;H;SP;qsp.attest[RG SP`kid;SP`id;V];`gw9);""qsp: this plan has already been finalized""]",1,,...once
+run,0,0,q,"SX:qpl.seal[RG;PLH,(enlist`ctx)!enlist (::);`gw;enlist (`hdb;PLH`expr);neg 0D02;""ph""]",1,,
+true,0,0,q,".t.err[(qsp.finalizeplan;H;SX;qsp.attest[RG SX`kid;SX`id;V];`gw9);""qsp: this plan expired before it was finalized""]",1,,"a plan finalized long after it expired - it never ran, or ran past every timeout - gets no receipt"
+run,0,0,q,"qsp.signedresults 0b; SU:qsp.plan[H;`llmu;""select from ticks where date=2020.01.01"";::]",1,,
+true,0,0,q,".t.eq[(qsp.finalizeplan[H;SU;V;`gw9])`resulthash;raze string -33!-8!V]",1,,"signedresults 0b: a plain value is taken, for an executor that cannot sign"
+run,0,0,q,"qsp.signedresults 1b",1,,
+true,0,0,q,".t.err[(qsp.finalizeplan;H;@[qsp.plan[H;`llmu;""select from ticks where date=2020.01.01"";::];`rewritten;:;(?;`ticks;();0b;())];V;`gw9);""qsp: not a plan this process sealed: its signature does not match""]",1,,...and only for a plan as it was sealed
+run,0,0,q,"SF:qsp.plan[H;`llmu;""select from ticks where date=2020.01.01"";::]",1,,
+run,0,0,q,"FF:qsp.failplan[H;SF;""qsp: result exceeds the maximum permitted row count"";`gw9]",1,,
+true,0,0,q,".t.eq[(FF`status;FF`code);(`refused;`results.maxrows)]",1,,"failplan: an executor's refusal - a bound, applied where the data is - is answered as execasr answers it..."
+true,0,0,q,".t.eq[(last qsp.audit[])`decision`user`gateway;(`denied;`llmu;`gw9)]",1,,...and recorded
+true,0,0,q,".t.eq[(qsp.failplan[H;SF;""stop"";`gw9])`reason;""qsp: this plan has already been finalized""]",1,,...once
+true,0,0,q,".t.eq[(qsp.failplan[H;qsp.plan[H;`llmu;""select from ticks where date=2020.01.01"";::];""stop"";`gw9])`status;`error]",1,,"...and q's own error - the timeout - is an error, not a denial"
+true,0,0,q,".t.eq[(qsp.planr[H;`llmu;""select n:count size by sym from ticks where date within 2020.01.01 2020.01.02"";::])`status;`refused]",1,,"planr: a refusal as data, as execasr's"
+true,0,0,q,".t.eq[(qsp.planr[H;`llmu;""select from ticks where date=2020.01.01"";::])`status;`ok]",1,,
+true,0,0,q,".t.err[(qsp.plan;H;`llmu;""select pnl from ticks where date=2020.01.01"";::);""qsp: unknown or not-permitted column: pnl""]",1,,"...and every compile check runs first"
+true,0,0,q,".t.eq[(qsp.api[`estimate][H;`llmu;""select from ticks where date=2020.01.01"";`q])`verdict;`unknown]",1,,"estimate on a planner: nothing to count rows with, so unknown, once every check that needs no data has passed..."
+run,0,0,q,"QE:""select n:count size by sym from ticks where date=2020.01.01""; system""cd "",.t.dir; LE:qsp.estimate[H;`llmu;QE]; system""cd "",.t.cwd",1,,
+run,0,0,q,".t.rd:(); qsp.reader {[x] .t.rd,:x 0; system""cd "",.t.dir; r:eval x 1; system""cd "",.t.cwd; r}; PE:qsp.api[`estimate][H;`llmu;QE;`q]",1,,
+true,0,0,q,".t.eq[(PE`verdict;PE`result;PE`reads);(LE`verdict;LE`result;LE`reads)]",1,,"...with a reader, each read is counted where its rows are, and the estimate is what a process with the data makes"
+true,0,0,q,".t.eq[distinct .t.rd;enlist`hdb]",1,,...the count sent to the source that holds the day
+run,0,0,q,"qsp.reader {[x] '""down""}",1,,
+true,0,0,q,".t.eq[(qsp.api[`estimate][H;`llmu;QE;`q])`verdict;`unknown]",1,,...and a source that does not answer leaves it unknown
+run,0,0,q,"qsp.reader (::)",1,,
+true,0,0,q,".t.eq[(qsp.api[`estimate][H;`llmu;""select n:count size by sym from ticks where date within 2020.01.01 2020.01.02"";`q])`code;`plan.split]",1,,"...the split included: a query that must be asked in two parts is told so before it runs"
+true,0,0,q,".t.eq[(qsp.plan[H;`llmu;""select n:count size by date from ticks where date within 2020.01.01 2020.01.02"";::])[`parts;;0];`hdb`rdb]",1,,"...but one grouped by date is two parts, appended: each day's groups are on one process"
+true,0,0,q,".t.eq[(qsp.plan[H;`llmu;""select n:count size by date, sym from ticks where date within 2020.01.01 2020.01.02"";::])[`parts;;0];`hdb`rdb]",1,,...by date and more
+true,0,0,q,".t.err[(qsp.plan;H;`llmu;""select n:count size by date.month from ticks where date within 2020.01.01 2020.01.02"";::);""*group by date as well, or aggregate a plain select - select ... by ... from (select ... from ticks where date within ...)""]",1,,"...not by a function of date, whose groups may span both"
+true,0,0,q,".t.eq[select source,dates from qsp.estate[];([]source:`rdb`hdb`db;dates:0 0 0)]",1,,"estate: each catalogue row, and nothing read from its source yet"
+run,0,0,q,"qsp.held[`hdb;2020.01.01 2020.01.02]; qsp.held[`rdb;enlist 2020.01.03]",1,,
+true,0,0,q,".t.eq[select source,earliest,latest,dates from qsp.estate[] where source in `rdb`hdb;([]source:`rdb`hdb;earliest:2020.01.03 2020.01.01;latest:2020.01.03 2020.01.02;dates:1 2)]",1,,"held: what each source holds, read from it, and estate lists it"
+true,0,0,q,".t.eq[(qsp.plan[H;`llmu;""select from ticks where date=2020.01.03"";::])[`parts;;0];enlist`rdb]",1,,"today is the day the RDB holds, though the clock still says 2020.01.02..."
+true,0,0,q,"not any {(x 0)~qt.updop} each qt.basequeries last first (qsp.plan[H;`llmu;""select from ticks where date=2020.01.03"";::])`parts",1,,
+true,0,0,q,".t.eq[((first qt.basequeries last first (qsp.plan[H;`llmu;""select from ticks where date=2020.01.03"";::])`parts)[4;`date]) 1;2020.01.03]",1,,"...its rows dated with that day"
+true,0,0,q,".t.eq[(qsp.plan[H;`llmu;""select from ticks where date=2020.01.02"";::])[`parts;;0];enlist`hdb]",1,,"...and the clock's day, which the RDB no longer holds, is history's"
+true,0,0,q,".t.eq[.Q.pv;2020.01.01 2020.01.02]",1,,a history source's dates are .Q.pv here
+true,0,0,q,".t.err[(qsp.held;`nosuch;enlist 2020.01.01);""qsp: not a source in the catalogue: nosuch""]",1,,
+true,0,0,q,".t.eq[exec dates from qsp.estate[] where rows=`all;enlist 0]",1,,"a table that is not partitioned has no dates in estate"
+comment,0,0,q,,1,,"stats: what each source reports about itself, and estimates made from it"
+run,0,0,q,"system""cd "",.t.dir; SV:qsp.statsfn 1b; SL:qsp.statsfn 0b; .t.n1:count select from ticks where date=2020.01.01; .t.n2:count select from ticks where date=2020.01.02; .t.ns:exec count distinct sym from select sym from ticks where date=2020.01.02; system""cd "",.t.cwd",1,,
+true,0,0,q,".t.eq[select rows from SV`rows where table=`ticks;([]rows:.t.n1,.t.n2)]",1,,"statsfn: a partitioned table's rows per partition..."
+true,0,0,q,".t.eq[first exec n from SV`card where table=`ticks,col=`sym;.t.ns]",1,,"...the distinct values of its symbol columns, in the latest partition..."
+true,0,0,q,"(not `ticks in SL[`rows;`table])and all `mem`timeout`threads`dates in key SL",1,,"...and without full, its memory, limits and dates, but no partitioned rows"
+true,0,0,q,".t.eq[(qsp.api[`estimate][H;`llmu;""select from ticks where date=2020.01.01"";`q])`verdict;`unknown]",1,,"no report from the source: unknown"
+run,0,0,q,"qsp.stats[`hdb;SV]; qsp.stats[`hdb;SL]",1,,
+true,0,0,q,".t.eq[exec nrows from qsp.estate[] where source=`hdb;enlist .t.n1+.t.n2]",1,,"a report without partitioned rows keeps the last ones; estate lists them"
+run,0,0,q,"E1:qsp.api[`estimate][H;`llmu;""select from ticks where date=2020.01.01"";`q]",1,,
+true,0,0,q,".t.eq[(E1`verdict;E1[`result;`rows];E1[`result;`exact]);(`fits;.t.n1;0b)]",1,,"estimate from the report: the partition's rows, at most - llm's filter keeps fewer"
+true,0,0,q,"any E1[`advice] like ""estimated from the row counts hdb*""",1,,...and says so
+true,0,0,q,".t.eq[(qsp.api[`estimate][H;`llmu;""select n:count size by sym from ticks where date=2020.01.01"";`q])[`result;`rows];.t.ns]",1,,"a grouped read: at most its by column's distinct values"
+true,0,0,q,".t.eq[(qsp.api[`estimate][H;`llmu;""select n:count size by date, sym from ticks where date within 2020.01.01 2020.01.02"";`q])[`result;`rows];2*.t.ns]",1,,...times the dates it reads
+true,0,0,q,".t.eq[(qsp.api[`estimate][H;`llmu;""select from ticks where date=2020.01.03"";`q])`verdict;`unknown]",1,,"today's source has not reported: unknown"
+run,0,0,q,"qsp.stats[`rdb;`mem`timeout`threads`dates`at`rows!(`used`heap`wmax!0 0 5000000000;7;0;enlist 2020.01.03;.z.p;([]table:enlist`ticks;part:enlist 0Nd;rows:enlist 500))]",1,,
+run,0,0,q,"E3:qsp.api[`estimate][H;`llmu;""select from ticks where date within 2020.01.01 2020.01.03"";`q]",1,,
+true,0,0,q,".t.eq[E3[`result;`rows];.t.n1+.t.n2+500]",1,,"over today and earlier days: each source's rows"
+true,0,0,q,".t.eq[E3[`limits;`timeout_s`memory_cap_bytes];7 5000000000]",1,,"...and the limits are the sources' own, the least of those read"
+true,0,0,q,".t.eq[exec timeout from qsp.sources[] where source=`rdb;enlist 7]",1,,sources: what each reported
+true,0,0,q,".t.err[(qsp.stats;`nosuch;SV);""qsp: not a source in the catalogue: nosuch""]",1,,
+comment,0,0,q,,1,,"steps: a query over several processes, each part run where it reads, joined by the glue"
+run,0,0,q,"(hsym`$.t.pt,""/cat2.csv"") 0: (""table,source,rows,via"";""ticks,rdb,today,gw"";""ticks,hdb,history,gw"";""trade,db,all,gw"")",1,,
+run,0,0,q,"qsp.planner[.t.pt,""/cat2.csv"";.t.pk]; HJ:qsp.grant[qsp.table[H;`trade;::];`llm;`trade;`date`sym`size;()]",1,,
+run,0,0,q,".t.fill:{[kv;x] $[0h<>type x;x;(2=count x)and(`.qsp.step)~first x;({[v;y] v}[kv x 1];(::));.z.s[kv] each x]}",1,,
+run,0,0,q,"QJ:""(select sym, size from ticks where date=2020.01.01) lj select tsize:last size by sym from trade""; SJ:qsp.plan[HJ;`llmu;QJ;::]",1,,
+true,0,0,q,".t.eq[(count SJ`parts;asc {first x[`parts;;0]} each value SJ`steps);(0;`db`hdb)]",1,,"a join of the HDB's ticks and another process's trade: a step for each, sealed as plans of their own"
+true,0,0,q,"all {"""" ~ qpl.unsealed[RG;x]} each value SJ`steps",1,,...each checked as any plan is
+run,0,0,q,"system""cd "",.t.dir; VJ:(key SJ`steps)!{eval x[`parts;0;1]} each value SJ`steps; GJ:eval .t.fill[VJ;SJ`glue]; RJ:qsp.run[HJ;`llmu;QJ]; system""cd "",.t.cwd",1,,
+true,0,0,q,".t.eq[GJ;RJ]",1,,"...and the glue over their values gives what the query gives in one process"
+true,0,0,q,"0=count qt.basequeries SJ`glue",1,,...the glue reads nothing itself
+run,0,0,q,"SA:qsp.plan[HJ;`llmu;""select n:sum size by sym from (select sym, size from ticks where date within 2020.01.01 2020.01.02)"";::]",1,,
+true,0,0,q,".t.eq[asc {first x[`parts;;0]} each value SA`steps;`hdb`rdb]",1,,"an aggregation over a plain select of today and earlier days: the select is two steps, appended in the glue, and aggregated there"
+run,0,0,q,"SD:qsp.plan[HJ;`llmu;""select n:count size by tsize from (select date, sym, size from ticks where date within 2020.01.01 2020.01.02) lj select tsize:last size by date, sym from ticks where date within 2020.01.01 2020.01.02"";::]",1,,
+true,0,0,q,".t.eq[asc {first x[`parts;;0]} each value SD`steps;`hdb`hdb`rdb`rdb]",1,,"a join of two reads over today and earlier days, the right one grouped by date: each read is two steps, appended, and the join is the glue's"
+true,0,0,q,".t.err[(qsp.plan;HJ;`llmu;""(select date, sym, size from ticks where date within 2020.01.01 2020.01.02) lj select tsize:last size by sym from ticks where date within 2020.01.01 2020.01.02"";::);""*group by date as well*""]",1,,...grouped by sym alone it is refused: one sym's rows are on both
+true,0,0,q,".t.err[(qsp.plan;HJ;`llmu;""select from trade where sym in exec sym from select sym from ticks where date=2020.01.01"";::);""qsp: the read of trade holds a sub-select of ticks (hdb), on another process*""]",1,,"a read whose where clause reads another process is refused: q runs a query in one place"
+run,0,0,q,"AJ:(key SJ`steps)!{qsp.attest[RG x`kid;x`id;y]}'[value SJ`steps;VJ key SJ`steps]",1,,
+true,0,0,q,".t.err[(qsp.finalizeplan;HJ;SJ;@[AJ;first key AJ;{@[x;`value;:;0#x`value]}];`gw9);""qsp: the result is not the one the executor signed""]",1,,"a plan of steps: each step's result checked, so none can be changed..."
+true,0,0,q,".t.err[(qsp.finalizeplan;HJ;SJ;1_AJ;`gw9);""qsp: the steps' results do not match the plan's steps""]",1,,...or left out
+true,0,0,q,".t.eq[(qsp.finalizeplan[HJ;SJ;AJ;`gw9])`resulthash;raze string -33!-8!GJ]",1,,"...and the receipt is for the glue, evaluated by the compiler on the steps' values: what the query gives in one process"
+run,0,0,q,"qsp.planner[::;::]",1,,
+true,0,0,q,".t.err[(qsp.plan;H;`llmu;""select from ticks where date=2020.01.01"";::);""qsp: this process is not a planner*""]",1,,"planner[::;::] makes it an ordinary qsp again"
+run,0,0,q,"system""rm -rf "",.t.pt",1,,
 run,0,0,q,"system""rm -rf "",.t.dir",1,,
 comment,0,0,q,,1,,policy files: setup
 run,0,0,q,".t.tmp:""/tmp/qspfiles"",string .z.i",1,,
@@ -760,6 +969,7 @@ run,0,0,q,"system""chmod 000 "",D,""/grants.csv""",1,,
 true,0,0,q,"$[0b~@[read0;hsym`$D,""/grants.csv"";0b];.t.report[qsp.check D;(""grants.csv"";0;""cannot read grants.csv*"")];1b]",1,,an unreadable file (passes trivially for a user who can read a mode-000 file)
 run,0,0,q,"system""chmod 644 "",D,""/grants.csv""",1,,
 comment,0,0,q,,1,,tables.csv and schema.csv
+true,0,0,q,".t.eq[qsp.api.describe[.t.load .t.with[.t.with[B;`tables;(""tbl,partition,mingroup,description"";""trade,,,One row per fill: 30 a day."")];`grants;(""entity,tbl,columns,filter"";""llm,trade,*,"")];`llm;`q][`tabs;0;`description];""One row per fill: 30 a day.""]",1,,"a table's description, from tables.csv, in describe, for a user who reads the whole table"
 true,0,0,q,".t.report[.t.problems .t.with[B;`tables;(""tbl,partition"";"","")]; ((""tables.csv"";2;""no table name"");(""grants.csv"";2;""unregistered table trade""))]",1,,a blank table name
 true,0,0,q,".t.report[.t.problems .t.with[B;`tables;(""tbl,partition"";""trade,"";""trade,"")]; (""tables.csv"";3;""table trade is listed twice"")]",1,,a table listed twice
 true,0,0,q,".t.report[.t.problems .t.with[B;`tables;(""tbl,partition"";""trade,"";""remote,"")]; (""tables.csv"";3;""remote is not loaded in this process and schema.csv does not describe it"")]",1,,"a table that is not loaded, and not described"
@@ -844,9 +1054,9 @@ true,0,0,q,".t.report[.t.problems B,(1#`gateways)!enlist(""login"";""gw"";""\""\
 true,0,0,q,".t.eq[.t.load[B,(1#`gateways)!enlist(""login"";""gw"";""gw"")]`gateways;1#`gw]",1,,gateways: a repeated login is one gateway
 comment,0,0,q,,1,,functions.csv
 run,0,0,q,myfn:{x+1},1,,
-run,0,0,q,"F:.t.load B,(1#`functions)!enlist(""action,name"";""deny,wavg"";""call,myfn"";""joincall,allowedsyms"";""allow,xrank"")",1,,
+run,0,0,q,"F:.t.load B,(1#`functions)!enlist(""action,name"";""deny,wavg"";""call,myfn"";""joincall,allowedsyms"";""allow,xgroup"")",1,,
 true,0,0,q,not `wavg in key F`fns,1,,deny removes from the whitelist
-true,0,0,q,`xrank in key F`fns,1,,allow adds to it
+true,0,0,q,`xgroup in key F`fns,1,,allow adds to it
 true,0,0,q,.t.eq[(F`calls;F`joincalls);(`myfn`allowedsyms;1#`allowedsyms)],1,,call and joincall
 true,0,0,q,".t.report[ .t.problems B,(1#`functions)!enlist(""action,name"";""permit,myfn"";""allow,"";""allow,system"";""allow,nosuchfn"";""allow,value""); ((""functions.csv"";2;""action must be allow, deny, call or joincall""); (""functions.csv"";3;""no function name""); (""functions.csv"";4;""refusing to whitelist system - on the never-allow list""); (""functions.csv"";5;""cannot resolve function nosuchfn""); (""functions.csv"";6;""refusing to whitelist value*""))]",1,,functions: each row is checked
 comment,0,0,q,,1,,config.csv
@@ -862,6 +1072,12 @@ true,0,0,q,.t.eq[E`file; `config.csv`functions.csv`schema.csv`tables.csv`grants.
 true,0,0,q,".t.report[ .t.problems `grants`members!((""entity,tbl,columns,filter"";"",nosuch,*,"");(""user,entity"";"",x"")); (""tables.csv"";0;""missing tables.csv"")]",1,,a file that cannot be used stops the load before any row is applied
 true,0,0,q,".t.err[ (qsp.fromfiles;.t.pol[""bad"";B,(1#`members)!enlist(""user,entity"";"",llm"";""bob,"")]); ""qsp: policy in *bad has 2 problems:\n  members.csv:2: no user\n  members.csv:3: no entity""]",1,,"fromfiles refuses, listing every problem"
 true,0,0,q,".t.err[(qsp.fromfiles;.t.pol[""bad"";B,(1#`members)!enlist(""user,entity"";"",llm"")]); ""qsp: policy in *bad has 1 problem:\n  members.csv:2: no user""]",1,,...one problem
+comment,0,0,q,,1,,"defs.q: the q the policy names, loaded with it"
+run,0,0,q,"DF:.t.pol[""withdefs"";.t.with[.t.with[B;`grants;(""entity,tbl,columns,filter"";""llm,trade,date sym,sym in defsyms qsp.USER"")];`$""defs.q"";enlist ""defsyms:{[u] `aaa`bbb}""]]",1,,
+true,0,0,q,"99h=type qsp.fromfiles DF",1,,"fromfiles loads defs.q before the CSVs, so a filter calling a function it defines loads"
+true,0,0,q,".t.eq[qsp.explain[qsp.member[qsp.fromfiles DF;`u1;`llm];`u1;""select from trade""];""select date, sym from trade where sym in `aaa`bbb""]",1,,...and the lookup runs
+true,0,0,q,".t.report[qsp.check .t.pol[""baddefs"";.t.with[B;`$""defs.q"";enlist ""x:1+`a""]];(""defs.q"";0;""does not load: type"")]",1,,a defs.q that does not load is a problem with the policy
+true,0,0,q,".t.err[(qsp.fromfiles;.t.pol[""baddefs"";.t.with[B;`$""defs.q"";enlist ""x:1+`a""]]);""qsp: policy in *baddefs has 1 problem:\n  defs.q: does not load: type""]",1,,...and the policy does not load
 true,0,0,q,"all 98h=type each (qsp.check .t.tmp,""/nosuch"";.t.problems B;.t.problems .t.with[B;`grants;""x""$til 256])",1,,"check never signals, whatever is in the directory"
 run,0,0,q,FP:.t.load FD,1,,
 comment,0,0,q,,1,,"a policy's own tests: tests.csv, beside the policy (suite.q)"
@@ -967,8 +1183,8 @@ true,0,0,q,".t.eq[exec detail from D2 where user=`llmu,change=`columns;enlist""+
 true,0,0,q,".t.eq[exec detail from D2 where user=`llmu,change=`rows; enlist""account in `A1`A2 -> account in `A1, qsp.aged[date;0D00:00:00]""]",1,,"rows, before -> after"
 true,0,0,q,.t.eq[exec user from D2 where change=`columns;`junior`llmu],1,,a group's change reaches every member
 true,0,0,q,.t.eq[ asc exec user from qsp.diff[P2;P] where change=`gains;asc exec user from D2 where change=`loses],1,,it runs both ways
-run,0,0,q,D3:qsp.diff[qsp.allowjoincall[qsp.allowcall[qsp.gateway[P;`gw9];`f1];`j1]; qsp.denyfunction[qsp.allowfunction[qsp.configure[P;([clock:{[] 2020.01.01D}])];`xrank];`wavg]],1,,
-true,0,0,q,".t.eq[select change,detail from D3; ([]change:`config`gateways`functions`calls`joincalls; detail:(""clock: {[] .z.p} -> {[] 2020.01.01D}"";""-gw9"";""+xrank -wavg"";""-f1 -j1"";""-j1""))]",1,,"gateways, functions, calls, joincalls and the clock"
+run,0,0,q,D3:qsp.diff[qsp.allowjoincall[qsp.allowcall[qsp.gateway[P;`gw9];`f1];`j1]; qsp.denyfunction[qsp.allowfunction[qsp.configure[P;([clock:{[] 2020.01.01D}])];`xgroup];`wavg]],1,,
+true,0,0,q,".t.eq[select change,detail from D3; ([]change:`config`gateways`functions`calls`joincalls; detail:(""clock: {[] .z.p} -> {[] 2020.01.01D}"";""-gw9"";""+xgroup -wavg"";""-f1 -j1"";""-j1""))]",1,,"gateways, functions, calls, joincalls and the clock"
 true,0,0,q,.t.eq[ exec user from qsp.diff[P;qp.droptable[P;`quote]] where change=`loses;`junior`llmu],1,,a dropped table is lost to everyone who read it
 comment,0,0,q,,1,,bin/policy.q
 run,0,0,q,"TG:.t.pol[""toolgood"";FD]",1,,
@@ -1110,6 +1326,31 @@ true,0,0,q,"`pnl in raze exec hidden from AL where user=`llmu,tbl=`trade",1,,...
 true,0,0,q,".t.eq[(qsp.api.describe[P;`llmu;`q])`export;0b]",1,,no exportgroup: no one may export
 true,0,0,q,".t.eq[(qsp.api.describe[qsp.configure[P;([exportgroup:`llm])];`llmu;`q])`export;1b]",1,,...a member of the exportgroup may
 true,0,0,q,".t.eq[(qsp.api.describe[qsp.configure[P;([exportgroup:`llm])];`ana;`q])`export;0b]",1,,...and no one else
+comment,0,0,q,,1,,"compile, evaluate, finalize: the pipeline in its steps, as a process that holds only the policy runs them"
+run,0,0,q,"PL:qsp.compile[P;`llmu;""select cnt:count sym by sym from trade""]",1,,
+true,0,0,q,".t.eq[key PL;`user`query`rewritten`expr]",1,,"a plan says who, what was asked, what runs, and what to evaluate"
+true,0,0,q,".t.eq[last PL`expr;PL`rewritten]",1,,...what runs is the rewrite
+true,0,0,q,".t.eq[eval PL`expr;qsp.run[P;`llmu;""select cnt:count sym by sym from trade""]]",1,,...and its expr evaluates to what run returns
+true,0,0,q,"all {x=first x} (value first value first PL`expr) 3",1,,"...its bounds a function that names no global but its own namespace, so a process without qsp can evaluate it"
+true,0,0,q,".t.err[(eval;qsp.compile[qsp.configure[P;([maxrows:2])];`llmu;""select from trade""]`expr);""qsp: result exceeds the maximum permitted row count""]",1,,"the bounds are in the plan: wherever it is evaluated, a result too big is refused there, before it is sent"
+true,0,0,q,".t.err[(eval;qsp.compile[qsp.configure[P;([maxsize:100])];`llmu;""select from trade""]`expr);""qsp: result exceeds the maximum permitted size""]",1,,...and so is one too large
+true,0,0,q,".t.eq[count eval qsp.compile[qsp.configure[P;([maxrows:2])];`llmu;""exec sum size from trade""]`expr;1]",1,,...an atom is one row
+true,0,0,q,".t.err[(qsp.compile;P;`llmu;""select pnl from trade"");""qsp: unknown or not-permitted column: pnl""]",1,,"a refusal is decided at compile, with no data"
+run,0,0,q,"PLK:qsp.compile[PK;`llmu;""select from trade""]",1,,
+run,0,0,q,"FR:qsp.finalize[PK;PLK;eval PLK`expr;::]",1,,
+true,0,0,q,"qsp.verify FR",1,,finalize signs the receipt for a plan evaluated anywhere
+true,0,0,q,".t.eq[FR`resulthash;raze string -33!-8!eval PLK`expr]",1,,...over the result it is given
+true,0,0,q,".t.eq[last[qsp.audit[]]`receipt;FR`id]",1,,...and records the decision with it
+comment,0,0,q,,1,,"a parse refusal names the bracket that does not pair, and where"
+true,0,0,q,".t.eq[@[qsp.run[P;`llmu];""select from trade where size in (10;20]"";{x}];""qsp: not valid q (]): the ( at character 32 (trade where size in (10;20]...) is closed by ] at character 38: close it with )""]",1,,"one closed by the wrong kind"
+true,0,0,q,".t.eq[@[qsp.run[P;`llmu];""select from trade where size>10)"";{x}];""qsp: not valid q ()): the ) at character 31 (trade where size>10)...) closes nothing""]",1,,"one closing nothing"
+true,0,0,q,".t.eq[@[qsp.run[P;`llmu];""select (size from trade"";{x}];""qsp: not valid q ((): the ( at character 7 (select (size from trade...) is never closed""]",1,,"one never closed"
+true,0,0,q,"0=count qsp.run[P;`llmu;""select from trade where sym in `$(\""x)\"";\""y\"")""]",1,,"a bracket in a string is not one: the query is valid, and runs"
+comment,0,0,q,,1,,"the primer: written on a made-up schema, so it names nothing in a real database, and every q example in it runs through qsp"
+run,0,0,q,"o:.t.tmp,""/primercheck.out"";c:first system""(q "",.t.mod,""examples/primer/check.q -db "",.t.tmp,""/primerdb -q </dev/null >"",o,"" 2>&1); echo $?"";r:read0 hsym`$o",1,,
+true,0,0,q,".t.eq[c;enlist""0""]",1,,"examples/primer/check.q builds the made-up schema as a partitioned HDB and exits 0: every primer example runs through qsp, with requirepartition on"
+true,0,0,q,"""every example ran""~last r",1,,...and says so
+true,0,0,q,"not any (qsp.api.primer`q) like/: (""*`trades*"";""*`quotes*"";""*orderID*"";""*bsize*"";""*`NVDA*"")",1,,"...and none names the example equities database's tables, its hidden columns, or its symbols"
 run,0,0,q,"system""cd "",.t.cwd",1,,
 run,0,0,q,"system""rm -rf "",.t.tmp",1,,
 run,0,0,q,"system""rm -rf /tmp/qspsuite"",string .z.i",1,,

@@ -259,6 +259,49 @@ termsfor:{[p;ts]
   :flip `term`meaning`formula`q`tables`caveat`params`example!t`term`meaning`formula`q`tbls`caveat`params`example;
   };
 
+/ every symbol in a parse tree: the names a query reads, and its symbol literals
+symsof:{[x] :$[-11h=type x;enlist x;11h=type x;x;0h=type x;raze .z.s each x;99h=type x;raze .z.s each (key x;value x);`symbol$()];};
+
+/ the names user u must not be told of: each column it cannot see in a table it can read, and each
+/ table it cannot read. A description or a term naming one, as a whole word, is withheld from u.
+/ The columns of a table u cannot read are not listed: the table's name is, and a column name of
+/ it is as likely an ordinary word (the audit log's query, user, code)
+hiddenfor:{[p;a]
+  hc:raze {[p;t;cs] pol.columnsof[p;t] except cs}[p]'[a`tbl;a`columns];
+  :distinct hc,(key p`tabs) except a`tbl;
+  };
+textof:{[s] :$[10h=type s;s;0h=type s;" " sv .z.s each s;-3!s];};
+wordsof:{[s] s:textof s; :distinct `$ {x where 0<count each x} " " vs @[s;where not s in .Q.an;:;" "];};
+mentions:{[h;s] :0<count h inter wordsof s;};
+
+/ the terms user u may be shown. A term tells what it reads - its formula, its example query - so
+/ one that reads a column u cannot see would tell u the column exists: its tables must all be
+/ readable (termsfor), and every column of them its example query names granted to u, as q parses
+/ the query. A term with no example query, or one q cannot parse, is shown only to a user who can
+/ read every column of each of its tables
+termsforuser:{[p;u]
+  a:rev.access[p;u];
+  t:termsfor[p;a`tbl];
+  if[0=count t;:t];
+  g:a[`tbl]!a`columns;
+  h:hiddenfor[p;a];
+  ok:{[p;g;h;x]
+    / the prose too: a formula or caveat naming a hidden column or an unreadable table
+    if[mentions[h;(x`meaning;x`formula;x`caveat;x`params;x`example)];:0b];
+    if[all {[p;g;t] all pol.columnsof[p;t] in g t}[p;g] each x`tables;:1b];
+    r:$[count x`q;@[parse;x`q;{(::)}];(::)];
+    if[(::)~r;:0b];
+    used:(distinct raze pol.columnsof[p] each x`tables) inter symsof r;
+    :all used in raze g x`tables;
+    }[p;g;h];
+  :t where ok each t;
+  };
+
+/ the description of table t for user u: shown only to a user who reads the whole table, every
+/ column and every row, as it describes the table as a whole - what it holds, its size - and a
+/ part of it u cannot read would be described to them
+tabledescfor:{[p;t;cs;rows] :$[(all pol.columnsof[p;t] in cs)&rows~"all rows";pol.tabledescof[p;t];""];};
+
 / everything a query writer needs, as one dictionary: the tables user u may read (tabs: their
 / granted columns, in the table's order, with q type names, bytes per row and descriptions, the
 / partition column and the row filter as a where clause), the functions and calls permitted, the
@@ -272,18 +315,41 @@ describe:{[p;u;f]
   / each granted column's bytes per row (0n where not measured) and description ("" where none):
   / the columns the user may not read are never described
   ci:pol.colinfofor[p]'[a`tbl;a`columns];
-  t:select tbl,partition:pc,columns,types:ty,bytes:ci[;0],descriptions:ci[;1],rows from a;
+  / ...and a description naming a column u cannot see, or a table it cannot read, is withheld
+  h:hiddenfor[p;a];
+  ci:{[h;c] (c 0;{[h;d] $[mentions[h;d];"";d]}[h] each c 1)}[h] each ci;
+  td:tabledescfor[p]'[a`tbl;a`columns;a`rows];
+  td:{[h;d] $[mentions[h;d];"";d]}[h] each td;
+  t:select tbl,partition:pc,description:td,columns,types:ty,bytes:ci[;0],descriptions:ci[;1],rows from a;
   :encode[f;([user:u;tabs:t;functions:asc key p`fns;calls:asc p`calls;
     / the limits a query writer may know: the policy's, and the process's timeout (-T) and
     / memory cap (-w, 0 for none). Physical memory and the heap stay with gateways (limits)
     limits:((`maxrows`maxsize`maxdepth`requirepartition`maxpartitions`strictcolumns`rowindex`selectonly)#p`config),
       `timeout_s`memory_cap_bytes!(`long$system"T";.Q.w[]`wmax);
     rules:ruletable p;
-    / the business's terms whose tables this user can read
-    terms:termsfor[p;a`tbl];
+    / the business's terms this user can read: tables and columns (termsforuser)
+    terms:termsforuser[p;u];
     / may this user save results out of the database - to a workspace, a file, another tool?
     / The policy decides; whatever writes the file enforces it
     export:pol.ingroup[p;p[`config;`exportgroup];u]])];
   };
 
-export:([formats;encode;limits;memstats;users;functions;rules;primer;access;describe;termsfor]);
+/ what user u's brief tells them, and what it withholds, for a reviewer to sign off: the table
+/ descriptions given and withheld (a partial reader is told none), the column descriptions given
+/ and withheld (those naming something u cannot see), and the terms given and withheld (of the
+/ tables u reads). What is withheld is said by name, never by content
+told:{[p;u]
+  d:describe[p;u;`q];
+  t:d`tabs;
+  ci:$[`colinfo in key p;p`colinfo;pol.emptycolinfo];
+  had:{[ci;tb] exec col from ci where tbl=tb,not null col,0<count each description}[ci];
+  tdhad:{[ci;tb] 0<count exec description from ci where tbl=tb,null col}[ci] each t`tbl;
+  tdgot:0<count each t`description;
+  cwith:raze {[had;tb;cs;ds] `$string[tb],/:".",/:string (had[tb] inter cs) where 0=count each ds cs?had[tb] inter cs}[had]'[t`tbl;t`columns;t`descriptions];
+  cgot:`long$sum raze {0<count each x} each t`descriptions;
+  ts:termsfor[p;t`tbl];
+  :`user`tables`tabledescs`tabledescswithheld`columndescs`columndescswithheld`terms`termswithheld!(
+    u;count t;`long$sum tdgot;t[`tbl] where tdhad&not tdgot;cgot;cwith;count d`terms;(ts`term) except (d`terms)`term);
+  };
+
+export:([formats;encode;limits;memstats;users;functions;rules;primer;access;describe;termsfor;termsforuser;told]);

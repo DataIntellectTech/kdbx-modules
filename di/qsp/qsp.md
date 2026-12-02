@@ -250,9 +250,9 @@ Here is one query, as written and as it runs for a user granted
 
 ```q
 q)qsp.explain[P;`llmu;"select sum size by sym from trade where size>15"]
-"(?;`trade;,((in;`account;,`A1`A2);(>;`size;15));(,`sym)!,`sym;(,`size)!,(sum;`size))"
+"select size:sum size by sym from trade where account in `A1`A2, size>15"
 q)qsp.explain[P;`llmu;"select from trade"]
-"(?;`trade;,,(in;`account;,`A1`A2);0b;`date`sym`account`size`price!`date`sym`account`size`price)"
+"select date, sym, account, size, price from trade where account in `A1`A2"
 ```
 
 ### Where the row filter goes
@@ -407,14 +407,18 @@ exactly one group.
 |---|---|
 | `scaffold[dir;tables]` | write a starting policy for `tables` (`` ` `` for all) into `dir`: every table, partition column and column, with each column's measured bytes per row, and one grant row per table with **no entity**, so nothing is granted until someone decides. Never overwrites, and refuses to write into a database or a partition of one, since q would load the policy directory as a table and the database would fail to load |
 | `check[dir]` | every problem with the policy in `dir`, as `([]file;line;error)`. Empty means it loads |
-| `fromfiles[dir]` | the policy in `dir`, the same value the builders return. Refuses, listing every problem, if there are any. Warns on stderr for each `schemadrift` difference |
+| `fromfiles[dir]` | the policy in `dir`, the same value the builders return: `dir/defs.q` first, if there is one, then the CSVs. Refuses, listing every problem, if there are any. Warns on stderr for each `schemadrift` difference |
 | `schemadrift[dir]` | where `schema.csv` and the tables loaded in this process disagree, as lines of text. A loaded table is registered from its live meta, so this is what CI's check of `schema.csv` did not see |
 | `measure[t;n]` | column -> bytes per row of table `t` loaded here, as `-22!` counts a result (what `maxsize` checks), less each column's fixed overhead: from up to `n` rows of its latest partition, read by row index |
 | `remeasure[dir]` | `schema.csv` in `dir` with its `bytes` measured again from the tables loaded here, every other field and description kept. Returns what changed, `([]tbl;col;was;now)`. `bin/policy.q -measure` runs it |
+| `told[p;u]` | what user `u`'s brief tells them and withholds: table descriptions, column descriptions and terms, given and withheld, by name. `bin/policy.q` prints it for every user |
 | `colinfo[p;t;c;bytes;description]` | the policy with column `c` of `t` given its size and description, for a policy built in q |
+| `tabledesc[p;t;d]` | the policy with table `t` given description `d` (a string), for a policy built in q; `describe` gives it as the table's `description` |
 
 ```
-tables.csv     tbl,partition[,mingroup]       required; mingroup: see below
+tables.csv     tbl,partition[,mingroup,description]
+                                              required; mingroup: see below; description:
+                                              what the table holds, for describe
 grants.csv     entity,tbl,columns,filter      required: columns "a b c" or *; filter a where clause
 members.csv    user,entity
 gateways.csv   login[,users]                  users: the group the gateway may name users from
@@ -425,7 +429,16 @@ config.csv     setting,value                  q literals; a function as fn:name
 schema.csv     tbl,col,typ,att[,bytes[,description]]
                                               types for tables not loaded in this process;
                                               bytes and description for every table
+defs.q                                        the q the policy names: its lookups, its clock
 ```
+
+`defs.q` is part of the policy: the functions its filters call, the tables
+they read (who covers which clients, which desk a head runs) and its clock.
+It is reviewed with the grants that call it, and `fromfiles` and `check` load
+it before reading the CSVs, every time, so the policy loads the same wherever
+it is loaded. One that fails to load is a problem with the policy
+(`defs.q: does not load: ...`), and the policy does not load. Anything else a
+filter reads must already be loaded in the process.
 
 `schema.csv`'s `bytes` and `description` are optional, and a `schema.csv`
 written with four fields still loads. `bytes` is a column's size per row in
@@ -543,7 +556,7 @@ Running a test needs the data. `bin/policy.q` always checks `tests.csv`, and
 with `-test` runs it, exiting 1 if a test fails:
 
 ```sh
-q di/qsp/bin/policy.q -dir policy -init /path/to/hdb policy/defs.q -test
+q di/qsp/bin/policy.q -dir policy -init /path/to/hdb -test
 ```
 
 ### Row filters
@@ -568,9 +581,36 @@ literals when the query is rewritten, so the tree that runs never refers to
 qsp, and the audit log records what was applied:
 
 - `qsp.USER` is the user the query runs as, e.g. `(in;`sym;(`allowedsyms;qsp.USER))`.
-  It is a lookup left in the tree and evaluated as the query runs. Never key a
-  filter on `.z.u`: behind a gateway, that is the gateway.
+  Never key a filter on `.z.u`: behind a gateway, that is the gateway.
 - `qsp.NOW` is the policy clock, e.g. `(<;`time;(-;qsp.NOW;0D00:15))`.
+
+**A lookup runs as the filter is applied.** A call in a filter of a function
+defined in this process, with only data for arguments, such as
+`allowedsyms[`carol]`, is evaluated when the query is rewritten, and its
+result goes into the tree as data: `sym in `aaa`bbb`. So a rewritten query
+runs where the function is not defined, an RDB, an HDB, a gateway (see
+[Compile and finalize](#compile-and-finalize)), and the audit log records the
+values that applied. It still runs on every query, so a change to what it
+reads applies to the next one. A call that fails here, because what it reads
+is not loaded here, stays a call and is evaluated where the query runs; if it
+fails there too the query is refused. It is never dropped.
+
+**A filter may hold a sub-select** over another of the policy's tables, for a
+row whose owner is in another table. A fill is a trader's when its parent
+order is:
+
+```
+trader,execs,*,orderId in exec orderId from select orderId from orders where clientId in clientsof qsp.USER
+```
+
+The sub-select is written by the policy, so it reads `orders` whatever the
+user's grant on it. It reads the partitions the query reads: the query's own
+constraints on the partition column (`date=d`, `date within (a;b)`) are put
+first in it, so a day's fills read that day's orders and no other day's. A
+row whose lookup lies in another partition is hidden. Write `exec x from
+select x from t`: q's `exec` cannot read a partitioned table itself.
+`column in (a select)` is placed like any comparison, so the partition
+constraint still leads.
 
 A static filter is validated when the grant is made: every name it reads must
 be a column or defined in the process, and it may use nothing on the never
@@ -602,10 +642,11 @@ not quietly open a policy up.
 | `maxrows` | `0W` | max result rows (checked after evaluation): a table's rows, a list's items, the longest column of a dictionary |
 | `requirepartition` | `0b` | refuse a query that would scan every partition: one whose leading constraint, as rewritten, does not bound the partition column with `=`, `in` or `within`. A one-sided range (`date>d`, or an embargo's `date<cutoff`) is not enough. **Turn this on for anything an LLM talks to.** |
 | `maxpartitions` | `0W` | refuse a query that would read more partitions than this. The leading constraint is evaluated against `.Q.pv` before the query runs, so `date within 0001.01.01 9999.12.31`, which satisfies `requirepartition`, is caught here. Ignored where no partitioned database is loaded |
-| `maxqueries` | `0W` | most queries one user may run in a minute through `run`, or none past it: an agent retries and loops, and q runs one query at a time. `validate`, `estimate` and `describe` run nothing and do not count |
-| `precheck` | `0b` | estimate each query before `run` evaluates it (`qsp.estimate`), and refuse one whose result cannot fit `maxrows` or `maxsize` - before the work, rather than after it. It costs a count of each read's rows |
+| `maxqueries` | `0W` | most queries one user may run in a minute through `run`, or none past it: an agent retries and loops, and q runs one query at a time. `validate`, `estimate` and `describe` run nothing and do not count - except `estimate` on a planner, which compiles the query and so counts |
+| `precheck` | `0b` | estimate each query before `run` evaluates it (`qsp.estimate`), and refuse one whose result cannot fit `maxrows` or `maxsize`, or one that reads more than `largeread` rows - before the work, rather than after it. It costs a count of each read's rows |
+| `largeread` | `20000000` | the most rows one read may take before `estimate` warns that it may run past the timeout and `precheck` refuses it. q checks its timeout between operations, so a single large join (an `aj` over a week of quotes) runs on past `-T`, holding the process |
 | `audit` | `1b` | record every decision |
-| `auditmax` | `10000` | rows kept in the audit log |
+| `auditmax` | `10000` | rows `audit[]` shows, the newest. The global the log is kept in is cut back to this in batches, once it is a tenth (at least 100 rows) over, so a full log is not copied on every decision |
 | `agentgroup` | `` ` `` | the group agent users belong to. `bin/policy.q` warns when it is set and `strictcolumns` is off, listing the hidden columns each agent user's where clauses could test (`agentlint`) |
 | `exportgroup` | `` ` `` | the group whose members may save results out of the database: to a file, a workspace, another tool. `describe` reports `export` for the user; whatever writes the file enforces it. `` ` ``, the default, is no one |
 | `receiptkeys` | `` ` `` | a directory of receipt signing keys (see [Receipts](#receipts)). `` ` `` issues receipts unsigned |
@@ -617,12 +658,15 @@ not quietly open a policy up.
 | Call | Returns |
 |---|---|
 | `run[p;u;q]` | the result of `q` as user `u`. Signals `'qsp: ...` on refusal. `q` is a string or a parse tree. A functional form must be written with plain-data clauses (see [What the rewrite does to a select](#what-the-rewrite-does-to-a-select)) |
-| `runx[p;u;q]` | `(result; what ran, as text)`, for a caller that must show its user what the query became. The text is q-SQL - `select date, sym, size from trade where sym in allowedsyms[`carol]` - with qsp's run-time checks shown as the expressions they check, and only when parsing it gives back the same tree; otherwise the parse tree, as `-3!` prints it. The audit log keeps the parse tree, which is lossless |
+| `runx[p;u;q]` | `(result; what ran, as text)`, for a caller that must show its user what the query became. The text is q-SQL - `select date, sym, size from trade where sym in `aaa`bbb` - with qsp's run-time checks shown as the expressions they check, and only when parsing it gives back the same tree; otherwise the parse tree, as `-3!` prints it. The audit log keeps the parse tree, which is lossless |
 | `rewrite[p;u;q]` | the safe parse tree. Evaluates nothing. |
+| `compile[p;u;q]` | every check that needs no data, as `run` makes them, and a **plan**: `user`, `query`, `rewritten` (the tree that runs) and `expr`, what to evaluate. Refusals are signalled and recorded, as `run`'s are. See [Compile and finalize](#compile-and-finalize) |
+| `finalize[p;plan;v;ctx]` | the [receipt](#receipts) for a plan that evaluated to `v`, with the decision recorded |
 | `explain[p;u;q]` | what `q` becomes, as `runx` writes it, without running it |
 | `validate[p;u;q]` | `(allowed;reason)`: every check `run` makes before it evaluates, including `requirepartition` and `maxpartitions`, with `run`'s message. Records nothing; evaluates only a leading partition constraint's value. `maxrows`, `maxsize` and checks on computed values need the query to run |
 | `estimate[p;u;q]` | how big `q` is before it runs, as a dictionary: `reads`, for each table it reads, the rows its where clause selects - counted as `u`, with the row filter - and their bytes; `result`, its rows (`exact`, or a bound for a grouped select or a join) and bytes; `limits`, `maxrows`, `maxsize`, the timeout and memory cap; `verdict`, `` `fits ``, `` `large ``, `` `toobig `` or `` `refused ``; and `advice`, what to change. Bytes are rows times the columns' measured bytes per row (`schema.csv`), or a type's width |
 | `fullscans[p;u;q]` | the tables `q` would read every partition of |
+| `locate[p;u;q]` | where in `q`, run as `u`, q's own error is - a `'type` the rewrite cannot see - as text: the error, the part that fails alone (each part evaluated on the first 100 rows of each table read, innermost first) and the query's line with a caret under it; `""` when no part fails, or `q` is refused. Only the error and the query's own text come back, never a value. Served, the parts are evaluated by the evaluator queries are, so it works in front of a gateway too |
 | `runr[p;u;q;ctx]` | `q` run as `u` with a [receipt](#receipts), as a dictionary - what a gateway's `execasr` returns: `status` (`` `ok ``, `` `refused ``, `` `error ``), `result`, `rewritten` and `receipt`; refused, the refusal as data instead of a signal. `ctx` is a [context](#context) dictionary, or `(::)` |
 | `classify[m]` | refusal message `m` as data: `code`, `kind` and `subject` (see [Refusals as data](#refusals-as-data)). `codes[]` lists every code |
 | `termquery[p;u;n;args]` / `runterm[p;u;n;args]` | a [parameterised term](#keeping-a-policy-in-files) filled in, or run |
@@ -632,6 +676,113 @@ not quietly open a policy up.
 
 Each of these refuses a `u` that isn't a user of the policy (see
 [Who a query runs as](#who-a-query-runs-as)).
+
+### Compile and finalize
+
+`run` is three steps, and only the middle one needs the data:
+
+```q
+pl:qsp.compile[p;`alice;"select vwap:size wavg price by sym from trade where date=2026.10.08"]
+v:h (eval;pl`expr)              / anywhere that holds the data: no qsp needed there
+r:qsp.finalize[p;pl;v;::]       / the receipt, and the decision recorded
+```
+
+`expr` is the rewritten tree wrapped in a function that bounds its result: `mingroup`, then
+`maxsize`, then `maxrows`. The function uses nothing of qsp, so a process without qsp evaluates it,
+and refuses an oversized result itself (`qsp: result exceeds the maximum permitted row count`)
+instead of sending it. With `mingroup`, `expr` also carries the count query the bound needs. This
+is what a served process sends the handler that was there before `serve`, so a gateway behind
+qsp applies the bounds. `estimate` counts rows the same way, through that handler.
+
+#### Plans for an estate's processes
+
+Where the data is spread across processes - today on RDBs, history in an HDB,
+behind a gateway - a qsp that holds only the policy compiles each query and
+seals it for the process that holds its rows. The executor checks the seal and
+runs it; it needs no qsp, only a key and a few lines of q (`estate/exec.q`,
+loaded into the gateway). With `executors`, the compiler sends each plan to its
+executor itself, so a client sends one `execasr` whatever the estate
+([docs/estate.md](docs/estate.md)).
+
+| Call | Does |
+|---|---|
+| `planner[catalogue;keys]` | make this process a compiler: `catalogue` is the CSV of where each logical table's rows are, `keys` a directory holding `<via>/<kid>.key` for each executor class. `planner[::;::]` undoes it |
+| `plan[p;u;q;ctx]` | compile `q` as `u`, split it across the processes the catalogue names, and seal it: `id`, `user`, `policy`, `issued`, `expires` (`planttl`, 30 seconds), `ctx`, `via`, `query`, `rewritten`, `parts` - `((source;expr);...)` - `kid` and `sig`, an HMAC-SHA1 of the rest under the class's newest key |
+| `planr[p;u;q;ctx]` | the same as data: `status`, `plan` and `rewritten` as q-SQL, or the refusal as `execasr` gives it |
+| `finalizeplan[p;s;v;gw]` | the receipt for sealed plan `s`, which returned `v`, with the decision recorded: once per plan, and only for a plan sealed here and unchanged |
+| `failplan[p;s;m;gw]` | record that the executor refused `s` with message `m` - a bound, the timeout, an expired plan - and answer as `execasr` would |
+| `newplankey[dir]` | a new 32-byte plan key in `dir` |
+| `executors[d]` | the processes that run this compiler's plans, `d` a dictionary of executor class (`via`) to `([host;port;login;pass])`. Then a gateway's `execasr` is compiled, run at the executor its plan names - every step at once, the glue joined here - and finalized here, answered as execasr answers in a process with the data. A sync request is answered by deferred response, an async one by its reply: the compiler waits on nothing |
+
+Over IPC a gateway login calls `(`.qsp.api;`plan;user;query;ctx)`,
+`(`.qsp.api;`finalize;plan;result)` and `(`.qsp.api;`failed;plan;message)`.
+
+The catalogue is `table,source,rows,via`. `rows` is `today` (an RDB: the
+policy clock's date, held without the partition column), `history` (an HDB:
+every earlier date) or `all` (not partitioned). A query reads today, earlier
+days or both by its constraints on the partition column. `rows` today is the
+day the RDB holds (`held`, read from it), and a plan reads an RDB's table
+itself: each constraint on the partition column is decided at compile time
+against that day and dropped, and where the query uses the column it is that
+day for each row the select keeps (`d+0*i`), so the RDB filters its own rows
+and copies nothing. A read that cannot be written so - a constraint false for
+the day, `exec`, `select distinct` or `select[n]`, or the column used in a where
+clause otherwise - reads `update date:d from t`, the column added, which means
+what the query means on the HDB. A
+query of one source is one part. A plain select over today and earlier days is
+two, appended by the executor, and so is one grouped by the partition column
+(`select ... by date, sym ...`): each day's groups are all on one process.
+
+A query over several processes - a join of today's fills (an RDB), yesterday's
+(the HDB) and client names (a reference process) - is planned as **steps**.
+Each largest part of the tree that reads from one process is a step, sealed as
+a plan of its own, bounded as a result is, and run there. What joins them is
+the plan's `glue`: the query's own tree with each step replaced by
+(`` `.qsp.step ``;id), wrapped in the result's bounds. Whoever runs the plan
+(the compiler, with `executors`) runs the steps, fills the glue with their values
+and evaluates it, then finalizes the plan. The glue reads nothing.
+
+The executor attests what it returns for a plan: `` `value`hash`sig ``, the SHA-1
+of `-8!` of the value and an HMAC of `-8!(plan id;hash)` under the plan's key
+(`qsp.attest`). `finalize` takes that - for a plan of steps, a dictionary of each
+step's - checks each, evaluates the glue itself on the steps' values, and issues
+the receipt for that: what the executor returned, not what whoever ran the plan
+says it returned. `qsp.signedresults 0b` takes a plain value too, for an
+executor that cannot sign. A plan is finalized at most once, and not later than
+`finalgrace` (an hour) after it expires. Each plan is recorded as `planned` when
+it is issued, so one never run or never finalized is still in the audit log;
+`qsp.auditsink f` hands each decision to f as it is recorded, to keep it
+durably. A plain select
+of one table over today and earlier days inside a larger query is two steps,
+appended in the glue, so `select ... by ... from (select ... from t where date
+within ...)` aggregates over both; so is one grouped by date, such as the
+lookup side of a join, `... lj select clientId:first clientId by date, orderId
+from orders where date within ...`. Refused with kind `shape` and what to ask
+instead: an aggregation over today and earlier days not grouped by date
+(`plan.split`),
+and a read whose where clause holds a sub-select of a table on another process
+(`plan.subselect`): q evaluates one query in one place, so join the two
+instead. `estimate` on a planner makes every check but the count of rows, which
+needs the data. It counts them from what each source last reported about itself:
+`statsfn[full]` is evaluated on the source, in a plan the planner seals, and
+`stats[source;report]` keeps the answer - memory (`.Q.w`), timeout, threads,
+dates, each table's rows (an HDB's per partition, from `.Q.cn`) and, when full,
+the distinct values of its symbol columns in the latest partition. An estimate
+then asks no process anything: rows read are the counts of the dates read
+(exact when only the partition column filters, else at most that), a grouped
+read returns at most its by columns' distinct values multiplied, and the limits
+are the sources' own. `sources[]` lists the reports and `estate` each table's
+rows. Without a report it gives verdict `` `unknown `` - unless it has a reader,
+`qsp.reader f`: `f (source;expr)` evaluates expr on that source, as a plan the
+planner seals and the executor runs. Each read's rows are then counted where
+they are, with the user's row filters in the count, and the estimate is the one
+a process with the data makes. A source that does not answer leaves it
+unknown.
+
+| Call | Does |
+|---|---|
+| `held[source;dates]` | what a catalogue source holds now, read from it: the compiler's poller calls it |
+| `estate[]` | every catalogue row with the dates its source holds (`earliest`, `latest`, `dates`) and when they were read. `(`.qsp.api;`estate)` for a gateway login |
 
 Every refusal is a signal starting `qsp: `. None is a return value, so a
 caller that forgets to check can't run past one. (`runr` and `execasr` are the
@@ -717,6 +868,19 @@ resistance.
 
 ## Serving it
 
+`bin/serve.q` is the launcher: a policy served on a port, the data in the process (`-db DIR
+-policy DIR`, or `-example`), or in another one it evaluates at (`-gw HOST:PORT`, with the cache
+`-cache DIR`). It needs `-U`, adds gateway logins (`-gateway agenticq`), the export group
+(`-export GROUP`) and any setting (`-config receiptcells=1`). An estate spread over several
+processes is served by a compiler with executors ([docs/estate.md](docs/estate.md)).
+
+```sh
+q di/qsp/bin/serve.q -p 5100 -U users.txt -example -gateway agenticq
+q di/qsp/bin/serve.q -p 5100 -U users.txt -gw gw1:5013 -policy /etc/qsp/policy -cache /var/cache/qsp
+```
+
+In q:
+
 ```q
 qsp.serve p             / installs the message handlers; refuses HTTP and websockets
 qsp.serve p2            / swap the policy, atomically
@@ -727,7 +891,7 @@ qsp.unserve[]           / put every handler back as it was before the first serv
 | Handler | Does |
 |---|---|
 | `.z.pw` | logins: admits only the served policy's users and gateway logins (see [Logins](#logins)), then runs the `.z.pw` that was there before |
-| `.z.pg`, `.z.ps` | sync and async messages: `run` under the served policy, as `.z.u` or as the user a gateway names. The rewritten query is evaluated by the `.z.pg` or `.z.ps` that was there before, as `(eval; the tree)` |
+| `.z.pg`, `.z.ps` | sync and async messages: `run` under the served policy, as `.z.u` or as the user a gateway names. The query is evaluated by the `.z.pg` or `.z.ps` that was there before, as `(eval; the plan's expr)`: the rewritten tree, with the bounds on its result applied to it (see [Compile and finalize](#compile-and-finalize)) |
 | `.z.pi` | a line of console input. From a remote handle (qcon) it is policed like a sync message; the process's own console is not |
 | `.z.ph`, `.z.pp`, `.z.pm` | HTTP: GET, POST and every other method, refused |
 | `.z.ws` | websockets: refused |
@@ -837,6 +1001,7 @@ h (`.qsp.api;`primer)                              / how to write q that qsp acc
 | `validate` | `([allowed;reason;rule;code;kind;subject])` for a query: every check `run` makes before it runs the query; the id of the rule (below) whose refusal text the reason contains - the most specific - or `` ` ``; and the [refusal as data](#refusals-as-data) (`` ` ``, `` ` `` and `""` when allowed) | the same, with the query |
 | `explain` | what the query becomes, as text | the same, with the query |
 | `estimate` | `qsp.estimate`: how big the query is before it runs, against the limits; refused, with the refusal's `code`, `kind` and `subject` | the same, with the query |
+| `locate` | `qsp.locate`: where in the query q's own error is, as text, or `""` | the same, with the query |
 | `brief` | `describe` without `rules`, `functions` and `calls` - which an agent holding the primer has - and with `rulesversion` and `functionsversion`, md5 hashes, so it can tell its copy is current | the same |
 | `history` | the user's own last `n` decisions from the audit log: `time`, `query`, `rewritten`, `allowed`, `decision`, `reason` | the same, with `n` |
 | `term` | a [parameterised term](#keeping-a-policy-in-files)'s query, filled in with the arguments given: a query to run like any other | the same, with the term's name and its arguments |
@@ -1014,8 +1179,10 @@ p:qsp.grant[p;`audit;`auditlog;qsp.ALL;()]
 
 ## Limits
 
-- **qsp bounds the result, not the work.** `requirepartition` and
-  `maxpartitions` are the only checks that run before evaluation. Run policed
+- **qsp bounds the result, not the work.** Before evaluation it checks the
+  query's shape, `requirepartition`, `maxpartitions`, `maxqueries`, mingroup's
+  shape and, with `precheck` on, the estimate; the size of the work itself it
+  cannot know. Run policed
   processes with `-T` (timeout) and `-w` (memory cap): those are the real
   resource controls.
 - **qsp doesn't authenticate.** It checks that a login is a user of the
@@ -1039,7 +1206,7 @@ p:qsp.grant[p;`audit;`auditlog;qsp.ALL;()]
 ```
 di/qsp/init.q       the module: run, serve and the audit log; loads the rest and exports the API
 di/qsp/core/        checking and rewriting a query: tree.q (parse trees), fns.q (the function
-                    whitelist), walk.q (the walker), order.q (where the row filter goes),
+                    whitelist), swaps.q (every function qsp swaps for a wrapper), walk.q (the walker), order.q (where the row filter goes),
                     qsql.q (a rewritten tree written back as q-SQL), codes.q (a refusal as
                     data)
 di/qsp/receipt/     receipts: HMAC-SHA1, the key ring, issuing, verifying and keeping them
@@ -1049,6 +1216,12 @@ di/qsp/api/         qsp.api, what a gateway or an agent asks a policed process, 
                     the q primer it serves to an agent
 di/qsp/admin/       the admin UI (qsp.adminui), and its page in ui/: HTML, CSS and JavaScript,
                     no build
+di/qsp/cache/       di.qsp.cache: policed results kept by the md5 of the rewrite, in front of a
+                    gateway, refreshed when what they depend on changes (docs/gateway.md)
+di/qsp/locate/      di.qsp.locate: where in a query q's own error is (qsp.locate)
+di/qsp/estate/      a compiler's executors: init.q runs sealed plans at them (qsp.executors),
+                    exec.q is loaded into a gateway to run them, test/ a small estate for the
+                    tests (docs/estate.md)
 di/qsp/mcp/         an MCP server in q (mcp.q, run by qsp-mcp): qsp's calls as an agent's tools,
                     over stdio - see mcp/README.md
 di/qsp/skill/       the Claude Code skill that teaches an agent to use those tools
@@ -1056,12 +1229,17 @@ di/qsp/VERSION      the module version (qsp.version), and CHANGELOG.md, what cha
 di/qsp/qsp.md       this reference; docs/, the rest (setup.md, the walkthrough for a team;
                     ui.md, the admin UI's guide, with screenshots in img/; testing.md, qsp's
                     own tests; history.md, the port from qsp)
-di/qsp/test.csv     the unit tests, with test.q (fixtures) and test/server.q (the IPC server)
-di/qsp/bin/         ci.sh (every test, for CI), test.q (the unit tests), harden.sh and
+di/qsp/test.csv     the unit tests, with test.q (fixtures) and test/server.q (the IPC server);
+                    cache/, locate/ and estate/ keep their own test.csv (test/equities.q, their
+                    fixtures), each run as a suite of its own
+di/qsp/bin/         serve.q (serve a policy, wherever the data is), ci.sh (every test, for
+                    CI), test.q (the unit tests, every suite), harden.sh and
                     harden/ (the hardening campaign), policy.q (check and review a policy
                     directory, for a team's own CI)
 di/qsp/examples/    equities/: an example HDB, its policy and tests, a walkthrough of each
-                    role (hdb.q), and the admin UI on it (demo.q)
+                    role (hdb.q), and the admin UI on it (demo.q); gateway/: qsp in front of a
+                    data process, and bench.q; ticker/: a kdb+tick estate with a compiler and
+                    executors; windfleet/: a non-financial example
 ```
 
 [docs/internals.md](docs/internals.md#every-file) describes every file, and

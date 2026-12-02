@@ -1,0 +1,52 @@
+user,query,expect,value,note
+# what this policy must mean. The clock is fixed at 2026.11.24D12:00 (testclock.q), on backfilled data:
+#   q di/qsp/bin/policy.q -dir <this directory> -init <ticker>/data/hdb <this directory>/testclock.q -test   (defs.q loads with the policy)
+#
+# trader: all market data; orders, routes and fills only for covered clients (trader1: C1 C2, trader2: C3)
+trader1,select n:count sym by sym from trade where date=2026.11.24,rows,,traders see all market data
+trader1,"select from quote where date=2026.11.24, sym=`NVDA",rows,,...quotes too
+trader1,asc exec distinct clientId from select clientId from orders where date=2026.11.24,equals,`C1`C2,"trader1 sees exactly the clients they cover"
+trader2,asc exec distinct clientId from select clientId from orders where date=2026.11.24,equals,enlist`C3,...and trader2 theirs
+trader1,"select from orders where date=2026.11.24, clientId=`C3",empty,,asking for another desk's client returns nothing
+trader2,asc exec distinct clientId from (select orderId from execs where date=2026.11.24) lj select clientId:last clientId by orderId from orders where date=2026.11.24,equals,enlist`C3,every fill trader2 sees belongs to a C3 order: none join to an order they cannot see
+trader2,asc exec distinct clientId from (select orderId from routes where date=2026.11.24) lj select clientId:last clientId by orderId from orders where date=2026.11.24,equals,enlist`C3,...and every route
+trader1,select from coverage,refused,coverage,traders cannot read who covers whom
+trader1,select from orders where sym=`AAPL,refused,full table scan,no date: every partition
+#
+# tca: everything but the client
+tca1,select clientId from orders where date=2026.11.24,refused,clientId,tca never sees the client
+tca1,select n:count sym by clientId from orders where date=2026.11.24,refused,clientId,...not even to group by
+tca1,select n:count sym by venue from execs where date=2026.11.24,rows,,tca reads every fill
+tca1,select n:count sym by status from orders where date=2026.11.24,rows,,...and every order
+tca2,select from coverage,refused,coverage,tca cannot read coverage
+#
+# delayed: market data only, nothing from the last 15 minutes of today (11:45 at the test clock)
+delayed1,select from orders where date=2026.11.24,refused,orders,no order data
+delayed1,select from execs where date=2026.11.24,refused,execs,...and no fills
+delayed1,"select from trade where date=2026.11.24, time<0D11:40",rows,,this morning is visible
+delayed1,"select from trade where date=2026.11.24, time>=0D11:45",empty,,the last 15 minutes and after are not
+delayed1,"select from quote where date=2026.11.24, time within 0D11:45 0D12:00",empty,,...quotes either
+delayed1,"select from trade where date=2026.11.23, time>=0D15:00",rows,,yesterday's close is not embargoed: earlier days stay whole
+#
+# research (an LLM): history only, executions without the client
+llm1,select from trade where date=2026.11.23,rows,,research reads history
+llm1,select from trade where date=2026.11.24,empty,,...nothing from today
+llm1,select n:count sym by algo from orders where date=2026.11.23,rows,,orders from earlier days
+llm1,select from orders where date=2026.11.24,empty,,...but not today's
+llm1,select clientId from orders where date=2026.11.23,refused,clientId,research never sees the client
+llm1,select from coverage,refused,coverage,...or coverage
+#
+# compliance: everything
+comp1,select from coverage,rows,,compliance reads coverage
+comp1,select n:count sym by clientId from orders where date=2026.11.24,rows,,...and the client
+comp1,select from execs where sym=`AAPL,refused,full table scan,but still names its dates
+#
+# reference data (code/reference.q): load it with -init to run these
+trader1,select from instruments,rows,,traders read reference data
+trader1,asc exec clientId from clients,equals,`C1`C2,...and only the clients they cover
+trader2,exec clientId from clients,equals,enlist`C3,
+tca1,select from clients,refused,clients,tca never sees who the client is
+tca1,select from venues,rows,,...but reads the venues
+llm1,select name from algos,rows,,research reads the algos
+delayed1,select from clients,refused,clients,delayed reads market data only
+comp1,select from clients,rows,,compliance reads every client

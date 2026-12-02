@@ -35,10 +35,9 @@ A non-financial, KDB-X-native IoT / Renewable Energy dataset demonstrating `qsp`
 # Rebuild the HDB (already built in windfleetdb/)
 q di/qsp/examples/windfleet/mkhdb.q di/qsp/examples/windfleet/windfleetdb -q
 
-# Launch agenticq on it
-cd ~/projects/agenticq-mod
-q di/agenticq/bin/serve.q -port 8091 \
-  -db /home/mkeenan/projects/qsp-mod/di/qsp/examples/windfleet/windfleetdb \
-  -policy /home/mkeenan/projects/qsp-mod/di/qsp/examples/windfleet/policy \
-  -user ops_lead -export ops_lead -autofix -workspace ~/agenticq-ws
+# Serve it, with a gateway login for agenticq (the users file needs it, and the personas)
+q di/qsp/bin/serve.q -p 5100 -U ~/.qsp/windfleet-users.txt \
+  -db di/qsp/examples/windfleet/windfleetdb -policy di/qsp/examples/windfleet/policy \
+  -gateway agenticq -export ops_lead
+# then point agenticq at localhost:5100 (agenticq's README)
 ```

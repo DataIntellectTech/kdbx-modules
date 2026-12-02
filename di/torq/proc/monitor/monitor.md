@@ -84,6 +84,9 @@ postbacks arrive with a null user.
   that are not running and rows with port 0 (one-shot processes such as a loader), which can never be
   dialled. Each attempt logs a warning, so a short `retry` makes the log noisy. Skipping port 0 in
   `di.torq.servers`' `register` would remove most of it.
+- As in TorQ, `addcheck` and `copyconfig` accept a check whose family, metric and process already
+  exist, so the same query runs twice and `updateconfigfammet` updates only the first. `addcheck`
+  could refuse it.
 
 ## Example
 

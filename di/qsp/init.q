@@ -182,6 +182,32 @@ pinparts:{[p;rw]
   :tree.mapbase[pin p;rw];
   };
 
+/ q prunes partitions by the first constraint only, so later partition constraints are tested
+/ row by row. fold replaces the leading run of literal partition constraints with one
+/ "partition in list" so only the matching partitions are read
+inop:first parse"x in y";
+fold:{[p;pv;x]
+  ti:pol.info[p;x 1];
+  if[null ti`partition;:x];
+  cons:tree.getc x 2;
+  if[2>count cons;:x];
+  / length of the leading run of partition constraints
+  k:sum mins ord.partfixed[ti] each cons;
+  if[k<2;:x];
+  keep:all {[pv;c] :eval (first c;enlist pv;c 2);}[pv] each k#cons;
+  x[2]:tree.setc (enlist (inop;ti`partition;tree.lit pv where keep)),k _ cons;
+  :x;
+  };
+
+/ fold every base query in rw
+foldparts:{[p;rw]
+  if[0=count pv:@[value;`.Q.pv;()];:rw];
+  :tree.mapbase[fold[p;pv];rw];
+  };
+
+/ pin then fold partition constraints; on error either step leaves rw unchanged
+settle:{[p;rw] rw:@[pinparts p;rw;{[rw;e] rw}rw]; :@[foldparts p;rw;{[rw;e] rw}rw];};
+
 partitionlimit:{[p;rw]
   / requirepartition asks for a bounding constraint; maxpartitions caps how many partitions it
   / may select - "date within 0001.01.01 9999.12.31" bounds the column and reads everything
@@ -226,7 +252,7 @@ go:{[ev;p;u;q]
   if[not r 0;refuse[p;u;q;();$[tree.isfault r 1;`error;`denied];r 1]];
   rw:r 1;
   if[count m:partitioncheck[p;rw];refuse[p;u;q;rw;`denied;m]];
-  rw:@[pinparts p;rw;{[rw;e] rw}rw];
+  rw:settle[p;rw];
   if[count m:partitionlimit[p;rw];refuse[p;u;q;rw;`denied;m]];
   v:@[{(1b;x y)}[ev];rw;{(0b;x)}];
   / a qsp check the walker placed in the tree refused a value the query computed
@@ -257,7 +283,7 @@ validate:{[p;u;q]
   r:@[{(1b;rewrite[x;y;z])}[p;u];q;{(0b;x)}];
   if[not r 0;:r];
   m:partitioncheck[p;r 1];
-  if[not count m;m:partitionlimit[p;@[pinparts p;r 1;{[rw;e] rw}r 1]]];
+  if[not count m;m:partitionlimit[p;settle[p;r 1]]];
   :$[count m;(0b;tree.prefix tree.described tree.clean m);(1b;"")];
   };
 / fullscans[p;u;q] -> tables q would read every partition of

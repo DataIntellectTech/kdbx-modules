@@ -282,7 +282,9 @@ judge:{[conf;row]
 
 / the postback target
 checkresulthandler:{[x]
-  if[not x[`runid] in exec runid from `checktracker;:.z.m.log[`warn][`checkresult;"ignoring result for cleared runid ",string x`runid]];
+  r:x`runid;
+  / null runid would match the placeholder row
+  if[(null r) or not r in exec runid from `checktracker;:.z.m.log[`warn][`checkresult;"ignoring result for untracked runid ",string r]];
   row:((enlist`runid)#x),((get`checktracker) x`runid),(enlist[`receivetime]!enlist .z.p),`executiontime`status`result#x;
   `checktracker upsert row;
   conf:(get`checkconfig) row`checkid;

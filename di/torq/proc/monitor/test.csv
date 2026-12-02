@@ -133,7 +133,10 @@ run,0,0,q,resetcalls[],1,,clear the log
 run,0,0,q,checkresulthandler `runid`executiontime`status`result!(999i;0D;1h;5),1,,a result for a runid no longer tracked
 true,0,0,q,not any null exec checkid from checkstatus,1,,adds no null checkstatus row
 true,0,0,q,not 999i in exec runid from checktracker,1,,nor a tracker row
-true,0,0,q,"logged[`warn;""ignoring result for cleared runid 999""]",1,,and is logged
+true,0,0,q,"logged[`warn;""ignoring result for untracked runid 999""]",1,,and is logged
+run,0,0,q,checkresulthandler `runid`executiontime`status`result!(0Ni;0D;1h;5),1,,a result with a null runid
+true,0,0,q,not any null exec checkid from checkstatus,1,,does not match the placeholder row
+true,0,0,q,"logged[`warn;""ignoring result for untracked runid ""]",1,,and is logged
 comment,0,0,q,,1,,checkruntime and cleartracker
 run,0,0,q,"update running:1h,nextrun:.z.p-0D00:02 from `checkstatus where checkid=4i",1,,check 4 running 2 minutes past nextrun
 run,0,0,q,"update running:1h,nextrun:.z.p from `checkstatus where checkid=1i",1,,check 1 just started

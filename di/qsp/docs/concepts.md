@@ -278,7 +278,7 @@ can be built in q. Each file is applied through the matching function:
 
 | file | q | holds |
 |---|---|---|
-| `tables.csv` | `qsp.table[p;t;spec]` | the tables, and their partition column |
+| `tables.csv` | `qsp.table[p;t;spec]`, `qsp.tabledesc[p;t;d]` | the tables, their partition column, and what each holds |
 | `schema.csv` | `qsp.table[p;t;meta]` | columns of tables not loaded in this process |
 | `grants.csv` | `qsp.grant[p;entity;t;cols;rows]` | grants |
 | `members.csv` | `qsp.member[p;user;entity]` | members |

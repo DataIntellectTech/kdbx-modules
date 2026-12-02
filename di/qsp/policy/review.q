@@ -9,6 +9,7 @@
 
 tree:use`...core.tree;
 fns:use`...core.fns;
+swaps:use`...core.swaps;
 pol:use`...policy;
 
 / ------------------------------------------------------------------ rendering
@@ -24,7 +25,7 @@ ctrees:{first parse "a",x,"b"} each string composed;
 
 fname:{[p;x]
   / a function value -> its name in the policy's whitelist
-  if[x~fns.notsafe;:`not];
+  if[x~swaps.notsafe;:`not];
   if[(count k:key p`fns)>i:(value p`fns)?x;:k i];
   if[not null n:fns.name x;:n];
   :`$-3!x;

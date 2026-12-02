@@ -15,6 +15,7 @@
 
 tree:use`..tree;
 fns:use`..fns;
+swaps:use`..swaps;
 pol:use`...policy;
 ord:use`..order;
 
@@ -23,15 +24,26 @@ gone:`$"\001qsp.gone";
 
 / the context of one rewrite: the policy, the user, and what is worth computing once - the
 / whitelist's values, and which tables the query reads
-ctx:{[p;u;q] :([p;u;cfg:p`config;fv:value p`fns;reads:tree.basetables q]);};
+ctx:{[p;u;q] :([p;u;cfg:p`config;fv:value p`fns;reads:tree.basetables q;aliases:tree.aliases q]);};
 
 fnok:{[c;x] :(count c`fv)>(c`fv)?x;};
 
 fnstr:{[c;x]
-  / a function value, named for a refusal
-  if[not tree.isfn x;:"<not a function>"];
-  :$[(count c`fv)>i:(c`fv)?x;string (key c[`p;`fns])i;not null n:fns.name x;string n;"<unnamed>"];
+  / a function value, named for a refusal: by its whitelist name, its q name, or as q prints it -
+  / +\: is an iterator applied to +, and saying so tells the writer what to change
+  if[not tree.isfn x;:"not a function: ",60 sublist -3!x];
+  if[(count c`fv)>i:(c`fv)?x;:string (key c[`p;`fns])i];
+  if[not null n:fns.name x;:string n];
+  t:-3!x;
+  if[(type x) within 106 111h;:t," (an iterator applied to a function, which qsp cannot check: use the whitelisted functions, or each, over and scan by name)"];
+  if[count i:iterators t;:t," (",i,", applied to a function by its glyph, which qsp cannot check: build the list another way, or use each, over and scan by name)"];
+  :t;
   };
+
+/ q's iterators, by the glyph a parse tree holds
+itglyphs:(enlist"'";enlist"/";enlist"\\";"':";"/:";"\\:");
+itnames:("each";"over";"scan";"each-prior";"each-right";"each-left");
+iterators:{[t] :$[(count itglyphs)>i:itglyphs?t;itnames i;""];};
 
 cols4:{[c;t] :pol.columnsfor[c`p;c`u;t];};
 istable:{[c;n] :n in key c[`p;`tabs];};
@@ -42,10 +54,30 @@ istable:{[c;n] :n in key c[`p;`tabs];};
 granted:{[c;n] :any n in/: cols4[c] each c`reads;};
 
 notinscope:{[c;n]
-  / refuse a name that is not in scope, saying why
+  / refuse a name that is not in scope, saying why. A column the query named itself comes first:
+  / an alias named for a table (orders:count i) is dropped as any shadowing alias is, and "rename
+  / it" is the fix - "orders can only be used as the table of a select" sent the writer elsewhere
+  shadowed[c;n];
   tree.chk[not istable[c;n];string[n]," can only be used as the table of a select, not as a value"];
   if[granted[c;n];tree.fault string[n]," is not in scope here - the inner select/update does not project it"];
+  ownalias[c;n];
   tree.chk[0b;"unknown or not-permitted column: ",string n];
+  };
+
+ownalias:{[c;n]
+  / a name the query gives a column itself, read where no select carries it: not a permission
+  / decision - the writer named it - but a shape the writer can fix by projecting it. Saying so
+  / tells them nothing they did not write
+  if[n in c`aliases;tree.fault string[n]," is not in scope here - the query computes it, but does not carry it out to where it is read"];
+  };
+
+shadowed:{[c;n]
+  / the writer named a column n in an inner select, and safename dropped it: n is also the name
+  / of something on the server. Saying so tells the writer only what dropping it already did - an
+  / alias that shadows nothing is carried through, so the query's success or failure gave the
+  / same answer - and turns a dead end into a rename
+  tree.chk[not (n in c`aliases) and not safename[c;n];
+    string[n]," is a column this query names, but that name is taken on this server, so it cannot be read back out of the inner select - rename it, e.g. ",string[n],"_ or a longer name"];
   };
 
 headsym:{[c;scope;h]
@@ -54,8 +86,11 @@ headsym:{[c;scope;h]
   / both could apply
   if[h in c[`p;`calls];:h];
   if[h in scope;:h];
+  shadowed[c;h];
   tree.chk[not istable[c;h];string[h]," can only be used as the table of a select, not as a value"];
   if[granted[c;h];tree.fault string[h]," is not in scope here - the inner select/update does not project it"];
+  ownalias[c;h];
+  tree.chk[not h=`by;"by goes before from in q-SQL: write select ... by col from ..., not ... from ... by col"];
   tree.chk[0b;string[h]," is neither a permitted function nor a column in scope"];
   };
 
@@ -91,6 +126,8 @@ if[9>count preserve;'"qsp: cannot resolve q's own sort and key primitives - refu
 takeop:@[fns.resolve;`$"#";{gone}];
 dropop:@[fns.resolve;`$"_";{gone}];
 dictop:@[fns.resolve;`$"!";{gone}];
+/ a cross of two tables is a table with the columns of both
+crossop:@[fns.resolve;`cross;{gone}];
 
 litsyms:{[x] :$[(0h=type x)&(1=count x)&11h=type first x;(),first x;`symbol$()];};
 takelit:{[x] :$[11h=abs type x;(),x;litsyms x];};
@@ -111,6 +148,34 @@ keyedcols:{[a;cs]
   :nocols;
   };
 
+/ a keyed join whose first argument names its key columns: each table argument must have them.
+/ q does not fail fast when one lacks a key - an aj keyed on `sym`time whose right side had renamed
+/ time ran for minutes, until the timeout - so a key missing from a side whose columns are known is
+/ refused before anything runs. The arguments that are tables, by position after the keys
+joinsides:`aj`aj0`ej`wj`wj1!(1 2;1 2;1 2;enlist 2;enlist 2);
+
+joinkeys:{[h;a;cs]
+  if[not any h~/:tree.joins;:()];
+  n:fns.name h;
+  / lj, ij and pj require a keyed right-hand table; an unkeyed select throws an opaque 'type in q
+  if[(n in `lj`ij`pj)&(2=count a);
+    rhs:a 1;
+    if[tree.isquery rhs;
+      if[((first rhs)~tree.selop)&(0b~rhs 3);
+        if[(not ()~rhs 4) or (-11h=type rhs 1) and not 99h=type @[value;rhs 1;0];
+          tree.chk[0b;string[n]," requires a keyed right-hand table - group the right select with by <keycol> (e.g. select first col by keycol from ...), or use ej"]]]]];
+  if[not n in key joinsides;:()];
+  k:takelit first a;
+  if[0=count k;:()];
+  {[n;k;cs;i]
+    if[0=count c:cs i;:()];
+    if[0=count m:k except c;:()];
+    side:$[(i=1)|n in `wj`wj1;"left";"right"];
+    tree.chk[0b;string[n],": the ",side," side has no column ",(" " sv string m),
+      " to join on - its columns are ",(" " sv string c)];
+    }[n;k;cs] each joinsides n;
+  };
+
 / is h a call the policy says carries its arguments' columns?
 isjoincall:{[c;h] :$[-11h=type h;h in c[`p;`joincalls];0b];};
 
@@ -119,6 +184,7 @@ exprcols:{[c;h;a;cs]
   if[h~dictop;:keyedcols[a;cs]];
   cs:distinct raze cs;
   if[any h~/:tree.joins;:cs];
+  if[h~crossop;:cs];
   if[isjoincall[c;h];:cs];
   if[h~takeop;:$[2=count a;takecols[first a;cs];nocols]];
   if[h~dropop;:$[2=count a;dropcols[first a;cs];nocols]];
@@ -165,11 +231,34 @@ walk:{[c;scope;depth;n]
 walkfn:{[c;n]
   / a function value: whitelisted, and swapped for its guarded wrapper if it has one
   tree.chk[fnok[c;n];"function not permitted: ",fnstr[c;n]];
-  :(fns.subst n;nocols);
+  :(swaps.secure n;nocols);
+  };
+
+/ a dotted temporal accessor on a column in scope - time.minute, time.hh, d.year - is q's cast of
+/ that name, and is rewritten to it: `minute$time. Without this, time.minute is refused as an
+/ unknown column, and an agent's first habit costs it a turn
+accessor:{[scope;n]
+  s:string n;
+  if[not "." in 1_s;:()];
+  i:last where s=".";
+  col:`$i#s;
+  f:`$(i+1)_s;
+  :$[(col in scope)and f in fns.accessors;(fns.castop;enlist f;col);()];
   };
 
 / a symbol atom is a name reference, never data
-walksym:{[c;scope;n] if[not n in scope;notinscope[c;n]]; :(n;nocols);};
+walksym:{[c;scope;n]
+  if[n in scope;:(n;nocols)];
+  if[count a:accessor[scope;n];:(a;nocols)];
+  / a column in scope, then a part q does not take from it
+  s:string n;
+  if["." in 1_s;
+    i:last where s=".";
+    if[(`$i#s) in scope;
+      tree.chk[0b;s,": ",((i+1)_s)," is not a part q takes after a dot - use ",
+        (", " sv string fns.accessors),", or cast with `type$"]]];
+  notinscope[c;n];
+  };
 
 walkcall:{[c;scope;depth;n]
   / a bare symbol vector is a name call. parse never emits one - it enlist-wraps symbol
@@ -180,13 +269,32 @@ walkcall:{[c;scope;depth;n]
   :($[all r[;0]~'1_n;n;(enlist h),r[;0]];nocols);
   };
 
+/ a literal applied to a where: select ... from select ... where a, sym=`X where b parses its
+/ last constraint as sym=(`X where b). q would index `X, and the writer meant an outer where
+strayed:{[n]
+  h:first n;
+  if[(2<>count n)or(tree.isfn h)or -11h=type h;:0b];
+  / a literal, or a list of them written in brackets - (2026.10.05;2026.10.08) parses as
+  / (enlist;..) - which q would index by the where, as it would a vector
+  if[0h=type h;if[not literallist h;:0b]];
+  :$[0h=type a:n 1;$[count a;where~first a;0b];0b];
+  };
+
+/ (enlist;a;b;..) whose items are each a literal: a number, a date, a quoted symbol
+literallist:{[h]
+  if[2>count h;:0b];
+  if[not (first h)~enlist;:0b];
+  :all {[x] $[-11h=type x;0b;(type x)<0;1b;11h=type x;1=count x;0b]} each 1_h;
+  };
+
 walkhead:{[c;scope;depth;h]
   / the head of an application: usually a function value, but q renders <>, <= and >= as a
   / composition, which is an expression in its own right
   if[-11h=type h;:headsym[c;scope;h]];
   if[tree.isfn h;:first walkfn[c;h]];
   if[0h=type h;:first walk[c;scope;depth+1;h]];
-  tree.chk[0b;"expression head is not a permitted function: ",fnstr[c;h]];
+  / usually a list placed before its argument - (09:30 10:00 12:00) x - which q reads as indexing
+  tree.chk[0b;"expression head is not a function: ",(60 sublist -3!h)," - q applies a list to an argument as an index: index with @ or brackets, or restructure"];
   };
 
 walklist:{[c;scope;depth;n]
@@ -194,8 +302,10 @@ walklist:{[c;scope;depth;n]
   / () and one-item lists are literal data - (enlist x) is "x, verbatim"
   if[2>count n;:literal[c;n]];
   h:first n;
+  tree.chk[not strayed n;"a where after a value: ",(40 sublist -3!h)," where ... - q reads a where written after a nested select's last constraint as part of that constraint. Put the nested select in parentheses: select ... from (select ... where ...) where ..."];
   h2:walkhead[c;scope;depth;h];
   r:walk[c;scope;depth+1;] each 1_n;
+  joinkeys[h2;1_n;r[;1]];
   g:guarded[c;h;h2;r[;0]];
   / rebuild only if something changed: amending a general list of symbols would collapse it into
   / a symbol vector, which q evaluates differently
@@ -277,7 +387,7 @@ wjstatic:{[c;f;x]
 guarded:{[c;h;h2;a]
   / (head;arguments) of an application, with every symbol q could resolve as a global name checked
   if[tree.isfn h;
-    if[(h~fns.findop)&2=count a;:(fns.findsafe;a)];
+    if[(h~fns.findop)&2=count a;:(swaps.findsafe;a)];
     :(h2;guard[c;;h;]'[fns.rules[h;count a];a])];
   / a call the policy trusts; or a column, indexed by the arguments - and checked as it runs, as
   / a column of functions applies the one it reaches: f[0;g;y] over select f:(each;count)
@@ -428,7 +538,7 @@ execlist:{[c;outscope;depth;s]
 / select[n;<c]: parse adds a limit slot, and a sort slot (enlist (grade;expression)). q evaluates
 / both. The sort is applied to the rows the select reads, or with a by to the rows it returns, and
 / a name that table lacks resolves to a global - so the sort is walked in exactly that table's
-/ columns, and its grade is swapped for one that only sorts (fns.ascsafe)
+/ columns, and its grade is swapped for one that only sorts (swaps.ascsafe)
 
 sortbad:"unsupported sort - write select[<col] or select[>col]";
 
@@ -439,7 +549,7 @@ sortslot:{[c;scope;depth;s]
   tree.chk[(0h=type o)and 2=count o;sortbad];
   i:(tree.ascop;tree.descop)?o 0;
   tree.chk[i<2;sortbad];
-  :enlist ((fns.ascsafe;fns.descsafe) i;first walk[c;scope;depth+1;o 1]);
+  :enlist ((swaps.ascsafe;swaps.descsafe) i;first walk[c;scope;depth+1;o 1]);
   };
 
 extras:{[c;depth;s;out;x]
@@ -453,6 +563,28 @@ extras:{[c;depth;s;out;x]
   b:s`byslot;
   tree.chk[s[`istab]and(b~0b)or 99h=type b;"a sort is only supported on select, without distinct"];
   :(n;sortslot[c;$[99h=type b;out;s`vcols];depth;x 1]);
+  };
+
+/ a sub-select in a row filter reads the partitions the query reads, not every partition of its
+/ table: the query's constraints that fix its partition column - date=d, date within (a;b) - are
+/ put first in each sub-select over a table partitioned by the same column. For a filter such as
+/ orderId in (exec orderId from orders where clientId in c) that reads a day's orders for a day's
+/ fills. A row whose lookup lies in another partition is hidden, never shown
+samepartitions:{[p;t;w;pf]
+  if[0=count pf;:pf];
+  ti:pol.info[p;t];
+  if[null pc:ti`partition;:pf];
+  k:w where ord.partfixed[ti] each w;
+  if[0=count k;:pf];
+  :addparts[p;pc;k] each pf;
+  };
+addparts:{[p;pc;k;x]
+  if[tree.isquery x;
+    if[-11h=type x 1;if[pol.known[p;x 1];if[pc~pol.info[p;x 1]`partition;:(x 0;x 1;tree.setc k,tree.getc x 2),3_x]]];
+    / exec x from select x from t: q's exec cannot read a partitioned table itself
+    :(x 0;.z.s[p;pc;k] x 1),2_x];
+  if[0h=type x;:.z.s[p;pc;k] each x];
+  :x;
   };
 
 query:{[c;scope;depth;q]
@@ -474,7 +606,7 @@ query:{[c;scope;depth;q]
   bc:byclause[c;outscope;depth;q 3];
   s:([isupd;base;vcols;a:q 4;byslot:bc 0;bycols:bc 1;names:bc 2;istab:not (q 3)~()]);
   sc:selectclause[c;outscope;depth;s];
-  pf:$[base;pol.filterfor[c`p;c`u;ts`tn];()];
+  pf:$[base;samepartitions[c`p;ts`tn;w;pol.filterfor[c`p;c`u;ts`tn]];()];
   / an update/delete runs over a select pinned to the grants; a select gets the filter in its where
   q[1]:$[base and isupd;(tree.selop;ts`tn;tree.setc pf;0b;vcols!vcols);ts`slot];
   if[base and not isupd;w:ord.place[pol.info[c`p;ts`tn];c`cfg;w;pf]];

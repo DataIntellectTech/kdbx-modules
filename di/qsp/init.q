@@ -182,20 +182,16 @@ pinparts:{[p;rw]
   :tree.mapbase[pin p;rw];
   };
 
-/ q chooses the partitions it reads by the leading constraint alone. Any other constraint on the
-/ partition column is tested row by row, in every partition the first one chose: an embargo,
-/ "date<cutoff", placed after the user's "date within a b" reads and tests every row from a to b,
-/ slower than the range alone. fold[p;pv;x] is base query x with its leading run of constraints
-/ that compare the partition column with literal data - the user's, once pin has computed it, and
-/ an aged filter's cutoff, computed at rewrite - replaced by one: the partition column in the
-/ partitions of pv they select together. The same rows, from only the partitions that hold them
+/ q prunes partitions by the first constraint only, so later partition constraints are tested
+/ row by row. fold replaces the leading run of literal partition constraints with one
+/ "partition in list" so only the matching partitions are read
 inop:first parse"x in y";
 fold:{[p;pv;x]
   ti:pol.info[p;x 1];
   if[null ti`partition;:x];
   cons:tree.getc x 2;
   if[2>count cons;:x];
-  / the length of the leading run: mins turns every flag after the first 0b to 0b
+  / length of the leading run of partition constraints
   k:sum mins ord.partfixed[ti] each cons;
   if[k<2;:x];
   keep:all {[pv;c] :eval (first c;enlist pv;c 2);}[pv] each k#cons;
@@ -203,14 +199,13 @@ fold:{[p;pv;x]
   :x;
   };
 
-/ rw with the leading partition constraints of each base query folded into one
+/ fold every base query in rw
 foldparts:{[p;rw]
   if[0=count pv:@[value;`.Q.pv;()];:rw];
   :tree.mapbase[fold[p;pv];rw];
   };
 
-/ rewritten tree rw as it will run: partition constraints pinned and folded. Either step that
-/ cannot be taken leaves the tree as it was, which reads at least what the user asked for
+/ pin then fold partition constraints; on error either step leaves rw unchanged
 settle:{[p;rw] rw:@[pinparts p;rw;{[rw;e] rw}rw]; :@[foldparts p;rw;{[rw;e] rw}rw];};
 
 partitionlimit:{[p;rw]

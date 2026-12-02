@@ -176,10 +176,7 @@ prunesby:{[ti;c] :$[movable[ti;c];$[iscompound c;0b;((c 1)~ti`partition)&any nor
 / a bounding partition constraint first, so the constraint that leads is the one to test
 prunes:{[ti;cons] :$[null ti`partition;1b;0=count cons;0b;prunesby[ti] first cons];};
 
-/ is c the partition column compared with literal data - =, in, <, <=, >, >=, <> or within - so
-/ that which partitions it selects is known before the query runs? Every row of a partition holds
-/ the partition's value in that column, so such a constraint is true of all of a partition's rows
-/ or of none
+/ is c a comparison of the partition column with a literal, so it selects whole partitions?
 partfixed:{[ti;c]
   if[null ti`partition;:0b];
   if[not movable[ti;c];:0b];
@@ -189,4 +186,4 @@ partfixed:{[ti;c]
   :first literal c 2;
   };
 
-export:([normop;movable;place;prunes;prunesby;partfixed;guardvalues]);
+export:([place;prunes;prunesby;partfixed;guardvalues]);

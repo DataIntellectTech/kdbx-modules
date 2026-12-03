@@ -96,6 +96,8 @@ true,0,0,q,`T~statusof`slowq,1,,improvement: and the query stays timed out
 true,0,0,q,"""Result received after the query timed out; ignored""~last logsof`slowq",1,,and the late result is logged
 true,0,0,q,not null sendreport`slowq,1,,a timed-out report can be sent again
 run,0,0,q,"flush PH; system ""sleep 1.2""; flush PH",1,,let it finish
+run,0,0,q,"`querystatus upsert ([]queryid:901 902 903j;name:3#`us;time:3#.z.p;servertype:3#`peer;timeout:3#0D00:01;submittime:3#.z.p;returntime:3#0Np;status:000b;stage:`E`R`R); mpriv[`updatestage][901 902 903j;`T;.z.p]",1,,time out three queries at once the first of which already errored
+true,0,0,q,"`E`T`T~exec stage from querystatus where queryid in 901 902 903j",1,,improvement: each is judged on its own so the errored one keeps E and the others are timed out
 comment,0,0,q,,1,,improvement: run a report now
 run,0,0,q,n:count captured; qid:runreportnow`notoday; flush PH,1,,run a report that is not scheduled today
 true,0,0,q,(qid=lastqid`notoday) and `C~statusof`notoday,1,,it runs and returns its query id

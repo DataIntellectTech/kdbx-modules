@@ -236,11 +236,8 @@ finishquery:{[returned;qids]
     update time:.z.p,status:1b from `querystatus where queryid in qids];
   };
 
-/ set a query's stage; an errored query keeps E
-updatestage:{[qid;stg;ts]
-  if[not `E~first exec stage from (get`querystatus) where queryid in qid;
-    update time:ts,stage:stg from `querystatus where queryid in qid];
-  };
+/ set the stage of the queries in qid; one already errored keeps E (TorQ decided from the first query only)
+updatestage:{[qid;stg;ts] update time:ts,stage:stg from `querystatus where queryid in qid,not stage=`E};
 
 / the postback target for direct queries
 postback:{[result] @[postbackinner;result;{[qid;e] write[qid;e;1b]}[result`queryid]]};

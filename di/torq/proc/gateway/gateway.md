@@ -36,12 +36,10 @@ errorprefix = "error: "    # prefix on error strings returned to clients
   `neg[h](`.gw.asyncexec;query;`rdb`hdb); h[]`.
 - `.gw.asyncexecjpt[query;servertypes;join;postback;timeout]` — full control: custom join function,
   postback wrapper (`()` for none), and per-query timeout.
-- `.gw.syncexec[query;servertypes]` — as `asyncexec`, but the client calls it synchronously:
-  `h(.gw.syncexec;query;rdb hdb)`. `.gw.syncexecj[query;servertypes;join]` takes a join function
-  instead of `raze`. Both are deferred (`-30!`) on top of di.asyncdispatch, so unlike legacy TorQ
-  they do not block the gateway for other clients. They need `synccallsallowed = true` in config, otherwise the
-  call errors with `syncexec: synchronous calls are not allowed`. Rejections (eod reload,
-  permissions) are signalled as errors to the caller rather than sent as an async reply.
+- `.gw.syncexec[query;servertypes]` — run `query` on one backend of each servertype, `raze` the
+  results, reply to the client. Synchronous: the client does
+  `h(`.gw.syncexec;query;`rdb`hdb)`. Needs `synccallsallowed = true`.
+- `.gw.syncexecj[query;servertypes;join]` — as `syncexec`, with a custom join function.
 
 `servertypes` is a **symbol list** (e.g. `` `rdb`hdb ``) or an **attribute dict** (routed via
 di.serverselect — see the scope note). `query` is any value passed to `value` on the backend

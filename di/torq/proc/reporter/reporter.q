@@ -51,6 +51,7 @@ reporterprocessresultsschema:([]queryid:();time:`timestamp$();sym:`$();result:()
 
 emailstatsschema:([procname:();alertname:()] lastsent:`timestamp$());
 
+/ create the root tables, empty
 inittables:{[]
   @[`.;`reports;:;reportsschema];
   @[`.;`querystatus;:;querystatusschema];
@@ -197,17 +198,25 @@ sendinner:{[nm;query;proct;procn;timeout;qid;gateway]
   hd:$[null procn;(.z.m.servers`gethandlebytype)[typetoquery;`any];exec first w from srv where not null w];
   if[null hd;.z.m.log[`error][`sendinner;e:"Attempted to run report ",(string nm)," but process not available: ",string typetoquery^procn];'e];
   target:first select procname,proctype from .servers.SERVERS where w=hd;
-  $[not null gateway;
-    [jf:value first exec joinfunction from (get`reports) where name=nm;
-      write[qid;"Running report: ",(string nm)," against proctypes: ",(" " sv string proct)," on a gateway: ",(string typetoquery^procn),
-        " on handle: ",string hd;0b];
-      @[neg hd;(gwwrapper;nm;query;qid;proct;jf;`gwpostback;target`procname;target`proctype);
-        {.z.m.log[`error][`sendinner;e:"Asynchronous query to gateway failed: ",x];'e}]];
-    [write[qid;"Running report: ",(string nm)," against ",$[null procn;"proctype : ",string typetoquery;"procname : ",string procn],
-        " on handle: ",string hd;0b];
-      sent:(asyncutil`postback)[enlist hd;(wrapper;nm;query;qid;target`procname;target`proctype);`postback];
-      if[not 1h=type sent;'last sent]]];
+  $[null gateway;senddirect;sendgateway][nm;query;proct;procn;qid;hd;target];
   update submittime:.z.p from `querystatus where queryid in qid;
+  };
+
+/ send the query to the target on handle hd, which posts the result back to postback
+senddirect:{[nm;query;proct;procn;qid;hd;target]
+  write[qid;"Running report: ",(string nm)," against ",$[null procn;"proctype : ",string first proct;"procname : ",string procn],
+    " on handle: ",string hd;0b];
+  sent:(asyncutil`postback)[enlist hd;(wrapper;nm;query;qid;target`procname;target`proctype);`postback];
+  if[not 1h=type sent;'last sent];
+  };
+
+/ send the query to the gateway on handle hd, which runs it on each of proct and posts the joined result back to gwpostback
+sendgateway:{[nm;query;proct;procn;qid;hd;target]
+  jf:value first exec joinfunction from (get`reports) where name=nm;
+  write[qid;"Running report: ",(string nm)," against proctypes: ",(" " sv string proct)," on a gateway: ",(string (target`proctype)^procn),
+    " on handle: ",string hd;0b];
+  @[neg hd;(gwwrapper;nm;query;qid;proct;jf;`gwpostback;target`procname;target`proctype);
+    {.z.m.log[`error][`sendinner;e:"Asynchronous query to gateway failed: ",x];'e}];
   };
 
 / fail queries still running past their timeout
@@ -236,6 +245,7 @@ updatestage:{[qid;stg;ts]
 / the postback target for direct queries
 postback:{[result] @[postbackinner;result;{[qid;e] write[qid;e;1b]}[result`queryid]]};
 
+/ check a result, run its report's resulthandler and mark the query complete; signals on a bad result
 postbackinner:{[result]
   qid:result`queryid;
   res:result`result;
@@ -300,11 +310,10 @@ emailalert:{[period;recipients;data]
   / di.email escapes text not starting with "<"; the checks build html
   res:(email`senddefault)`to`subject`body!(`$recipients;subject;{"<div>",x,"</div>"} each result`messages);
   if[-1=res;:write[data`queryid;"emailalert: email is disabled, alert not sent: ",string data`name;0b]];
+  if[not res;:write[data`queryid;"emailalert: failed to send email alert: ",string data`name;1b]];
   / recorded only once sent, so a failed send is retried on the next run (TorQ recorded it before sending)
-  $[res;
-    [`emailstats upsert (data`procname;data`name;.z.p);
-      write[data`queryid;"emailalert: sent email alert for alert: ",string data`name;0b]];
-    write[data`queryid;"emailalert: failed to send email alert: ",string data`name;1b]];
+  `emailstats upsert (data`procname;data`name;.z.p);
+  write[data`queryid;"emailalert: sent email alert for alert: ",string data`name;0b];
   };
 
 / write data`result to a temporary file, email it to recipients, then delete the file
@@ -324,6 +333,7 @@ emailreport:{[temppath;recipients;filename;filetype;data]
 stringnestedlists:{[res]
   nestedtypes:upper .Q.t except " c";
   if[not count c:exec c from meta res where t in nestedtypes;:res];
+  / for each column c: update c:{" " sv string x} each c from t
   {[t;c] ![t;();0b;(enlist c)!enlist ((';{" " sv string x});c)]}/[res;c]
   };
 
@@ -357,6 +367,7 @@ publishresult:{[result]
 / called by name over IPC or from the csv, as in TorQ
 rootapi:`postback`gwpostback`runreportnow`emailalert`emailreport`writetofiletype`writetosplayed`publishresult;
 
+/ add the reporter's own timer jobs: datecheck at midnight, checktimeout and flushquerylogs
 registerjobs:{[]
   addjob:.z.m.timer`addjob;
   addjob[`reporterdatecheck;datecheck;();1D;1h;`startattime`description!(`timestamp$.z.d;

@@ -5,7 +5,7 @@ before,0,0,q,mlog:`info`warn`error!(3#enlist {[c;m]}),1,,a minimal (binary) log 
 fail,0,0,q,gw.init[()!();()!()],1,,init without any deps must error
 fail,0,0,q,gw.init[()!();(enlist`log)!enlist mlog],1,,init with log but no timer/handlers deps must error
 
-true,0,0,q,`init`asyncexec`asyncexecjpt`reload`version~key gw,1,,module exports init/asyncexec/asyncexecjpt/reload/version
+true,0,0,q,`init`asyncexec`asyncexecjpt`syncexec`syncexecj`reload`version~key gw,1,,module exports init/asyncexec/asyncexecjpt/syncexec/syncexecj/reload/version
 true,0,0,q,0<count gw`version,1,,version string is present (e.g. 0.1.0)
 
 run,0,0,q,gjobs:(`symbol$())!`short$(),1,,record of timer job modes
@@ -55,4 +55,22 @@ run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
 run,0,0,q,G2:gwgetdata[],1,,getdata again after the reload
 true,0,0,q,(1=count G2`replies)&2=count first G2`replies,1,,getdata works again: one reply with both rows
 true,0,0,q,1 1~G2`sent,1,,one shard sent to each backend
+comment,,,,,,,synchronous entry points (deferred reply through di.asyncdispatch)
+run,0,0,q,S1:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec to the rdb and the hdb
+true,0,0,q,2 2~S1`res,1,,syncexec razes the per-backend results and returns them to the client
+true,0,0,q,1 1~S1`sent,1,,one query is sent to each backend
+run,0,0,q,S2:gwsync(`.gw.syncexecj;"count trade";`rdb`hdb;{sum x}),1,,syncexecj with a join function
+true,0,0,q,4~S2`res,1,,syncexecj applies the supplied join to the per-backend results
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,S3:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec to the rdb and the hdb during the reload
+true,0,0,q,"(`err;""error: gateway in eod reload - retry shortly"")~S3`res",1,,a multi-type syncexec is rejected with the same message as asyncexec
+true,0,0,q,0 0~S3`sent,1,,and nothing is sent
+run,0,0,q,S4:gwsync(`.gw.syncexec;"count trade";`hdb),1,,syncexec to the hdb alone during the reload
+true,0,0,q,(enlist 2)~S4`res,1,,a single-type syncexec runs during the reload
+true,0,0,q,0 1~S4`sent,1,,and is sent to the hdb only
+run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+run,0,0,q,"GWH"".m.di.0asyncdispatch.synccallsallowed:0b""",1,,turn synchronous calls off on the gateway
+run,0,0,q,S5:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec with synchronous calls not allowed
+true,0,0,q,"(`err;""syncexec: synchronous calls are not allowed"")~S5`res",1,,syncexec is refused when synccallsallowed is off
+true,0,0,q,0 0~S5`sent,1,,and nothing is sent
 run,0,0,q,stopgwfixture[],1,,stop the gateway and backends

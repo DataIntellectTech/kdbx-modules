@@ -75,6 +75,16 @@ asyncexecjpt:{[query;servertype;join;postback;timeout]
 / client entry point .gw.asyncexec: raze results, no postback, no timeout
 asyncexec:{[query;servertype] asyncexecjpt[query;servertype;raze;();0Wn]}
 
+/ client entry point .gw.syncexecj: deferred-sync reply; rejections are signalled as errors
+syncexecj:{[query;servertype;join]
+  if[.z.m.eod and 1<count distinct @[resolvetypes;servertype;()];'.z.m.errorprefix,"gateway in eod reload - retry shortly"];
+  u:.z.u;
+  if[.z.m.permissioned and not permitted[u;query];'.z.m.errorprefix,"user is not permissioned to run this query from the gateway"];
+  (.z.m.ad`execquery)[$[.z.m.permissioned;execas[query;u];query];resolvetypes servertype;join;();0Wn;1b]}
+
+/ client entry point .gw.syncexec: raze results
+syncexec:syncexecj[;;raze]
+
 / eod reload gate .gw.reload: reloadstart rejects multi-type queries; reloadend lifts it and refreshes the
 / backend registry and partitions
 reload:{[msg]
@@ -133,6 +143,8 @@ init:{[config;deps]
   / publish the client entry points and the eod reload gate at root
   set[`.gw.asyncexec;asyncexec];
   set[`.gw.asyncexecjpt;asyncexecjpt];
+  set[`.gw.syncexec;syncexec];
+  set[`.gw.syncexecj;syncexecj];
   set[`.gw.getdata;getdata];
   set[`.gw.reload;reload];
 

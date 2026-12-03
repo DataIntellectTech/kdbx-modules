@@ -33,6 +33,7 @@ true,0,0,q,null mpriv[`nextperiod][09:00;17:00;00:05;17:01:00.000],1,,after the 
 true,0,0,q,(`timestamp$.z.d+09:45)~mpriv[`nextperiod][09:00;10:00;00:15;09:44:00.000],1,,the last slot before end
 true,0,0,q,null mpriv[`nextperiod][09:00;10:00;00:15;09:50:00.000],1,,end itself is never a slot
 true,0,0,q,null mpriv[`nextperiod][09:00;09:50;00:15;09:47:00.000],1,,with end off the grid none is left after the last slot
+true,0,0,q,null mpriv[`nextperiod][09:00;10:00;00:15;.z.d+09:45:30.000],1,,a timestamp part way through a slot's minute is after that slot
 comment,0,0,q,,1,,scheduling today's reports
 true,0,0,q,"(mpriv`send;(`peerq;""count trade"");0D00:05;3h;`timestamp$.z.d+23:59)~(j`func;2#j`params;j`period;j`mode;(j:job`reporter.peerq)[`opts]`maxtime)",1,,a repeating report calls send with its fields every period after each run until the window end
 true,0,0,q,onnextslot[(job`reporter.peerq)[`opts]`startattime;0D00:05],1,,starting at the next slot, not one period before as TorQ

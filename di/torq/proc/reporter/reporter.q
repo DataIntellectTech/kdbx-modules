@@ -111,7 +111,7 @@ datecheck:{[]
 / the first slot start + k*period before end and at or after curr, as a timestamp today; null if none is
 / left, so a report never runs at end (see reporter.md); start when period is zero
 nextperiod:{[start;end;period;curr]
-  `timestamp$.z.d+$[0=period;start;first d where (d:start+period*til ceiling (end-start)%period)>=curr]
+  `timestamp$.z.d+$[0=period;start;first d where (d:start+period*til ceiling (end-start)%period)>=`time$curr]
   };
 
 / schedule one reports row on the timer for today

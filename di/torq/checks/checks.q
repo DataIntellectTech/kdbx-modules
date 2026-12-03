@@ -30,16 +30,16 @@ hdbdatecheck:{[dt;tablelist]
 
 / heap plus symbol memory over size bytes
 memorycheck:{[size]
-  if[size>=(.Q.w[]`heap)+.Q.w[]`symw;:result ""];
+  if[size>=sum(w:.Q.w[])`heap`symw;:result ""];
   result "This process exceeded the warning level of ",(numformat size)," bytes of allocated memory at ",timeformat[],"<br/>",
-    "The output of .Q.w[] for this process has been listed below.<br/><br/>",formatdict .Q.w[]
+    "The output of .Q.w[] for this process has been listed below.<br/><br/>",formatdict w
   };
 
 / symbol memory over size bytes
 symwcheck:{[size]
-  if[size>=.Q.w[]`symw;:result ""];
+  if[size>=(w:.Q.w[])`symw;:result ""];
   result "This process exceeded the warning for symbol size of ",(numformat size)," bytes at ",timeformat[],"<br />",
-    "The output of .Q.w[] for this process has been listed below.<br/><br/>",formatdict .Q.w[]
+    "The output of .Q.w[] for this process has been listed below.<br/><br/>",formatdict w
   };
 
 / subscribers with more than messagesize bytes queued

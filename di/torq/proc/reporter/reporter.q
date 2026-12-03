@@ -79,18 +79,18 @@ csvloader:{[file]
   write[0;"Loaded ",file;0b];
   };
 
-/ each problem in a loaded csv as "line n: ..."; line 1 is the header
+/ "line n: msg" for each row where b is true; line 1 is the header
+csvlines:{[b;msg] ("line ",/:string 2+where b),\:": ",msg};
+
+/ each problem in a loaded csv as "line n: ..."
 csverrors:{[t]
-  ln:{[i] "line ",string i+2};
-  strcols:`query`resulthandler;
-  isnull:{[x] $[0h=type x;{any null x} each x;null x]};
-  e:raze {[ln;t;c] (ln each where 0=count each t c),\:": null value in ",string c}[ln;t] each strcols;
-  e,:raze {[ln;t;isnull;c] (ln each where isnull t c),\:": null value in ",string c}[ln;t;isnull] each
-    (cols t) except strcols,`joinfunction`gateway`procname;
-  e,:(ln each where (1<count each t`proctype) and null t`gateway),\:": There cannot be more than 1 process types defined when gateway is null";
-  e,:(ln each where (not null t`gateway) and 0=count each t`joinfunction),\:": joinfunction cannot be null if gateway is not null";
-  parses:{[s] @[{parse x;1b};s;0b]};
-  e,raze {[ln;parses;t;c] (ln each where (0<count each t c) and not parses each t c),\:": ",(string c)," does not parse"}[ln;parses;t] each strcols
+  sc:`query`resulthandler;
+  e:raze {[t;c] csvlines[0=count each t c;"null value in ",string c]}[t] each sc;
+  e,:raze {[t;c] csvlines[$[0h=type x:t c;any each null x;null x];"null value in ",string c]}[t] each
+    cols[t] except sc,`joinfunction`gateway`procname;
+  e,:csvlines[(1<count each t`proctype) and null t`gateway;"There cannot be more than 1 process types defined when gateway is null"];
+  e,:csvlines[(not null t`gateway) and 0=count each t`joinfunction;"joinfunction cannot be null if gateway is not null"];
+  e,raze {[t;c] csvlines[(0<count each t c) and not {@[{parse x;1b};x;0b]} each t c;(string c)," does not parse"]}[t] each sc
   };
 
 / log each report whose resulthandler names a function not defined at root
@@ -221,7 +221,7 @@ sendgateway:{[nm;query;proct;procn;qid;hd;target]
 
 / fail queries still running past their timeout
 checktimeout:{[]
-  timedout:select queryid,timeout from (0!get`querystatus) where not timeout=0Wn,.z.p>time+timeout,null returntime,not status;
+  timedout:select queryid,timeout from (0!get`querystatus) where not timeout=0Wn,.z.p>time+timeout,not status;
   if[not count timedout;:()];
   qid:timedout`queryid;
   finishquery[0b;qid];

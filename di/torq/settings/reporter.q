@@ -3,7 +3,7 @@
 inputcsv:"appconfig/reporter.csv"
 / log each querylogs message through the logger as well
 writetostdout:1b
-/ querylogs rows older than this are flushed, every two minutes
+/ querylogs rows, and querystatus rows for finished runs, older than this are flushed every two minutes
 flushqueryloginterval:1D00:00:00
 / processes to connect to
 connections:`gateway`rdb`hdb

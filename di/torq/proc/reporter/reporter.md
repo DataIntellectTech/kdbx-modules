@@ -25,7 +25,7 @@ Defaults are in `di/torq/settings/reporter.q`.
 |---|---|---|
 | `inputcsv` | `"appconfig/reporter.csv"` | the report csv, under `TORQXAPPHOME` |
 | `writetostdout` | `1b` | log each `querylogs` message through the logger as well |
-| `flushqueryloginterval` | `1D00:00:00` | `querylogs` rows older than this are flushed, every two minutes |
+| `flushqueryloginterval` | `1D00:00:00` | `querylogs` rows, and `querystatus` rows for finished runs, older than this are flushed every two minutes |
 | `connections` | `` `gateway`rdb`hdb `` | processes to connect to |
 | `email` | `` (enlist`enabled)!enlist 0b `` | passed to `di.email`'s `init`; email is off until enabled - see `di/email/email.md` |
 
@@ -102,6 +102,10 @@ Needed for TorqX, or fixes to code that could not have worked:
   so a failed send (say the mail server was briefly down) held back the alert for the whole `period`.
 - A reporter started after a report's last slot before `end` does not schedule it today. Otherwise
   the timer ran it once at `end`, the only case where a run landed on `end`.
+- Finished runs are flushed from `querystatus` with `querylogs`, after `flushqueryloginterval`. TorQ
+  never cleared it, so it grew by a row per run until a restart, and the scans `send` and
+  `checktimeout` make of it slowed with it. A run still going is never removed. The log file keeps
+  every step of every run when `writetostdout` is on, the default.
 - When several runs time out at once, each is marked `T` unless it already errored. TorQ decided for
   the whole batch from the first run's stage, so one errored run left the others showing `R` for good.
 - A run whose handler logged a failure without signalling, such as a failed email, ends with
@@ -174,12 +178,12 @@ working TorQ csv:
 
 ## Testing
 
-`test.csv` (125 tests, run with `k4unit`'s `moduletest`, one suite per q process) spawns a real target
+`test.csv` (128 tests, run with `k4unit`'s `moduletest`, one suite per q process) spawns a real target
 and a fake gateway, so postbacks go over real IPC; the timer, servers and log are mocks that record
 their calls. A spawned process checks that a bad csv exits, with a control process that must not.
 
-The suite was trimmed from 127 tests so each one can fail on its own, then grew to 125 with tests for
-the review fixes (a failed email send, several runs timing out at once, and no slot left in the window, tested with fixed times so the
+The suite was trimmed from 127 tests so each one can fail on its own, then grew to 128 with tests for
+the review fixes (a failed email send, several runs timing out at once, flushing finished runs, and no slot left in the window, tested with fixed times so the
 result does not depend on when the suite runs):
 
 - Dropped tests that later tests already cover: the root tables and functions (every later test uses

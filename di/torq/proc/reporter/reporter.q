@@ -283,12 +283,14 @@ write:{[qid;msg;err]
 
 format:{[qid;msg] raze (string .z.p),"|",(string qid),"|",msg};
 
-/ drop querylogs rows older than age
+/ drop querylogs rows, and finished querystatus rows, older than age; a running query is kept
 flushquerylogs:{[age]
   cutoff:.z.p-age;
   n:count select from (get`querylogs) where time<=cutoff;
   write[0;"Flushing ",(string n)," records. ",(string count[get`querylogs]-n)," remaining.";0b];
   delete from `querylogs where time<=cutoff;
+  / TorQ never cleared querystatus, so it grew by a row per run until a restart
+  delete from `querystatus where status,time<=cutoff;
   };
 
 / --- result handlers: named in the csv, resolved at root; each takes the result dictionary last --------

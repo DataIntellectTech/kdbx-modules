@@ -138,6 +138,9 @@ true,0,0,q,"0=count filesmatching ""rep_peer1*""",1,,and deletes its temporary f
 comment,0,0,q,,1,,query log
 run,0,0,q,"`querylogs insert (.z.p-2D;99j;`S;""old""); mpriv[`flushquerylogs] 1D",1,,flush querylogs with one row older than a day
 true,0,0,q,"(0=count select from querylogs where queryid=99) and 0<count querylogs",1,,only the old row is flushed
+run,0,0,q,"`querystatus upsert ([]queryid:991 992j;name:`oldc`oldr;time:2#.z.p-2D;servertype:2#`peer;timeout:2#0Wn;submittime:2#.z.p-2D;returntime:(.z.p-2D;0Np);status:10b;stage:`C`R); mpriv[`flushquerylogs] 1D",1,,flush with an old finished query and an old running one
+true,0,0,q,"(enlist 992j)~exec queryid from querystatus where queryid in 991 992j",1,,improvement: the finished one is dropped and the running one kept
+true,0,0,q,0<count querystatus,1,,and recent queries are kept
 run,0,0,q,"writecustom:{[q;m;e] `customs set customs,enlist m}; mpriv[`write][0;""hello"";0b]; delete writecustom from `.",1,,write with a root writecustom defined
 true,0,0,q,"enlist[""hello""]~customs",1,,writecustom is called as in TorQ
 after,0,0,q,teardown[],1,,stop the peers and remove fixture files

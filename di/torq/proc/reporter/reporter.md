@@ -172,12 +172,13 @@ working TorQ csv:
 
 ## Testing
 
-`test.csv` (121 tests, run with `k4unit`'s `moduletest`, one suite per q process) spawns a real target
+`test.csv` (122 tests, run with `k4unit`'s `moduletest`, one suite per q process) spawns a real target
 and a fake gateway, so postbacks go over real IPC; the timer, servers and log are mocks that record
 their calls. A spawned process checks that a bad csv exits, with a control process that must not.
 
-The suite was trimmed from 127 tests so each one can fail on its own, then grew to 121 with tests for
-the review fixes (a failed email send, and no slot left in the window):
+The suite was trimmed from 127 tests so each one can fail on its own, then grew to 122 with tests for
+the review fixes (a failed email send, and no slot left in the window, tested with fixed times so the
+result does not depend on when the suite runs):
 
 - Dropped tests that later tests already cover: the root tables and functions (every later test uses
   them by their root names), the "empty query" and "gateway without join function" csv errors (the

@@ -30,6 +30,9 @@ true,0,0,q,(`timestamp$.z.d+09:05)~mpriv[`nextperiod][09:00;17:00;00:05;09:02:30
 true,0,0,q,(`timestamp$.z.d+09:05)~mpriv[`nextperiod][09:00;17:00;00:05;09:05:00.000],1,,a time on a slot is that slot
 true,0,0,q,(`timestamp$.z.d+09:00)~mpriv[`nextperiod][09:00;17:00;00:00;12:00:00.000],1,,a zero period is the start
 true,0,0,q,null mpriv[`nextperiod][09:00;17:00;00:05;17:01:00.000],1,,after the last slot there is none
+true,0,0,q,(`timestamp$.z.d+09:45)~mpriv[`nextperiod][09:00;10:00;00:15;09:44:00.000],1,,the last slot before end
+true,0,0,q,null mpriv[`nextperiod][09:00;10:00;00:15;09:50:00.000],1,,end itself is never a slot
+true,0,0,q,null mpriv[`nextperiod][09:00;09:50;00:15;09:47:00.000],1,,with end off the grid none is left after the last slot
 comment,0,0,q,,1,,scheduling today's reports
 true,0,0,q,"(mpriv`send;(`peerq;""count trade"");0D00:05;3h;`timestamp$.z.d+23:59)~(j`func;2#j`params;j`period;j`mode;(j:job`reporter.peerq)[`opts]`maxtime)",1,,a repeating report calls send with its fields every period after each run until the window end
 true,0,0,q,onnextslot[(job`reporter.peerq)[`opts]`startattime;0D00:05],1,,starting at the next slot, not one period before as TorQ
@@ -38,11 +41,9 @@ true,0,0,q,not `reporter.notoday in scheduled`id,1,,a report for another day is 
 run,0,0,q,"mpriv[`runreport] @[exec from reports where name=`errq;`name`end;:;(`ended;00:00)]",1,,schedule a report whose window has ended
 true,0,0,q,not `reporter.ended in scheduled`id,1,,it is not scheduled
 true,0,0,q,"logged[`info;""*|Cannot schedule report.  Report end time (*""]",1,,and the reason is logged
-run,0,0,q,"s:`minute$.z.t; $[.z.t within 00:15 23:50;mpriv[`runreport] @[exec from reports where name=`errq;`name`start`end`period;:;(`lastslot;s-10;s+5;00:15)];::]",1,,schedule a report whose only slot left is its end (skipped near midnight)
+run,0,0,q,"mpriv[`runreport] @[exec from reports where name=`errq;`name`start`end`period;:;(`lastslot;00:00;23:59;23:59)]",1,,schedule a report whose only slot after midnight is its end
 true,0,0,q,not `reporter.lastslot in scheduled`id,1,,it is not scheduled so there is no run at end
-run,0,0,q,"$[.z.t within 00:15 23:50;mpriv[`runreport] @[exec from reports where name=`errq;`name`start`end`period;:;(`noslot;s-20;s+5;00:15)];::]",1,,schedule a report with no slot left before its end
-true,0,0,q,not `reporter.noslot in scheduled`id,1,,it is not scheduled
-true,0,0,q,"$[.z.t within 00:15 23:50;logged[`info;""*Not scheduling report lastslot: no run left in today's window""];1b]",1,,and the reason is logged
+true,0,0,q,"logged[`info;""*Not scheduling report lastslot: no run left in today's window""]",1,,and the reason is logged
 run,0,0,q,n:count scheduled; mpriv[`datecheck][],1,,run datecheck again
 true,0,0,q,n=count scheduled,1,,a report already scheduled today is not scheduled again
 run,0,0,q,"setpriv[`timerids;mpriv[`timerids],enlist[`reporter.old]!enlist .z.p-0D01]; mpriv[`flushtimer][]",1,,flush with one report window ended

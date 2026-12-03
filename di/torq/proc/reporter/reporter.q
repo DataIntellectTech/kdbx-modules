@@ -108,11 +108,10 @@ datecheck:{[]
   @[runreport each;0!activereports[];{write[0;x;1b]}];
   };
 
-/ the first slot of start + k*period at or after curr, as a timestamp today; start when period is zero
+/ the first slot start + k*period before end and at or after curr, as a timestamp today; null if none is
+/ left, so a report never runs at end (see reporter.md); start when period is zero
 nextperiod:{[start;end;period;curr]
-  `timestamp$.z.d+$[0i=`int$period;
-    start;
-    first d where (d:s+sums 0,(`int$((`time$end)-s:`time$start)%p)#p:`time$period)>=`time$curr]
+  `timestamp$.z.d+$[0=period;start;first d where (d:start+period*til ceiling (end-start)%period)>=curr]
   };
 
 / schedule one reports row on the timer for today
@@ -136,8 +135,8 @@ runreport:{[r]
   / mode 3 reschedules from each run's end, so no run lands exactly on end - see reporter.md
   p:`timespan$r`period;
   st:nextperiod[r`start;r`end;r`period;] $[.z.p within startts,endts;.z.p;startts];
-  / no slot before end is left today (e.g. started at 09:50 for 09:00-10:00 every 15m): not run at end
-  if[(null st) or st>=endts;:write[0;"Not scheduling report ",(string r`name),": no run left in today's window";0b]];
+  / no slot before end is left today, e.g. started at 09:50 for 09:00-10:00 every 15m
+  if[null st;:write[0;"Not scheduling report ",(string r`name),": no run left in today's window";0b]];
   (.z.m.timer`addjob)[id;send;fp;p;3h;jobdesc,`startattime`maxtime!(st;endts)];
   .z.m.timerids[id]:endts;
   };

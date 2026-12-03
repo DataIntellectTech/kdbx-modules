@@ -61,7 +61,7 @@ Named in the csv and published at root under TorQ's names:
 
 | handler | description |
 |---|---|
-| `emailalert[period;recipients;data]` | email `data[`result]`messages`, at most once per `period` per process and report; nothing is sent for an empty result |
+| `emailalert[period;recipients;data]` | email `data[`result]`messages`, at most once per `period` per process and report; nothing is sent for an empty result, and a failed send is retried on the next run |
 | `emailreport[temppath;recipients;filename;filetype;data]` | write the result to a file, email it as an attachment, delete the file |
 | `writetofiletype[path;filename;filetype;data]` | write the result to `path,filename_procname_<datetime>.filetype`; `filetype` is a key of `.h.tx`, e.g. `"csv"` |
 | `writetosplayed[path;file;data]` | append the result to a splayed table under `path` |
@@ -98,6 +98,10 @@ Needed for TorqX, or fixes to code that could not have worked:
 - A query that fails on the target is logged with the target's procname
   (`Query execution failed on remote process rdb1: type`); TorQ named its proctype, which does not say
   which process when several share a type.
+- `emailalert` records an alert as sent only once the send succeeds. TorQ recorded it before sending,
+  so a failed send (say the mail server was briefly down) held back the alert for the whole `period`.
+- A reporter started after a report's last slot before `end` does not schedule it today. Otherwise
+  the timer ran it once at `end`, the only case where a run landed on `end`.
 - A run whose handler logged a failure without signalling, such as a failed email, ends with
   "Finished report with errors"; TorQ logged "Finished report" though the run was `E`.
 - Email goes through `di.email`. When email is disabled the log says so, where TorQ logged a failed send.
@@ -131,9 +135,12 @@ For `start` 09:00, `end` 10:00, `period` 15 minutes:
 |---|---|
 | 08:20 | 09:00, 09:15, 09:30, 09:45 |
 | 09:20 | 09:30, 09:45 |
+| 09:50 | none today |
 
 There is no run at 10:00, as in TorQ: each run lands a little after its slot, so the run due at `end`
-falls just after it. To include a run at a time, set `end` a little after it (10:01 here). Rescheduling
+falls just after it. A reporter started after the last slot before `end` (09:45 here) therefore has
+nothing left to run, and does not schedule the report until tomorrow; it logs "no run left in today's
+window". To include a run at a time, set `end` a little after it (10:01 here). Rescheduling
 from the end of each run means a slow run delays the next rather than stacking up, and the slots drift
 later by the run time. A report with `start` equal to `end` runs once at `start`.
 
@@ -165,11 +172,12 @@ working TorQ csv:
 
 ## Testing
 
-`test.csv` (111 tests, run with `k4unit`'s `moduletest`, one suite per q process) spawns a real target
+`test.csv` (121 tests, run with `k4unit`'s `moduletest`, one suite per q process) spawns a real target
 and a fake gateway, so postbacks go over real IPC; the timer, servers and log are mocks that record
 their calls. A spawned process checks that a bad csv exits, with a control process that must not.
 
-The suite was trimmed from 127 tests so each one can fail on its own:
+The suite was trimmed from 127 tests so each one can fail on its own, then grew to 121 with tests for
+the review fixes (a failed email send, and no slot left in the window):
 
 - Dropped tests that later tests already cover: the root tables and functions (every later test uses
   them by their root names), the "empty query" and "gateway without join function" csv errors (the

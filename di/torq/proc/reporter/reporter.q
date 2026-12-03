@@ -33,7 +33,7 @@ reportsschema:([]
   timeoutinterval:`timespan$();
   daysofweek:());
 
-/ stage: R running, C complete, E error, T timed out
+/ status: 1b once the run is finished, however it ended; stage says how: R running, C complete, E error, T timed out
 querystatusschema:(
   [queryid:`u#`long$()]
   name:`symbol$();
@@ -136,6 +136,8 @@ runreport:{[r]
   / mode 3 reschedules from each run's end, so no run lands exactly on end - see reporter.md
   p:`timespan$r`period;
   st:nextperiod[r`start;r`end;r`period;] $[.z.p within startts,endts;.z.p;startts];
+  / no slot before end is left today (e.g. started at 09:50 for 09:00-10:00 every 15m): not run at end
+  if[(null st) or st>=endts;:write[0;"Not scheduling report ",(string r`name),": no run left in today's window";0b]];
   (.z.m.timer`addjob)[id;send;fp;p;3h;jobdesc,`startattime`maxtime!(st;endts)];
   .z.m.timerids[id]:endts;
   };
@@ -219,10 +221,10 @@ checktimeout:{[]
   {write[x`queryid;"Exceeded specified timeout value: ",string `time$x`timeout;0b]} each timedout;
   };
 
-/ mark queries finished; a timeout (st 0b) sets status but not returntime
-finishquery:{[st;qids]
-  $[st;
-    update time:.z.p,returntime:.z.p,status:st from `querystatus where queryid in qids;
+/ mark queries finished (status 1b); returned 1b when a result came back, which sets returntime, 0b on a timeout
+finishquery:{[returned;qids]
+  $[returned;
+    update time:.z.p,returntime:.z.p,status:1b from `querystatus where queryid in qids;
     update time:.z.p,status:1b from `querystatus where queryid in qids];
   };
 
@@ -294,14 +296,15 @@ emailalert:{[period;recipients;data]
   result:data`result;
   if[not count result;:write[data`queryid;"emailalert: nothing to email";0b]];
   if[period>.z.p-lasttime;:write[data`queryid;"emailalert: data available to email but previous email was too soon";0b]];
-  `emailstats upsert (data`procname;data`name;.z.p);
   subject:"Process [",(string data`procname),"] has triggered an alert [",(string data`name),"]";
   write[data`queryid;"emailalert: sending warning email";0b];
   / di.email escapes text not starting with "<"; the checks build html
   res:(email`senddefault)`to`subject`body!(`$recipients;subject;{"<div>",x,"</div>"} each result`messages);
   if[-1=res;:write[data`queryid;"emailalert: email is disabled, alert not sent: ",string data`name;0b]];
+  / recorded only once sent, so a failed send is retried on the next run (TorQ recorded it before sending)
   $[res;
-    write[data`queryid;"emailalert: sent email alert for alert: ",string data`name;0b];
+    [`emailstats upsert (data`procname;data`name;.z.p);
+      write[data`queryid;"emailalert: sent email alert for alert: ",string data`name;0b]];
     write[data`queryid;"emailalert: failed to send email alert: ",string data`name;1b]];
   };
 

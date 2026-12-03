@@ -38,6 +38,11 @@ true,0,0,q,not `reporter.notoday in scheduled`id,1,,a report for another day is 
 run,0,0,q,"mpriv[`runreport] @[exec from reports where name=`errq;`name`end;:;(`ended;00:00)]",1,,schedule a report whose window has ended
 true,0,0,q,not `reporter.ended in scheduled`id,1,,it is not scheduled
 true,0,0,q,"logged[`info;""*|Cannot schedule report.  Report end time (*""]",1,,and the reason is logged
+run,0,0,q,"s:`minute$.z.t; $[.z.t within 00:15 23:50;mpriv[`runreport] @[exec from reports where name=`errq;`name`start`end`period;:;(`lastslot;s-10;s+5;00:15)];::]",1,,schedule a report whose only slot left is its end (skipped near midnight)
+true,0,0,q,not `reporter.lastslot in scheduled`id,1,,it is not scheduled so there is no run at end
+run,0,0,q,"$[.z.t within 00:15 23:50;mpriv[`runreport] @[exec from reports where name=`errq;`name`start`end`period;:;(`noslot;s-20;s+5;00:15)];::]",1,,schedule a report with no slot left before its end
+true,0,0,q,not `reporter.noslot in scheduled`id,1,,it is not scheduled
+true,0,0,q,"$[.z.t within 00:15 23:50;logged[`info;""*Not scheduling report lastslot: no run left in today's window""];1b]",1,,and the reason is logged
 run,0,0,q,n:count scheduled; mpriv[`datecheck][],1,,run datecheck again
 true,0,0,q,n=count scheduled,1,,a report already scheduled today is not scheduled again
 run,0,0,q,"setpriv[`timerids;mpriv[`timerids],enlist[`reporter.old]!enlist .z.p-0D01]; mpriv[`flushtimer][]",1,,flush with one report window ended
@@ -104,11 +109,16 @@ true,0,0,q,"any logsof[`gwq] like ""Running report: gwq against proctypes: peer 
 comment,0,0,q,,1,,result handlers
 run,0,0,q,"emailalert[0D00:30;""a@b.com"";resultdict[`al;([]messages:enlist ""<b>x</b>"")]]",1,,emailalert with email disabled
 true,0,0,q,"""emailalert: email is disabled, alert not sent: al""~last querylogs`message",1,,it says email is disabled
-true,0,0,q,"1=count select from emailstats where procname=`peer1,alertname=`al",1,,and records the alert time
-run,0,0,q,"emailalert[0D00:30;""a@b.com"";resultdict[`al;([]messages:enlist ""<b>x</b>"")]]",1,,emailalert again within its period
+true,0,0,q,"0=count select from emailstats where procname=`peer1,alertname=`al",1,,and does not record it as sent
+run,0,0,q,"`emailstats upsert (`peer1;`al;.z.p); emailalert[0D00:30;""a@b.com"";resultdict[`al;([]messages:enlist ""<b>x</b>"")]]",1,,emailalert again within its period of a sent alert
 true,0,0,q,"last[querylogs`message] like ""*previous email was too soon""",1,,it is not sent again
 run,0,0,q,"emailalert[0D00:30;""a@b.com"";resultdict[`al2;([]messages:())]]",1,,emailalert with an empty result
 true,0,0,q,"""emailalert: nothing to email""~last querylogs`message",1,,nothing is sent
+run,0,0,q,"(mpriv[`email]`init)[`enabled`smtpurl`smtpssl!(1b;""smtp://127.0.0.1:1"";0b);enlist[`log]!enlist mocklog[]]; emailalert[0D00:30;""a@b.com"";resultdict[`fl;([]messages:enlist ""<b>x</b>"")]]",1,,emailalert with a send that fails
+true,0,0,q,"(""emailalert: failed to send email alert: fl""~last querylogs`message) and 0=count select from emailstats where alertname=`fl",1,,it is logged and not recorded as sent
+run,0,0,q,"emailalert[0D00:30;""a@b.com"";resultdict[`fl;([]messages:enlist ""<b>x</b>"")]]",1,,emailalert again at once
+true,0,0,q,"""emailalert: failed to send email alert: fl""~last querylogs`message",1,,improvement: it tries again rather than waiting out the period
+run,0,0,q,"(mpriv[`email]`init)[enlist[`enabled]!enlist 0b;enlist[`log]!enlist mocklog[]]",1,,turn email off again
 run,0,0,q,"writetofiletype[FIXDIR,""/"";""out"";""csv"";resultdict[`w;([]a:1 2;b:(1 2;3 4))]]",1,,write a result with a nested column to csv
 true,0,0,q,"1=count f:filesmatching ""out_peer1_*.csv""",1,,one file named with the procname and a time
 true,0,0,q,"(""a,b"";""1,1 2"";""2,3 4"")~read0 `$"":"",FIXDIR,""/"",string first f",1,,holding the rows with the nested column as text

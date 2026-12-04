@@ -45,6 +45,9 @@ pm[`grantfunction][`.dataaccess.shardresult;`systemuser;{1b}];
 pm[`grantfunction][`.dataaccess.sharderror;`systemuser;{1b}];
 pm[`grantfunction][`.pm.execas;`systemuser;{1b}];
 
+/ --- monitor: checked processes post each result back on the monitor's own handle ---
+pm[`grantfunction][`checkresulthandler;`systemuser;{1b}];
+
 / --- end of day: the wdb drives the hdb, idb, rdb and sort workers ---
 pm[`grantfunction][`.hdb.reload;`systemuser;{1b}];
 pm[`grantfunction][`.idb.intradayreload;`systemuser;{1b}];

@@ -61,8 +61,9 @@ error comes back instead). A rejected request is answered `"error: <message>"` (
 3. **Scatter**: one `di.asyncdispatch.execqueryto[0Ni;…]` per shard (local mode → replies come
    back to the root-published `.dataaccess.shardresult`, not the end client).
 4. **Reduce** (`checkresults`): once all shards are in, unkey + `raze` them (`mergeshards`: shards whose columns
-   differ, as a plain select across HDB and RDB does, get `date` derived from the time column on the RDB rows and
-   are joined by column name, so the client still gets one table) and re-group on the
+   differ, as a plain select across HDB and RDB does, get `date` derived from the time column on the RDB rows, as the
+   first column, and are joined by column name in the HDB's column order, so the client gets one table whatever order
+   the shards reply in) and re-group on the
    by-keys applying each agg's **reduce** fn — so grouped aggregates recombine correctly instead of
    double-counting. Aggregates that can't be recombined from their own shard value are split into
    **components** (`aggspecs`): `avg` → per-shard `sum` + non-null `count`, recombined as

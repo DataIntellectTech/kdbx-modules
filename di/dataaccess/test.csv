@@ -184,6 +184,7 @@ run,0,0,q,"hs:([]date:2#2000.01.01;sym:`a`b;time:2000.01.01D09 2000.01.01D10;p:1
 true,0,0,q,98h=type r:two[()!();hs;rs],1,,the merge is a table rather than a list of dicts
 true,0,0,q,(2000.01.01 2000.01.01 2000.01.02;`a`b`c)~(r`date;r`sym),1,,the rdb rows get date from their time column
 true,0,0,q,30 20 10~(two[enlist[`ordering]!enlist(`desc;`p);hs;rs])`p,1,,and ordering sorts across both
+true,0,0,q,(cols hs)~cols two[()!();rs;hs],1,,"with the rdb shard arriving first, date is still first and the hdb's column order wins"
 run,0,0,q,.m.di.0dataaccess.sendreply:origsend;.m.di.0dataaccess.submitshards:autostub,1,,restore sendreply and the auto-delivering stub
 run,0,0,q,.m.di.0dataaccess.partitions:([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp),1,,restore full coverage
 

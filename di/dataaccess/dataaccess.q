@@ -121,16 +121,19 @@ sharderror:{[reqid;err]
   };
 
 addpc:{[t]
-  / give a shard result the partition column, derived from the time column, if it has none (the rdb):
-  /   update date:`date$time from t
-  $[.z.m.partitioncolumn in cols t;t;![t;();0b;(enlist .z.m.partitioncolumn)!enlist($;enlist`date;.z.m.timecolumn)]]
+  / give a shard result the partition column first, derived from the time column, if it has none (the rdb):
+  /   `date xcols update date:`date$time from t
+  $[.z.m.partitioncolumn in cols t;t;.z.m.partitioncolumn xcols ![t;();0b;(enlist .z.m.partitioncolumn)!enlist($;enlist`date;.z.m.timecolumn)]]
   };
 
 mergeshards:{[ts]
-  / raze the shard results; if their columns differ (a plain select across hdb and rdb), add the partition
-  / column where missing and union-join, which matches columns by name
+  / raze the shard results; if their columns differ (a plain select across hdb and rdb), put the shards that have
+  / the partition column first so their column order wins, add it where missing, then raze if the columns now match
+  / or union-join by name
   if[1=count distinct cols each ts;:raze ts];
-  if[.z.m.partitioncolumn in raze cols each ts;ts:addpc each ts];
+  if[.z.m.partitioncolumn in raze cols each ts;
+    ts:addpc each ts iasc not .z.m.partitioncolumn in/: cols each ts];
+  if[1=count distinct cols each ts;:raze ts];
   :(uj/) ts;
   };
 

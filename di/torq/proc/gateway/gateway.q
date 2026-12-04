@@ -30,10 +30,12 @@ registerbackends:{[]
 / during an eod reload, reject a query spanning more than one server type with an error reply and return 1b
 ineod:{[types] r:.z.m.eod and 1<count distinct types; if[r;@[neg .z.w;.z.m.errorprefix,"gateway in eod reload - retry shortly";()]]; r}
 
-/ client entry point .gw.getdata: di.dataaccess's getdata behind the reload rule, typed by the partitions the range covers
-getdata:{[tablename;starttime;endtime;by;aggs]
-  if[ineod exec servertype from .z.m.partitions where coverfrom<=endtime,coverto>=starttime;:()];
-  (.z.m.da`getdata)[tablename;starttime;endtime;by;aggs]}
+/ client entry point .gw.getdata: di.dataaccess's getdata, which takes one dict, behind the reload rule typed by the partitions the range covers;
+/ a malformed dict has no servertypes, so it passes through for dataaccess to answer with its input error
+getdata:{[dict]
+  types:@[{exec servertype from .z.m.partitions where coverfrom<=x`endtime,coverto>=x`starttime};dict;()];
+  if[ineod types;:()];
+  (.z.m.da`getdata)[dict]}
 
 / --- permission hooks (di.permissions) ---------------------------------------------------
 / di.permissions publishes .pm.allowed and .pm.execas at root when it is loaded and enabled.

@@ -27,6 +27,7 @@ requestschema:([requestid:`u#`long$()]
   time:`timestamp$(); clienth:`int$(); remaining:`long$();
   mode:`symbol$(); by:(); aggs:(); joinfn:();
   postback:(); timeout:`timespan$();
+  ordering:(); rowlimit:`long$();
   returntime:`timestamp$(); error:`boolean$(); sync:`boolean$());
 
 / --- internal helpers ---
@@ -67,6 +68,28 @@ buildshardquery:{[servertype;tab;by;aggd;rs;re;tc;pc]
   (?;tab;wc;b;a)
   };
 
+filtertree:{[ce;cond]
+  / one filter condition, (op;value) or (not;op;value), as a where-clause entry on column expression ce;
+  / symbol values are enlisted so q reads them as values, not column names
+  n:3=count cond;
+  v:last cond;
+  t:(cond n;ce;$[11h=abs type v;enlist v;v]);
+  :$[n;(not;t);t];
+  };
+
+filterclauses:{[servertype;tc;pc;col;conds]
+  / where-clause entries for every condition on one filter column; a date column follows byexpr
+  :filtertree[byexpr[servertype;tc;pc;col];] each conds;
+  };
+
+addoptions:{[servertype;tc;pc;colnames;filters;tree]
+  / add getdata's filters and columns to a shard query from buildshardquery:
+  /   select <colnames> from tab where <time>, <partition>, <filters>  (colnames only on a plain row select)
+  tree[2]:tree[2],raze filterclauses[servertype;tc;pc;;]'[key filters;value filters];
+  if[(()~tree 4) and 0<count colnames;tree[4]:colnames!byexpr[servertype;tc;pc;] each colnames];
+  :tree;
+  };
+
 / --- string query building (the execquery entry point) ---
 
 / append the shard's time range to a flat qSQL query string as a within filter
@@ -97,6 +120,20 @@ sharderror:{[reqid;err]
   finishrequest[reqid;1b];
   };
 
+addpc:{[t]
+  / give a shard result the partition column, derived from the time column, if it has none (the rdb):
+  /   update date:`date$time from t
+  $[.z.m.partitioncolumn in cols t;t;![t;();0b;(enlist .z.m.partitioncolumn)!enlist($;enlist`date;.z.m.timecolumn)]]
+  };
+
+mergeshards:{[ts]
+  / raze the shard results; if their columns differ (a plain select across hdb and rdb), add the partition
+  / column where missing and union-join, which matches columns by name
+  if[1=count distinct cols each ts;:raze ts];
+  if[.z.m.partitioncolumn in raze cols each ts;ts:addpc each ts];
+  :(uj/) ts;
+  };
+
 checkresults:{[reqid]
   / all shards in: map-reduce (`getdata) or apply joinfn (`execquery), then reply
   req:.z.m.requests reqid;
@@ -107,10 +144,29 @@ checkresults:{[reqid]
                ?[t; (); $[0=count by;0b;(by)!by];
                  (key aggd)!{[o;spec] cs:(aggspecs spec 0)0; ((aggspecs spec 0)1) compname[o;]each cs[;0]}'[key aggd;value aggd]]])};
       / 0! - grouped shard results are keyed; unkey before razing
-      (req`by;req`aggs;raze 0!'.z.m.shardresults reqid); {(1b;errorprefix,"reduce failed: ",x)}]];
+      (req`by;req`aggs;mergeshards 0!'.z.m.shardresults reqid); {(1b;errorprefix,"reduce failed: ",x)}]];
+  / ordering and sublist apply once, to the merged result
+  if[(req[`mode]~`getdata) and not res 0;
+    res:@[{(0b;finish[x 0;x 1;x 2])};(req`ordering;req`rowlimit;res 1);{(1b;errorprefix,x)}]];
   if[res 0;.z.m.log[`error][`checkresults;"recombine failed for request ",string[reqid],": ",last res]];
   sendreply[reqid;last res;not res 0];
   finishrequest[reqid;res 0];
+  };
+
+sortby:{[t;pair] $[`asc=pair 0;(pair 1) xasc t;(pair 1) xdesc t]};
+
+sortresult:{[ordering;t]
+  / sort on the ordering pairs, the first being the primary key; a keyed result stays keyed
+  if[count bad:ordering[;1] except cols 0!t;'"ordering column(s) not in result: ",", " sv string bad];
+  k:$[99h=type t;keys t;`$()];
+  s:sortby/[0!t;reverse ordering];
+  :$[count k;k xkey s;s];
+  };
+
+finish:{[ordering;rowlimit;t]
+  / order the merged result, then take the sublist
+  t:$[count ordering;sortresult[ordering;t];t];
+  :$[null rowlimit;t;rowlimit sublist t];
   };
 
 sendreply:{[reqid;result;status]
@@ -156,48 +212,142 @@ newrequest:{[reqid;nshards;mode;recombine;postback;timeout;sync]
     (reqid;.z.m.cp[];.z.w;nshards;mode;recombine 0;recombine 1;recombine 2;postback;timeout;0Np;0b;sync)
   };
 
+/ --- input checks for the dict getdata takes ---
+
+fmt:{", " sv string (),x};
+requiredkeys:`tablename`starttime`endtime;
+validtypes:`tablename`starttime`endtime`grouping`aggregations`columns`filters`ordering`sublist!(-11h;-12 -14h;-12 -14h;-11 11h;0 11h;-11 11h;99h;0 11h;-5 -6 -7h);
+allowedops:(=;~;<>;<;>;<=;>=;in;within;like);
+notops:(in;within;like);
+oneops:(=;~;<>;<;>;<=;>=);
+
+/ a date start is the start of that day and a date end its last nanosecond
+normtime:{[isend;t] $[-12h=type t;t;isend;-1+`timestamp$t+1;`timestamp$t]};
+
+checktype:{[d;k]
+  / one parameter has one of its valid types
+  if[not (t:type d k) in validtypes k;'string[k]," input type incorrect - valid type(s):",(-1_.Q.s validtypes k)," - input type:",-1_.Q.s t];
+  };
+
+checkcond:{[cond]
+  / one filter condition: (op;value) or (not;op;value)
+  if[not (0h=type cond) and count[cond] in 2 3;'"Filters parameter values must be paired in the form (filter function;value(s)) or a list of three of the form (not;filter function;value(s))"];
+  n:3=count cond;
+  if[n and not (not)~first cond;'"Filters parameter values containing three elements must have the first element being the not keyword"];
+  op:cond n;
+  v:last cond;
+  if[not op in allowedops;'"Allowed operators are: =, ~, <>, <, >, <=, >=, in, within, like. The last three may be preceeded with 'not' e.g. (not;within;80 100)"];
+  if[n and not op in notops;'"The 'not' keyword may only preceed the operators within, in and like."];
+  if[(op~(within)) and 2<>count v;'"(not)within statements within the filter parameter must contain exactly two values associated with it"];
+  if[(op in oneops) and 1<>count v;'"The use of equalities and inequalities in the filter parameter warrants only one value"];
+  };
+
+checkfilters:{[f]
+  / filter keys are columns; a single condition is enlisted, TorQ's rule: unless every item is a general list
+  if[not 11h=type key f;'"Filters parameter key must be of type 11h"];
+  v:{$[all 0h=type each x;x;enlist x]} each value f;
+  {checkcond each x} each v;
+  :(key f)!v;
+  };
+
+checkordering:{[o]
+  / ordering is a (direction;column) pair or a list of them
+  o:$[11h=type o;enlist o;o];
+  if[not all 11h=type each o;'"Ordering parameter must contain pairs of symbols as its input"];
+  if[not all 2=count each o;'"Ordering parameter's values must be paired in the form (direction;column)"];
+  if[not all (first each o) in `asc`desc;'"The first item in each of the ordering parameter's pairs must be either `asc or `desc"];
+  :o;
+  };
+
+checkaggs:{[a]
+  / aggregation functions are supported and have the right number of input columns: wavg/vwap a (weight;value) pair, the rest one
+  fns:a[;1];
+  if[count bad:distinct fns where not fns in key aggspecs;
+    '"unsupported agg fn(s): ",(", " sv string bad),"; supported: ",", " sv string key aggspecs];
+  if[count bad:distinct fns where not (count each a[;2])=1+fns in `wavg`vwap;
+    '"Incorrect number of input(s) entred for the following aggregations ",fmt bad];
+  };
+
+checkorderable:{[o;c;g;a]
+  / with columns only those can be ordered; with aggregations the grouping and aggregation names; otherwise any column
+  ok:$[0<count c;c;0<count a;g,a[;0];`$()];
+  if[0=count ok;:()];
+  if[0=count bad:distinct o[;1] except ok;:()];
+  if[0<count c;'"Trying to order by column(s): ",fmt[bad]," that is not defined in the columns argument"];
+  '"Ordering parameter contains column that is not defined by aggregations or grouping parameter";
+  };
+
+checkinputs:{[d]
+  / validate a getdata request; returns it normalised (symbol lists, timestamps, unset options empty) or signals a message
+  if[not 99h=type d;'"Input must be a dictionary"];
+  if[not 11h=type key d;'"Input dictionary must have keys of type 11h"];
+  k:key d;
+  if[count m:requiredkeys except k;'"Required parameters missing:",fmt m];
+  if[count m:k except key validtypes;'"Invalid parameter present:",fmt m];
+  if[count m:where 1<count each group k;'fmt[m]," parameter(s) used more than once"];
+  checktype[d] each k;
+  st:normtime[0b;d`starttime];
+  et:normtime[1b;d`endtime];
+  if[st>et;'"Starttime parameter must be <= endtime parameter"];
+  g:(),getopt[d;`grouping;`];
+  g:g where not null g;
+  c:(),getopt[d;`columns;`];
+  c:c where not null c;
+  a:getopt[d;`aggregations;()];
+  a:$[11h=type a;enlist a;(0h=type a) and -11h=type first a;enlist a;a];
+  a:a where 0<count each a;
+  if[(0<count c) and 0<count a;'"Parameter:aggregations cannot be used in conjunction with parameter(s):columns"];
+  if[count a;checkaggs a];
+  f:getopt[d;`filters;()!()];
+  f:$[0<count f;checkfilters f;()!()];
+  o:getopt[d;`ordering;()];
+  o:$[0<count o;checkordering o;()];
+  if[count o;checkorderable[o;c;g;a]];
+  :`tablename`starttime`endtime`grouping`aggregations`columns`filters`ordering`rowlimit!(d`tablename;st;et;g;a;c;f;o;`long$getopt[d;`sublist;0Nj]);
+  };
+
+replyerror:{[postback;sync;msg]
+  / answer a rejected request: an async caller gets the error as a reply (postback honoured), a sync caller has it signalled
+  .z.m.log[`error][`getdata;msg];
+  if[sync;'msg];
+  @[neg .z.w;$[()~postback;errorprefix,msg;postback,enlist errorprefix,msg];()];
+  };
+
 / --- public API ---
 
-getdatafull:{[tablename;starttime;endtime;by;aggs;postback;timeout;sync]
-  / by:   symbol list of grouping columns (`date normalised per backend); ` or () for none.
-  / aggs: a (out;fn;incol) triple or a list of them, e.g. ((`cnt;`count;`i);(`vol;`sum;`size));
-  /       ` or () for a plain row select. fn in `count`sum`min`max`avg`wavg`vwap.
+getdatafull:{[dict;postback;timeout;sync]
+  / dict:     tablename, starttime, endtime; optional grouping, aggregations, columns, filters, ordering, sublist (see checkinputs).
+  /           grouping: symbol list (`date normalised per backend). aggregations: an (out;fn;incol) triple or a list of them,
+  /           e.g. ((`cnt;`count;`i);(`vol;`sum;`size)), fn in `count`sum`min`max`avg`wavg`vwap; none gives a plain row select.
   / postback: () for a plain reply, else (fn;args...) prepended to the result before sending.
   / timeout:  per-shard dispatch timeout (0Wn for none).
   / sync:     1b to answer the caller via a deferred (-30!) response; needs `synccallsallowed.
   if[not `log in key .z.m;'"di.dataaccess: init must be called before getdata"];
   checksync[`getdata;sync];
-  by:(),$[(::)~by;`;by]; by:by where not null by;
-  / -> list of (out;fn;incol) triples
-  aggs:$[(::)~aggs;();
-         11h=type aggs;enlist aggs;
-         (0h=type aggs)and -11h=type first aggs;enlist aggs;
-         aggs];
-  aggs:aggs where 0<count each aggs;
-  if[count aggs;
-    fns:aggs[;1];
-    if[count bad:distinct fns where not fns in key aggspecs;
-      raiseerror[`getdata;"unsupported agg fn(s): ",(", " sv string bad),"; supported: ",", " sv string key aggspecs]];
-    if[count pairaggs:aggs where fns in `wavg`vwap;
-      if[not all 2=count each pairaggs[;2];
-        raiseerror[`getdata;"wavg/vwap need a (weight;value) incol pair, e.g. (`vw;`vwap;`size`price)"]]]];
-  aggd:$[0=count aggs;()!();(aggs[;0])!flip(aggs[;1];aggs[;2])];  / outcol!(fn;incol)
   postback:normpostback postback;
-  shards:getrouting[starttime;endtime];
+  r:@[{(1b;checkinputs x)};dict;{(0b;x)}];
+  if[not first r;:replyerror[postback;sync;last r]];
+  d:last r;
+  by:d`grouping;
+  aggs:d`aggregations;
+  aggd:$[0=count aggs;()!();(aggs[;0])!flip(aggs[;1];aggs[;2])];  / outcol!(fn;incol)
+  shards:getrouting[d`starttime;d`endtime];
   if[0=count shards; :replyempty[postback;sync;()]];            / nothing covers the range -> empty
-  qs:buildshardquery[;tablename;by;aggd;;;.z.m.timecolumn;.z.m.partitioncolumn]'[shards`servertype;shards`rangestart;shards`rangeend];
+  qs:buildshardquery[;d`tablename;by;aggd;;;.z.m.timecolumn;.z.m.partitioncolumn]'[shards`servertype;shards`rangestart;shards`rangeend];
+  qs:addoptions[;.z.m.timecolumn;.z.m.partitioncolumn;d`columns;d`filters;]'[shards`servertype;qs];
   shards:shards,'flip(enlist`shardquery)!enlist qs;
   reqid:.z.m.requestid;
   / upsert as an enlisted dict
   .z.m.requests:.z.m.requests upsert newrequest[reqid;count shards;`getdata;(by;aggd;());postback;timeout;sync];
+  .z.m.requests:update ordering:enlist d`ordering, rowlimit:d`rowlimit from .z.m.requests where requestid=reqid;
   .z.m.shardresults[reqid]:();
   submitshards[reqid;shards;timeout];
   .z.m.requestid:1+.z.m.requestid;
   };
 
 / getdatafull with no postback, no timeout, async; defined after getdatafull
-getdata:{[tablename;starttime;endtime;by;aggs]
-  getdatafull[tablename;starttime;endtime;by;aggs;();0Wn;0b]
+getdata:{[dict]
+  getdatafull[dict;();0Wn;0b]
   };
 
 execquery:{[query;starttime;endtime;joinfn;postback;timeout;sync]

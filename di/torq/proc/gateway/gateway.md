@@ -36,6 +36,10 @@ errorprefix = "error: "    # prefix on error strings returned to clients
   `neg[h](`.gw.asyncexec;query;`rdb`hdb); h[]`.
 - `.gw.asyncexecjpt[query;servertypes;join;postback;timeout]` — full control: custom join function,
   postback wrapper (`()` for none), and per-query timeout.
+- `.gw.getdata[dict]` — di.dataaccess's `getdata`: one dict (`tablename`, `starttime`, `endtime`, plus optional
+  `grouping`, `aggregations`, `columns`, `filters`, `ordering`, `sublist`; see di.dataaccess). Behind the EOD reload
+  gate like `asyncexec`; a malformed dict skips the gate and is answered with its input error.
+  It replaces the earlier five-argument form.
 
 `servertypes` is a **symbol list** (e.g. `` `rdb`hdb ``) or an **attribute dict** (routed via
 di.serverselect — see the scope note). `query` is any value passed to `value` on the backend

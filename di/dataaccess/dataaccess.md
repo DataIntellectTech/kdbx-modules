@@ -21,18 +21,36 @@ map-reduce vs a bare `raze`).
   `timecolumn` (default `` `time ``), `partitioncolumn` (default `` `date ``), `cp`,
   `requestkeeptime`, `resultcallback`.
 
-## `getdata[tablename; starttime; endtime; by; aggs]`
+## `getdata[dict]` and `getdatafull[dict; postback; timeout; sync]`
 
-- `tablename` — symbol.
-- `starttime`/`endtime` — timestamps; the request's time range.
-- `by` — grouping columns (symbol list; `` ` `` / `()` for none). `` `date `` is **normalised
-  per backend**: the HDB uses its native `date` column; the RDB derives `` `date$<timecolumn> ``.
-- `aggs` — a `(outcol; aggfn; incol)` triple or list of them, e.g.
-  `` ((`cnt;`count;`i);(`vol;`sum;`size)) ``; `` ` ``/`()` for a plain row select. `aggfn` ∈
-  `` `count`sum`min`max`avg`wavg`vwap ``. For `wavg`/`vwap` the `incol` is a
-  `(weight; value)` **pair**, e.g. `` (`vw;`vwap;`size`price) `` (= `size wavg price`).
+`getdata` takes one dictionary (it previously took five arguments; `by` and `aggs` are now the `grouping` and
+`aggregations` keys). `postback`, `timeout` and `sync` stay arguments of `getdatafull`.
 
-Deferred-sync from a client: `neg[gw](`.gw.getdata; `trade; st; et; `date`sym; (`cnt;`count;`i)); gw[]`.
+| key | required | type | meaning |
+|---|---|---|---|
+| `tablename` | yes | symbol | |
+| `starttime`, `endtime` | yes | timestamp or date | the time range, `starttime<=endtime`. A date start is the start of that day, a date end the end of that day |
+| `grouping` | no | symbol or list | grouping columns. `` `date `` is **normalised per backend**: the HDB uses its native `date` column; the RDB derives `` `date$<timecolumn> ``. Ignored without `aggregations` |
+| `aggregations` | no | `(out;fn;incol)` triple or list | e.g. `` ((`cnt;`count;`i);(`vol;`sum;`size)) `` (not TorQ's dict format). `fn` in `` `count`sum`min`max`avg`wavg`vwap ``; for `wavg`/`vwap` the `incol` is a `(weight;value)` pair, e.g. `` (`vw;`vwap;`size`price) `` |
+| `columns` | no | symbol or list | columns to return, in that order; all if absent. Not with `aggregations`. A requested `` `date `` is derived on the RDB |
+| `filters` | no | dict | `` `col!conditions ``: see below |
+| `ordering` | no | pair or list of pairs | `` `desc`price `` or `` ((`asc;`sym);(`desc;`price)) ``; the first pair is the primary sort |
+| `sublist` | no | short, int or long | `n` keeps the first `n` rows, `-n` the last `n`, after ordering |
+
+```q
+neg[gw](`.gw.getdata;`tablename`starttime`endtime`columns`filters`ordering`sublist!(`trade;.z.d-1;.z.p;`sym`price;
+  enlist[`sym]!enlist(in;`AAPL`MSFT);enlist(`desc;`price);10)); gw[]
+```
+
+**Filters** are ANDed (across columns and within one column) and added to each shard's where clause after the time range,
+before any aggregation. A condition is `(op;value)` or `(not;op;value)`: `= ~ <> < > <= >=` take one value, `in` a list,
+`within` two, `like` a pattern; `not` only before `in`, `within`, `like`. A `date` filter follows the same HDB/RDB rule as `columns`.
+
+**Ordering and sublist** run once on the merged result, so RDB and HDB rows sort together (TorQ sorts per backend). Ordering
+columns must be in `columns`, or be grouping/aggregation names; a keyed result stays keyed.
+
+**Input checks** run before routing, with TorQ's wording. Column names are not checked (the gateway has no schemas; the backend's
+error comes back instead). A rejected request is answered `"error: <message>"` (via `postback` if given); with `sync=1b` it is signalled.
 
 ### How it normalises + map-reduces
 1. **Route** (`getrouting`): clip `[starttime;endtime]` against the `partitions` coverage table
@@ -42,7 +60,9 @@ Deferred-sync from a client: `neg[gw](`.gw.getdata; `trade; st; et; `date`sym; (
    date-normalised `by`, and the **shard-level** aggregation (e.g. `count`).
 3. **Scatter**: one `di.asyncdispatch.execqueryto[0Ni;…]` per shard (local mode → replies come
    back to the root-published `.dataaccess.shardresult`, not the end client).
-4. **Reduce** (`checkresults`): once all shards are in, unkey + `raze` them and re-group on the
+4. **Reduce** (`checkresults`): once all shards are in, unkey + `raze` them (`mergeshards`: shards whose columns
+   differ, as a plain select across HDB and RDB does, get `date` derived from the time column on the RDB rows and
+   are joined by column name, so the client still gets one table) and re-group on the
    by-keys applying each agg's **reduce** fn — so grouped aggregates recombine correctly instead of
    double-counting. Aggregates that can't be recombined from their own shard value are split into
    **components** (`aggspecs`): `avg` → per-shard `sum` + non-null `count`, recombined as
@@ -69,10 +89,9 @@ partitions on a schedule the gateway doesn't drive.
 ## Scope / deferred
 
 - **In**: `count`/`sum`/`min`/`max`/`avg`/`wavg`/`vwap` (all map-reduce correctly across shards);
-  `` `date `` + plain by-columns; a single time-range filter; rollover refresh of `partitions`
-  (`setpartitions`, driven by the gateway at EOD).
-- **Deferred**: arbitrary `where` filters and column projections; ordering / `sublist`; typed input
-  validation (TorQ's `checkinputs`); attribute-based routing.
+  `` `date `` + plain grouping columns; `filters`, `columns`, `ordering`, `sublist` and input checks; rollover refresh of
+  `partitions` (`setpartitions`, driven by the gateway at EOD).
+- **Deferred**: attribute-based routing; TorQ's `timebar`, free-form and `instruments` options.
 
 `avg` uses a non-null count denominator to match q's null-ignoring `avg`; `wavg`/`vwap` follow the
 `sum(w*c)%sum(w)` definition (nulls drop consistently across numerator and denominator).

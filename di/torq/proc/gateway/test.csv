@@ -55,4 +55,21 @@ run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
 run,0,0,q,G2:gwgetdata[],1,,getdata again after the reload
 true,0,0,q,(1=count G2`replies)&2=count first G2`replies,1,,getdata works again: one reply with both rows
 true,0,0,q,1 1~G2`sent,1,,one shard sent to each backend
+comment,,,,,,,"getdata options through the gateway: filters, columns, ordering and sublist on the real rdb and hdb"
+run,0,0,q,G6:gwget gwdict[`timestamp$.z.d-1;.z.p;`columns`filters`ordering`sublist!(`sym`price;(enlist`sym)!enlist enlist(in;`a`b);enlist(`desc;`price);1)],1,,one dict across the rdb and hdb with all four options
+true,0,0,q,(`sym`price~cols first G6`replies)&(enlist`b)~(first G6`replies)`sym,1,,"columns picked, rows from both backends sorted together, sublist 1 keeps the top price"
+true,0,0,q,1 1~G6`sent,1,,one shard was sent to each backend
+run,0,0,q,G7:gwget gwdict[.z.d-1;.z.d;()!()],1,,dates: yesterday to the end of today
+true,0,0,q,(1=count G7`replies)&2=count first G7`replies,1,,dates reach both backends and both rows come back
+comment,,,,,,,a bad dict is answered with an error instead of leaving the client waiting
+run,0,0,q,G8:gwget `tablename`starttime!(`trade;.z.p),1,,a dict with no endtime
+true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G8`replies",1,,the client is told what is missing
+true,0,0,q,0 0~G8`sent,1,,and nothing is sent to the backends
+comment,,,,,,,during the reload a spanning dict is still rejected and a malformed dict still gets its input error
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart again
+run,0,0,q,G10:gwget gwdict[`timestamp$.z.d-1;.z.p;`columns`filters!(`sym;(enlist`sym)!enlist enlist(in;`a))],1,,a spanning dict with options during the reload
+true,0,0,q,"(enlist""error: gateway in eod reload - retry shortly"")~G10`replies",1,,still rejected
+run,0,0,q,G11:gwget `tablename`starttime!(`trade;.z.p),1,,a malformed dict during the reload
+true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G11`replies",1,,still gets its input error
+run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
 run,0,0,q,stopgwfixture[],1,,stop the gateway and backends

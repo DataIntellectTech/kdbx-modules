@@ -13,6 +13,14 @@ before,0,0,q,scheduledjobs:(),1,,timer addjob capture buffer of (id;period;mode)
 before,0,0,q,"mocktimer:enlist[`addjob]!enlist{[id;f;p;per;mode;o]scheduledjobs,:enlist(id;per;mode);}",1,,mock di.timer with a recording 6-arg addjob (di.torq's injected timer contract)
 before,0,0,q,"(da`init)[`log`timer`partitions!(mocklog;mocktimer;([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp))]",1,,init with required log+timer and a single hdb partition covering all time
 before,0,0,q,".m.di.0dataaccess.submitshards:{[reqid;shards;timeout](da`shardresult)[reqid;first shards`shardquery;2]}",1,,stub submitshards - feed a fixed result back via shardresult per shard
+before,0,0,q,"t0:""p""$2000.01.01;t1:""p""$2000.01.02;dq:`tablename`starttime`endtime!(`trade;t0;t1)",1,,a valid getdata request over the test range
+before,0,0,q,bq:{[st;ag] .m.di.0dataaccess.buildshardquery[st;`trade;`$();ag;t0;t1;`time;`date]},1,,a plain shard query to add getdata options to
+before,0,0,q,ao:{[st;c;f] .m.di.0dataaccess.addoptions[st;`time;`date;c;$[count f;.m.di.0dataaccess.checkfilters f;f];bq[st;()!()]]},1,,a shard query with columns and filters added
+before,0,0,q,origreply:.m.di.0dataaccess.replyerror;errs:(),1,,"the real error reply, and the errors captured while it is stubbed"
+before,0,0,q,chk:{errs::();(da`getdata)x;last errs},1,,send a request and return the error it was answered with
+before,0,0,q,origsend:.m.di.0dataaccess.sendreply;sent:(),1,,"the real sendreply, and what a stubbed one is given"
+before,0,0,q,autostub:.m.di.0dataaccess.submitshards,1,,the auto-delivering submitshards stub
+before,0,0,q,"two:{[o;r1;r2] .m.di.0dataaccess.submitshards:{[reqid;shards;timeout]pendreqid::reqid}; (da`getdata) dq,o; (da`shardresult)[pendreqid;""q"";r1]; (da`shardresult)[pendreqid;""q"";r2]; sent}",1,,"getdata over two shards, one result delivered from each; returns what the client is sent"
 
 comment,,,,,,,exports - both entry points plus the shared lifecycle
 true,0,0,q,`init`getdata`getdatafull`execquery`setpartitions`shardresult`sharderror`removerequests`version~key da,1,,module exports its api
@@ -46,6 +54,14 @@ true,0,0,q,"`date~.m.di.0dataaccess.buildshardquery[`hdb;`trade;enlist`date;(enl
 true,0,0,q,"($;enlist`date;`time)~.m.di.0dataaccess.buildshardquery[`rdb;`trade;enlist`date;(enlist`cnt)!enlist(`count;`i);""p""$2000.01.01;""p""$2000.01.02;`time;`date][3]`date",1,,rdb DERIVES date via a date$time parse tree (no date column in memory)
 true,0,0,q,"2=count .m.di.0dataaccess.buildshardquery[`hdb;`trade;`;()!();""p""$2000.01.01;""p""$2000.01.02;`time;`date]2",1,,hdb where-clause also constrains the partition column so kdb prunes partitions
 true,0,0,q,"1=count .m.di.0dataaccess.buildshardquery[`rdb;`trade;`;()!();""p""$2000.01.01;""p""$2000.01.02;`time;`date]2",1,,rdb where-clause is the time filter only
+comment,,,,,,,addoptions - columns and filters added to the shard query
+true,0,0,q,(`sym`price!`sym`price)~(ao[`hdb;`sym`price;()!()])4,1,,"only the requested columns, in the order given"
+true,0,0,q,(`date`sym!(($;enlist`date;`time);`sym))~(ao[`rdb;`date`sym;()!()])4,1,,a requested date is derived from the time column on the rdb
+true,0,0,q,((in;`sym;enlist`AAPL`MSFT);(>;`price;80);(<;`price;100))~2_(ao[`hdb;`$();`sym`price!(enlist(in;`AAPL`MSFT);((>;80);(<;100)))])2,1,,hdb: filters follow the time and partition clauses; symbol list enlisted; two conditions on one column
+true,0,0,q,(=;`sym;enlist`AAPL)~(ao[`rdb;`$();(enlist`sym)!enlist(=;`AAPL)])[2;1],1,,rdb: a symbol atom is enlisted
+true,0,0,q,(not;(in;`sym;enlist`AAPL`MSFT))~(ao[`rdb;`$();(enlist`sym)!enlist(not;in;`AAPL`MSFT)])[2;1],1,,a not condition wraps the test
+true,0,0,q,($;enlist`date;`time)~(ao[`rdb;`$();(enlist`date)!enlist(=;2000.01.01)])[2;1;1],1,,rdb: a date filter uses the date derived from the time column
+true,0,0,q,`date~(ao[`hdb;`$();(enlist`date)!enlist(=;2000.01.01)])[2;2;1],1,,hdb: a date filter uses the native date column
 
 comment,,,,,,,single-shard execquery completes via the stub (string entry point + user joinfn)
 run,0,0,q,".[da.execquery;(""select from t"";""p""$2000.01.01;""p""$2000.01.02;first;();0Wn;0b);{}]",1,,submit a single-shard query
@@ -89,36 +105,87 @@ true,0,0,q,1b~first exec error from reqs[] where requestid=pendreqid,1,,error fl
 
 comment,,,,,,,request lifecycle is recorded for the typed getdata path too
 run,0,0,q,.m.di.0dataaccess.submitshards:{[reqid;shards;timeout]pendreqid::reqid;captimeout::timeout},1,,capture reqid and the timeout threaded into dispatch
-run,0,0,q,"(da`getdatafull)[`trade;""p""$2000.01.01;""p""$2000.01.02;`;();`mypostback;0D00:00:05;0b]",1,,typed request with a postback and a timeout
+run,0,0,q,(da`getdatafull)[dq;`mypostback;0D00:00:05;0b],1,,"getdatafull with a dict, a postback and a timeout"
 true,0,0,q,`getdata~first exec mode from reqs[] where requestid=pendreqid,1,,request recorded as getdata mode
 true,0,0,q,0D00:00:05~first exec timeout from reqs[] where requestid=pendreqid,1,,timeout stored on the request row
 true,0,0,q,0D00:00:05~captimeout,1,,timeout is threaded through submitshards into dispatch
 true,0,0,q,(enlist`mypostback)~first exec postback from reqs[] where requestid=pendreqid,1,,a symbol postback is normalised to a one-item list
 
-comment,,,,,,,the 5-arg getdata still works and delegates with lifecycle defaults
-run,0,0,q,"(da`getdata)[`trade;""p""$2000.01.01;""p""$2000.01.02;`;()]",1,,plain 5-arg getdata (unchanged caller contract)
+comment,,,,,,,the dict getdata delegates with lifecycle defaults
+run,0,0,q,(da`getdata)[dq],1,,plain dict getdata
 true,0,0,q,0Wn~first exec timeout from reqs[] where requestid=pendreqid,1,,delegated call defaults to no timeout
 true,0,0,q,()~first exec postback from reqs[] where requestid=pendreqid,1,,delegated call defaults to no postback
 true,0,0,q,0b~first exec sync from reqs[] where requestid=pendreqid,1,,delegated call defaults to async
 
 comment,,,,,,,deferred-sync is refused unless explicitly enabled
-fail,0,0,q,"(da`getdatafull)[`trade;""p""$2000.01.01;""p""$2000.01.02;`;();();0Wn;1b]",1,,sync getdata rejected while synccallsallowed is 0b
+fail,0,0,q,(da`getdatafull)[dq;();0Wn;1b],1,,sync getdata rejected while synccallsallowed is 0b
 fail,0,0,q,".[da.execquery;(""select from t"";""p""$2000.01.01;""p""$2000.01.02;first;();0Wn;1b);{'x}]",1,,sync execquery rejected while synccallsallowed is 0b
-true,0,0,q,"""di.dataaccess: getdata: synchronous calls are not allowed""~@[{(da`getdatafull)[`trade;""p""$2000.01.01;""p""$2000.01.02;`;();();0Wn;1b]};(::);{x}]",1,,refusal carries the documented message
+true,0,0,q,"""di.dataaccess: getdata: synchronous calls are not allowed""~@[{(da`getdatafull)[dq;();0Wn;1b]};(::);{x}]",1,,refusal carries the documented message
 
 comment,,,,,,,an uncovered time range replies empty without creating a request
 run,0,0,q,"(da`setpartitions)[([]servertype:enlist`hdb;coverfrom:enlist ""p""$2020.01.01;coverto:enlist ""p""$2020.01.02)]",1,,coverage that does not span the requested range
 run,0,0,q,beforecount:count reqs[],1,,row count before the uncovered request
 run,0,0,q,"nextid:.m.di.0dataaccess.requestid",1,,request id before the uncovered request
-run,0,0,q,"(da`getdata)[`trade;""p""$2000.01.01;""p""$2000.01.02;`;()]",1,,request a range no partition covers
+run,0,0,q,(da`getdata)[dq],1,,request a range no partition covers
 true,0,0,q,beforecount~count reqs[],1,,no request row created for an uncovered range
 true,0,0,q,(nextid+1)~.m.di.0dataaccess.requestid,1,,request id still advances so ids stay monotonic
 run,0,0,q,".m.di.0dataaccess.partitions:([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp)",1,,restore full coverage
 run,0,0,q,".m.di.0dataaccess.submitshards:{[reqid;shards;timeout](da`shardresult)[reqid;first shards`shardquery;2]}",1,,restore the auto-delivering stub (the graft block left the capturing one in place)
 
-comment,,,,,,,getdata input validation (typed entry point)
-fail,0,0,q,"(da`getdata)[`trade;0Np;0Wp;`;(`x;`median;`i)]",1,,getdata rejects an unsupported agg fn before dispatch
-fail,0,0,q,"(da`getdata)[`trade;0Np;0Wp;`;(`vw;`vwap;`price)]",1,,getdata rejects wavg/vwap without a (weight;value) incol pair
+comment,,,,,,,"getdata input checks - a bad request is answered with the error (captured here), never signalled"
+run,0,0,q,".m.di.0dataaccess.replyerror:{[pb;sy;msg]errs::errs,enlist msg}",1,,capture the error replies
+run,0,0,q,.m.di.0dataaccess.submitshards:{[reqid;shards;timeout]pendreqid::reqid},1,,hold the dispatch so a valid request is not run
+true,0,0,q,()~chk dq,1,,a valid request raises no error
+true,0,0,q,"""Input must be a dictionary""~chk 5",1,,1: input is a dict
+true,0,0,q,"""Input dictionary must have keys of type 11h""~chk (1 2)!3 4",1,,2: keys are symbols
+true,0,0,q,"""Required parameters missing:endtime""~chk `tablename`starttime!(`trade;t0)",1,,3: required parameters are present
+true,0,0,q,"""Invalid parameter present:foo""~chk dq,enlist[`foo]!enlist 1",1,,4: no unknown keys
+true,0,0,q,"""tablename parameter(s) used more than once""~chk `tablename`tablename`starttime`endtime!(`trade;`trade;t0;t1)",1,,5: no repeated keys
+true,0,0,q,"""tablename input type incorrect - valid type(s):-11h - input type:10h""~chk dq,enlist[`tablename]!enlist""trade""",1,,6: each key has a valid type
+true,0,0,q,"""Starttime parameter must be <= endtime parameter""~chk `tablename`starttime`endtime!(`trade;t1;t0)",1,,7: starttime is not after endtime
+true,0,0,q,"""Parameter:aggregations cannot be used in conjunction with parameter(s):columns""~chk dq,`columns`aggregations!(`sym;(`cnt;`count;`i))",1,,8: not both columns and aggregations
+true,0,0,q,"(chk dq,enlist[`aggregations]!enlist(`x;`median;`i)) like ""unsupported agg fn(s): median*""",1,,9: aggregation functions are supported
+true,0,0,q,"""Incorrect number of input(s) entred for the following aggregations vwap""~chk dq,enlist[`aggregations]!enlist(`vw;`vwap;`price)",1,,9: wavg/vwap have a (weight;value) pair
+true,0,0,q,"""Incorrect number of input(s) entred for the following aggregations sum""~chk dq,enlist[`aggregations]!enlist(`x;`sum;`a`b)",1,,9: the other functions have one input column
+true,0,0,q,"""Filters parameter key must be of type 11h""~chk dq,enlist[`filters]!enlist(1 2)!(1 2)",1,,10: filter keys are symbols
+true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`sym)!enlist 5) like ""Filters parameter values must be paired*""",1,,"11: a condition has 2 items, or 3"
+true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`sym)!enlist(in;in;`a)) like ""Filters parameter values containing three elements*""",1,,11: three items start with not
+true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`sym)!enlist(+;1)) like ""Allowed operators are*""",1,,12: operators are allowed
+true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`sym)!enlist(not;<;1)) like ""The 'not' keyword may only*""",1,,"12: not only comes before in, within or like"
+true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`p)!enlist(within;1 2 3)) like ""(not)within statements*""",1,,13: within has exactly two values
+true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`p)!enlist(=;1 2)) like ""The use of equalities and inequalities*""",1,,13: = ~ <> < > <= >= have one value
+true,0,0,q,"(chk dq,enlist[`ordering]!enlist enlist(5;`p)) like ""Ordering parameter must contain pairs of symbols*""",1,,14: ordering is pairs of symbols
+true,0,0,q,"(chk dq,enlist[`ordering]!enlist(`up;`p)) like ""The first item in each of the ordering*""",1,,14: direction is asc or desc
+true,0,0,q,"""Trying to order by column(s): p that is not defined in the columns argument""~chk dq,`columns`ordering!(`sym;(`desc;`p))",1,,"15: with columns, only those can be ordered"
+true,0,0,q,"""Ordering parameter contains column that is not defined by aggregations or grouping parameter""~chk dq,`grouping`aggregations`ordering!(`sym;(`cnt;`count;`i);(`desc;`p))",1,,"15: with aggregations, only grouping and aggregation names"
+true,0,0,q,"""sublist input type incorrect - valid type(s):-5 -6 -7h - input type:-9h""~chk dq,enlist[`sublist]!enlist 1.5",1,,"16: sublist is a short, int or long"
+comment,,,,,,,checkinputs normalises the request it accepts
+true,0,0,q,"(""p""$2000.01.01;""p""$2000.01.01D23:59:59.999999999)~(.m.di.0dataaccess.checkinputs `tablename`starttime`endtime!(`trade;2000.01.01;2000.01.01))`starttime`endtime",1,,a date start is the start of that day and a date end its last nanosecond
+true,0,0,q,"(enlist`sym)~(.m.di.0dataaccess.checkinputs dq,enlist[`columns]!enlist`sym)`columns",1,,a single column becomes a list
+true,0,0,q,"1=count (.m.di.0dataaccess.checkinputs dq,enlist[`filters]!enlist(enlist`sym)!enlist(=;`AAPL))[`filters;`sym]",1,,a single filter condition is enlisted
+true,0,0,q,"1=count (.m.di.0dataaccess.checkinputs dq,enlist[`ordering]!enlist(`desc;`p))`ordering",1,,a single ordering pair becomes a list of pairs
+comment,,,,,,,"the real error reply: an async caller is answered, a sync caller has it signalled"
+run,0,0,q,.m.di.0dataaccess.replyerror:origreply;logged:(),1,,restore the real error reply and clear the log buffer
+true,0,0,q,"not `signalled~@[.m.di.0dataaccess.replyerror[();0b;];""bad"";{`signalled}]",1,,an async caller is not signalled
+true,0,0,q,any `error=logged[;0],1,,the rejection was logged through the injected logger
+fail,0,0,q,".m.di.0dataaccess.replyerror[();1b;""bad""]",1,,a sync caller has the error signalled
+comment,,,,,,,ordering and sublist apply once to the merged result of two stubbed shards
+run,0,0,q,.m.di.0dataaccess.sendreply:{[reqid;result;status]sent::result},1,,capture what the client is sent
+run,0,0,q,.m.di.0dataaccess.partitions:([]servertype:`hdb`rdb;coverfrom:2#-0Wp;coverto:2#0Wp),1,,two shards cover the range
+run,0,0,q,s1:([]sym:`a`b;p:10 30);s2:([]sym:`c`d;p:20 5),1,,the two shard results
+true,0,0,q,30 20 10 5~(two[enlist[`ordering]!enlist(`desc;`p);s1;s2])`p,1,,rows from both shards are sorted together
+true,0,0,q,5 4 3 1~(two[enlist[`ordering]!enlist((`asc;`a);(`desc;`b));([]a:1 1;b:5 3);([]a:1 2;b:4 1)])`b,1,,two sort columns: the second breaks ties in the first
+true,0,0,q,30 20~(two[`ordering`sublist!((`desc;`p);2);s1;s2])`p,1,,"a positive sublist keeps the first rows, after ordering"
+true,0,0,q,10 5~(two[`ordering`sublist!((`desc;`p);-2);s1;s2])`p,1,,a negative sublist keeps the last rows
+true,0,0,q,(`c`a`b;1b)~(exec sym from 0!r;99h=type r:two[`grouping`aggregations`ordering!(`sym;(`cnt;`count;`i);enlist(`desc;`cnt));`sym xkey ([]sym:`a`b;cnt:3 1);`sym xkey ([]sym:`a`c;cnt:2 7)]),1,,"a grouped result is re-aggregated, ordered and stays keyed"
+true,0,0,q,"""error: ordering column(s) not in result: zz""~two[enlist[`ordering]!enlist(`desc;`zz);s1;s2]",1,,an ordering column missing from the result is answered with an error
+comment,,,,,,,a plain select across hdb and rdb: shard results with different columns merge into one table
+run,0,0,q,"hs:([]date:2#2000.01.01;sym:`a`b;time:2000.01.01D09 2000.01.01D10;p:10 30);rs:([]time:enlist 2000.01.02D11;sym:`c;p:20)",1,,an hdb-shaped shard (date first) and an rdb-shaped shard (no date)
+true,0,0,q,98h=type r:two[()!();hs;rs],1,,the merge is a table rather than a list of dicts
+true,0,0,q,(2000.01.01 2000.01.01 2000.01.02;`a`b`c)~(r`date;r`sym),1,,the rdb rows get date from their time column
+true,0,0,q,30 20 10~(two[enlist[`ordering]!enlist(`desc;`p);hs;rs])`p,1,,and ordering sorts across both
+run,0,0,q,.m.di.0dataaccess.sendreply:origsend;.m.di.0dataaccess.submitshards:autostub,1,,restore sendreply and the auto-delivering stub
+run,0,0,q,.m.di.0dataaccess.partitions:([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp),1,,restore full coverage
 
 comment,,,,,,,setpartitions - runtime coverage refresh (called by the gateway at EOD reloadend)
 true,0,0,q,"(da`setpartitions)[([]servertype:`rdb`hdb;coverfrom:(0Np;-0Wp);coverto:(0Wp;-1+`timestamp$.z.d))];1b",1,,setpartitions accepts a well-formed coverage table

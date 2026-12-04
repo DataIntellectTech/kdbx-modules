@@ -7,17 +7,14 @@ asyncutil:use`di.asyncutil;
 
 opt:{[config;k;dflt] $[k in key config;config k;dflt]};
 
-/ has init run? traps a read of .z.m.log, which only init sets
-initialised:{[] @[{.z.m.log;1b};::;{[e] 0b}]};
+/ root tables, handlers, hooks and timer jobs are set up once
+registered:0b;
 
 / signal if called before init
 requireinit:{[ctx]
-  if[not initialised[];
+  if[not registered;
     '"di.torq.proc.monitor: ",string[ctx],": init must be called before any other function"];
   };
-
-/ root tables, handlers, hooks and timer jobs are set up once
-registered:0b;
 
 subscribedhandles:0 0Ni;
 
@@ -196,13 +193,12 @@ copyconfig:{[cid;newproc]
 
 / set whether check cid runs
 togglecheck:{[cid;status]
-  requireinit[`togglecheck];
   if[not cid in exec checkid from `checkconfig;'"checkid ",(string cid)," doesn't exist"];
   update active:status from `checkconfig where checkid=cid;
   };
 
-disablecheck:togglecheck[;0b];
-enablecheck:togglecheck[;1b];
+disablecheck:{[cid] requireinit[`disablecheck]; togglecheck[cid;0b]};
+enablecheck:{[cid] requireinit[`enablecheck]; togglecheck[cid;1b]};
 
 / set one params value; the key must exist and the type must match
 updateconfig:{[cid;paramkey;newval]
@@ -242,7 +238,7 @@ remotecheck:{[q;id]
   (`runid`executiontime!(id;.z.p-start)),`status`result!@[{(1h;value x)};q;{(0h;x)}]
   };
 
-/ fail without sending; retried after lagtime, as TorQ's timeout of the unsent request did
+/ fail without sending; retried after lagtime (TorQ retried every checkinginterval after the first timeout)
 nohandle:{[c]
   .z.m.log[`warn][`runcheck;"no handle connection to ",(string c`process)," for checkid ",string c`checkid];
   `checkstatus upsert (enlist[`checkid]!enlist c`checkid),
@@ -397,7 +393,7 @@ init:{[config;deps]
   .z.m.agecheck:named[`agecheck;astimespan`second;opt[config;`agecheck;0D12:00:00]];
   .z.m.lagtime:named[`lagtime;astimespan`second;opt[config;`lagtime;0D00:01:00]];
   .z.m.logmsgsubscriber:named[`logmsgsubscriber;cfg`asbool;opt[config;`logmsgsubscriber;0b]];
-  / set last, as it marks init done for requireinit
+  / registered marks init done, for requireinit and a second init
   .z.m.log:deps`log;
   .z.m.registered:1b;
   inittables[];

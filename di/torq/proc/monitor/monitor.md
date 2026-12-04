@@ -3,7 +3,8 @@
 The monitor process type: runs scheduled checks against other processes and keeps their results in
 root tables for IPC clients. Heartbeats are left to `di.torq.heartbeat`, which the monitor's settings
 switch to subscribe to every process. Segmented tickerplants send none, as expected: like TorQ's, they
-leave `heartbeat` out of their pub/sub tables.
+leave `heartbeat` out of their pub/sub tables. The latest heartbeat of each process is in
+`.m.di.0torq.0heartbeat.hb` (TorQ's `.hb.hb`).
 
 Ported from `TorQ/code/processes/monitor.q` and `TorQ/code/monitor/checkmonitor.q`. Not ported: the
 web UI and the Datadog result checker. `.checks.*` from `monitoringchecks.q` is not ported: nothing
@@ -21,7 +22,7 @@ Defaults are in `di/torq/settings/monitor.q`.
 | key | default | meaning |
 |---|---|---|
 | `configcsv` | `"appconfig/monitorconfig.csv"` | the check csv, under `TORQXAPPHOME` |
-| `configstored` | `""` | `checkconfig` saved on exit and read instead of the csv, under `TORQXDATAHOME`; empty for none |
+| `configstored` | `""` | `checkconfig` saved on exit and read instead of the csv, under `TORQXDATAHOME`; empty for none, so checks added over IPC are lost on restart |
 | `runcheckinterval` | `0D00:00:05` | how often due checks are sent |
 | `checkinginterval` | `0D00:00:07` | how often overdue checks are failed |
 | `lagtime` | `0D00:01:00` | how long past `nextrun` a running check is failed |
@@ -94,4 +95,6 @@ postbacks arrive with a null user.
 addcheck `family`metric`process`query`resultchecker`params`period`runtime!(
   `rdb;`tradecount;`rdb1;"{[p] count trade}";"checkcount";`varname`count`cond!(`trade;0;`morethan);0D00:01;0D00:00:01)
 currentstatus 0Ni
+updateconfig[1i;`count;5]
+select procname,time,warning,error from .m.di.0torq.0heartbeat.hb
 ```

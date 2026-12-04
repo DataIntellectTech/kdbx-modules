@@ -1,4 +1,4 @@
-/ di.torq.proc.monitor - runs configurable checks against other processes and collects their log messages; see monitor.md
+/ di.torq.proc.monitor - scheduled checks against other processes; see monitor.md
 
 \l ::monitor.q
 

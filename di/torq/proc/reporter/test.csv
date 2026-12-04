@@ -47,6 +47,9 @@ true,0,0,q,not `reporter.lastslot in scheduled`id,1,,it is not scheduled so ther
 true,0,0,q,"logged[`info;""*Not scheduling report lastslot: no run left in today's window""]",1,,and the reason is logged
 run,0,0,q,n:count scheduled; mpriv[`datecheck][],1,,run datecheck again
 true,0,0,q,n=count scheduled,1,,a report already scheduled today is not scheduled again
+run,0,0,q,"`reports upsert (@[r;`name;:;`boom];@[r:exec from reports where name=`peerq;`name;:;`after]); setpriv[`timer;@[mocktimer[];`addjob;:;{[id;f;p;per;m;o] if[id=`reporter.boom;'`boom]; mockaddjob[id;f;p;per;m;o]}]]; mpriv[`datecheck][]; setpriv[`timer;mocktimer[]]; delete from `reports where name in `boom`after",1,,run datecheck with a report that fails to schedule ahead of one that does not
+true,0,0,q,`reporter.after in scheduled`id,1,,the report after the failing one is still scheduled
+true,0,0,q,"logged[`error;""Failed to schedule report boom: boom""]",1,,and the failure names its report
 run,0,0,q,"setpriv[`timerids;mpriv[`timerids],enlist[`reporter.old]!enlist .z.p-0D01]; mpriv[`flushtimer][]",1,,flush with one report window ended
 true,0,0,q,(enlist`reporter.old)~deleted,1,,its timer job is deleted
 true,0,0,q,(not `reporter.old in key mpriv`timerids) and `reporter.peerq in key mpriv`timerids,1,,and only it is forgotten
@@ -60,8 +63,8 @@ true,0,0,q,"""File not loaded: line 2: null value in daysofweek""~csverr[""d.csv
 true,0,0,q,"""File not loaded: line 2: null value in query; line 3: joinfunction cannot be null if gateway is not null""~csverr[""two.csv"";(""a1||capture||raze|peer|peer1|00:00|23:59|00:05|0D00:01|0"";""a2|1|capture|gateway||rdb||00:00|23:59|00:05|0D00:01|0"")]",1,,improvement: every problem is named at once
 true,0,0,q,"1b~@[mpriv`csvloader;FIXDIR,""/none.csv"";{x like ""*failed to open*""}]",1,,a missing file is rejected
 true,0,0,q,9=count reports,1,,a rejected csv adds no reports
-true,0,0,q,"aliveafterinit FIXDIR,""/reporter.csv""",1,,control: a process with a good csv keeps running after init
-true,0,0,q,"not aliveafterinit FIXDIR,""/bh.csv""",1,,a process with a bad csv exits as TorQ
+true,0,0,q,"0=exitcode FIXDIR,""/reporter.csv""",1,,control: a process with a good csv runs past init
+true,0,0,q,"1=exitcode FIXDIR,""/bh.csv""",1,,a process with a bad csv exits 1 (TorQ exited 0)
 comment,0,0,q,,1,,running a report against a process
 run,0,0,q,sendreport`peerq; flush PH,1,,send peerq and wait for its postback
 true,0,0,q,`C~statusof`peerq,1,,it completes
@@ -69,6 +72,10 @@ true,0,0,q,"(`peerq;`peer1;`peer;3)~lastcaptured[]`name`procname`proctype`result
 true,0,0,q,"(1b;0b)~value exec last status,null last returntime from querystatus where name=`peerq",1,,status and returntime are set
 true,0,0,q,"all {[m;p] any m like p}[logsof`peerq] each (""Running report: peerq against procname : peer1*"";""Received result"";""Running resulthandler"")",1,,each step is logged in querylogs
 true,0,0,q,"""Finished report""~last logsof`peerq",1,,a clean run ends with Finished report
+run,0,0,q,"postback `queryid`result!(0j;1)",1,,post back a result missing keys
+true,0,0,q,"logged[`error;""Result is missing key(s): time, name, procname, proctype""]",1,,it is rejected naming the missing keys
+run,0,0,q,"cap0:capture; capture::{[d] `xd set d}; postback resultdict[`peerq;3],enlist[`extra]!enlist 1; capture::cap0",1,,post back a result with an extra key
+true,0,0,q,1~xd`extra,1,,an extra key is allowed and its handler gets it
 run,0,0,q,"cap0:capture; capture::{[d] mpriv[`write][d`queryid;""handler: send failed"";1b]}; sendreport`peerq; flush PH; capture::cap0",1,,a handler that logs a failure without signalling
 true,0,0,q,`E~statusof`peerq,1,,the run stays E
 true,0,0,q,"""Finished report with errors""~last logsof`peerq",1,,and its last log line says it had errors

@@ -53,7 +53,8 @@ counts|select count i by sym from trade|writetofiletype["/tmp/";"counts";"csv"]|
   not `0Wn`: the csv parser reads `0Wn` as null, and a null rejects the whole file.
 - `daysofweek`: the days it runs, as `date mod 7`, so 0 is Saturday and 1 Sunday.
 
-A missing or invalid csv is logged and the process exits, as in TorQ.
+A missing or invalid csv is logged and the process exits with code 1 (TorQ exited 0, which hid the failure from
+scripts and supervisors).
 
 ## Result handlers
 
@@ -175,16 +176,24 @@ working TorQ csv:
 4. **Late results are ignored.** A result arriving after its query timed out is logged and dropped. TorQ
    still ran the handler, so a late alert was emailed anyway, and the stage changed from `T` to `C`,
    hiding the timeout.
+5. **One bad report does not stop the rest.** `datecheck` schedules each report on its own, so a report
+   that fails to schedule is logged (`Failed to schedule report <name>: <error>`) and the reports after
+   it are still scheduled. TorQ trapped the whole list, so one failure dropped every report after it.
+6. **Results are checked for missing keys.** A result posted back must have every key in
+   `queryid time name procname proctype result`; the missing ones are named in the error. Extra keys
+   are allowed and passed to the handler. TorQ only rejected a result missing every key.
 
 ## Testing
 
-`test.csv` (128 tests, run with `k4unit`'s `moduletest`, one suite per q process) spawns a real target
+`test.csv` (135 tests, run with `k4unit`'s `moduletest`, one suite per q process) spawns a real target
 and a fake gateway, so postbacks go over real IPC; the timer, servers and log are mocks that record
-their calls. A spawned process checks that a bad csv exits, with a control process that must not.
+their calls. A spawned process checks that a bad csv exits with code 1, with a control process that exits 0.
 
 The suite was trimmed from 127 tests so each one can fail on its own, then grew to 128 with tests for
 the review fixes (a failed email send, several runs timing out at once, flushing finished runs, and no slot left in the window, tested with fixed times so the
-result does not depend on when the suite runs):
+result does not depend on when the suite runs), then to 135 with tests from the second review (a report
+that fails to schedule does not stop the rest, a result missing keys is rejected, a result with an
+extra key is accepted, and the bad-csv exit code):
 
 - Dropped tests that later tests already cover: the root tables and functions (every later test uses
   them by their root names), the "empty query" and "gateway without join function" csv errors (the

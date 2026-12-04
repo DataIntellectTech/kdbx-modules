@@ -126,23 +126,21 @@ flush:{[h] h"::";};
 
 teardown:{[] {if[not null x;@[{(neg x)"exit 0";(neg x)[]};x;()]]} each (PH;GH); system "sleep 0.2"; system "rm -rf ",FIXDIR;};
 
-/ --- the exit path: a process whose csv is missing must exit, as TorQ's ---------------------------
+/ --- the exit path: a process whose csv is bad must exit 1 -----------------------------------------
 
+/ a script that inits with file, then exits 0 if init returned
 exitsrc:{[file] (
   "rep:use`di.torq.proc.reporter";
   "lg:`info`warn`error!3#{[c;m]}";
   "tm:`addjob`deletejobs`enablejobs`disablejobs`getactivejobs!({[a;b;c;d;e;f]};{[x]};{[x]};{[x]};{[]})";
   "sv0:`startup`getservers`gethandlebytype`waitfortype!({[x]};{[x]};{[x;y]};{[x;y;z]})";
   "rep.init[enlist[`inputcsv]!enlist \"",file,"\";`log`timer`servers!(lg;tm;sv0)]";
-  "(`$\":",FIXDIR,"/alive\") 0: enlist \"alive\"";
-  "exit 1")};
+  "exit 0")};
 
-/ 1b if a process initialised with csv is still running after init
-aliveafterinit:{[file]
-  @[hdel;`$":",FIXDIR,"/alive";()];
+/ the exit code of a process initialised with csv
+exitcode:{[file]
   writefile["exit.q";exitsrc file];
-  @[system;"QPATH=",(first system "pwd")," timeout 20 ",QBIN," ",FIXDIR,"/exit.q -q </dev/null >/dev/null 2>&1";()];
-  not ()~key `$":",FIXDIR,"/alive"
+  "J"$first system "QPATH=",(first system "pwd")," timeout 20 ",QBIN," ",FIXDIR,"/exit.q -q </dev/null >/dev/null 2>&1; echo $?"
   };
 
 / --- handler fixtures ------------------------------------------------------------------------------

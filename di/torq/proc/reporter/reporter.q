@@ -103,10 +103,10 @@ checkhandlers:{[]
 
 / --- scheduling ------------------------------------------------------------------------------
 
-/ daily: drop finished report jobs and schedule today's reports
+/ daily: drop finished report jobs and schedule today's reports; each is trapped so one bad row does not stop the rest
 datecheck:{[]
   flushtimer[];
-  @[runreport each;0!activereports[];{write[0;x;1b]}];
+  {[r] @[runreport;r;{[n;e] write[0;"Failed to schedule report ",(string n),": ",e;1b]}[r`name]]} each 0!activereports[];
   };
 
 / the first slot start + k*period before end and at or after curr, as a timestamp today; null if none is
@@ -255,8 +255,9 @@ postbackinner:{[result]
       .z.m.log[`error][`postbackinner;e:"Query execution failed on remote process ",(string result`procname),": ",7_res];
       'e]];
   dictkeys:@[cols;result;{.z.m.log[`error][`postbackinner;e:"Result is not a dictionary"];'e}];
-  if[all not dictkeys in wrappercols;
-    .z.m.log[`error][`postbackinner;e:"Incorrect column format, must be: ","; " sv string wrappercols];'e];
+  / extra keys are allowed; TorQ only rejected a result missing every key
+  if[count m:wrappercols except dictkeys;
+    .z.m.log[`error][`postbackinner;e:"Result is missing key(s): ",", " sv string m];'e];
   finishquery[1b;qid];
   if[count rh:first exec resulthandler from (get`reports) where name in result`name;
     write[qid;"Running resulthandler";0b];
@@ -394,8 +395,8 @@ init:{[config;deps]
   {@[`.;x;:;.z.m x]} each rootapi;
   emailconfig:opt[config;`email;()!()];
   (email`init)[$[99h=type emailconfig;emailconfig;()!()];enlist[`log]!enlist deps`log];
-  / a bad csv stops the process, as in TorQ
-  @[csvloader;inputcsv;{write[0;x;1b];exit 0}];
+  / a bad csv stops the process with exit code 1 (TorQ exited 0)
+  @[csvloader;inputcsv;{write[0;x;1b];exit 1}];
   / under di.torq, once the app code that may define handlers has loaded
   $[100h<=type @[value;`.proc.addinitlist;0b];.proc.addinitlist (checkhandlers;::);checkhandlers[]];
   registerjobs[];

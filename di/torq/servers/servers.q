@@ -392,7 +392,7 @@ attributematch:{[req;avail]
     select procname,proctype,lastp,w,hpup,attributes,attribmatch:.z.m.attributematch[req]each attributes from r where alive}
 
 / root, for .sub: run on (re)connected SERVERS rows
-.servers.connectcustom:@[value;`.servers.connectcustom;{[connectedrows]}];
+.servers.connectcustom:@[value;`.servers.connectcustom;{{[connectedrows]}}];
 / addprocs' hook for bespoke extensions when adding processes
 .servers.addprocscustom:@[value;`.servers.addprocscustom;{{[connectiontab;procs]}}];
 

@@ -69,6 +69,11 @@ run,0,0,q,S4:gwsync(`.gw.syncexec;"count trade";`hdb),1,,syncexec to the hdb alo
 true,0,0,q,(enlist 2)~S4`res,1,,a single-type syncexec runs during the reload
 true,0,0,q,0 1~S4`sent,1,,and is sent to the hdb only
 run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+run,0,0,q,"A1:gwask(`.gw.syncexec;""count trade"";`rdb`hdb)",1,,syncexec called as an async message
+true,0,0,q,"(enlist""error: Incorrect function used: syncexec"")~A1`replies",1,,the async caller is told so, not left waiting
+true,0,0,q,0 0~A1`sent,1,,and nothing is sent to the backends
+run,0,0,q,"A2:gwask(`.gw.syncexecj;""count trade"";`rdb`hdb;{sum x})",1,,syncexecj called as an async message
+true,0,0,q,"(enlist""error: Incorrect function used: syncexec"")~A2`replies",1,,the async caller is told so as well
 run,0,0,q,"GWH"".m.di.0asyncdispatch.synccallsallowed:0b""",1,,turn synchronous calls off on the gateway
 run,0,0,q,S5:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec with synchronous calls not allowed
 true,0,0,q,"(`err;""syncexec: synchronous calls are not allowed"")~S5`res",1,,syncexec is refused when synccallsallowed is off

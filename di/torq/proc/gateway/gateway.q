@@ -75,12 +75,16 @@ asyncexecjpt:{[query;servertype;join;postback;timeout]
 / client entry point .gw.asyncexec: raze results, no postback, no timeout
 asyncexec:{[query;servertype] asyncexecjpt[query;servertype;raze;();0Wn]}
 
-/ client entry point .gw.syncexecj: deferred-sync reply; rejections are signalled as errors
+/ client entry point .gw.syncexecj: deferred-sync reply; rejections are returned to the caller as errors
 syncexecj:{[query;servertype;join]
-  if[.z.m.eod and 1<count distinct @[resolvetypes;servertype;()];'.z.m.errorprefix,"gateway in eod reload - retry shortly"];
-  u:.z.u;
-  if[.z.m.permissioned and not permitted[u;query];'.z.m.errorprefix,"user is not permissioned to run this query from the gateway"];
-  (.z.m.ad`execquery)[$[.z.m.permissioned;execas[query;u];query];resolvetypes servertype;join;();0Wn;1b]}
+  / an async caller cannot be deferred: reply with an error rather than leave it waiting
+  if[not @[{-30!x;1b};(::);0b];@[neg .z.w;.z.m.errorprefix,"Incorrect function used: syncexec";()];:()];
+  / the reply is deferred from here, so errors are sent with -30!
+  .[{[u;q;s;j]
+    if[.z.m.eod and 1<count distinct @[resolvetypes;s;()];'.z.m.errorprefix,"gateway in eod reload - retry shortly"];
+    if[.z.m.permissioned and not permitted[u;q];'.z.m.errorprefix,"user is not permissioned to run this query from the gateway"];
+    (.z.m.ad`execquery)[$[.z.m.permissioned;execas[q;u];q];resolvetypes s;j;();0Wn;1b]};
+    (.z.u;query;servertype;join);{[h;e] -30!(h;1b;e)}[.z.w]]}
 
 / client entry point .gw.syncexec: raze results
 syncexec:syncexecj[;;raze]

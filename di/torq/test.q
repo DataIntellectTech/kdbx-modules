@@ -22,7 +22,8 @@ setupfixture:{[]
   setenv[`TORQXAPPHOME;APPBASE];
 
   / app-code cascade markers: a file in each tier dir sets a root flag when loaded
-  writelines[APPBASE,"/code/common/appcommon.q";enlist "APPCOMMON_LOADED:1b"];
+  / common app code also overrides one stock check, which must survive init
+  writelines[APPBASE,"/code/common/appcommon.q";("APPCOMMON_LOADED:1b";".checks.memorycheck:{[x] `appoverride}")];
   writelines[APPBASE,"/code/",string[TESTPROCNAME],"/appproc.q";enlist "APPPROC_LOADED:1b"];
   writelines[APPBASE,"/code/testinst/appname.q";enlist "APPNAME_LOADED:1b"];
   / -parentproctype fixtures: a parent settings tier (a parent-only key, a key the proctype also sets, and loadprocesscode

@@ -213,8 +213,8 @@ an extra call after `init` that hdb processes don't. Skipped entirely if
 > and to attach to an event nobody owns. That is an open design question for `di.torq.handlers`,
 > not something implemented here.
 
-Off by default. A process opts in with a `[querylog]` section in its `.toml` settings. Flat `.q`
-settings files can't express a section, which is the same restriction `[logroll]` has.
+Off by default. A process opts in with a `[querylog]` section in its `.toml` settings. A flat `.q`
+settings file can express a section too, as a dict value, as `[logroll]` does in `settings/default.q`.
 
 ```toml
 [querylog]

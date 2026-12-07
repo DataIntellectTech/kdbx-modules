@@ -83,6 +83,9 @@ true,0,0,q,"""new""~(cfg.overrideconfig[seccfg;enlist[`.replay.dir]!enlist ""new
 true,0,0,q,"7~(cfg.overrideconfig[seccfg;enlist[`replay.first]!enlist enlist""7""])[`replay;`first]",1,1,section.key (no leading dot) works and parses into the key's type
 true,0,0,q,"`xx`yy~(cfg.overrideconfig[seccfg;enlist[`.replay.tabs]!enlist (""xx"";""yy"")])[`replay;`tabs]",1,1,a vector key of a section takes several values
 true,0,0,q,"seccfg~cfg.overrideconfig[seccfg;`.replay.nope`.rows.x`.replay.a.b!3#enlist enlist""1""]",1,1,an unknown section key or a non-dict section or a deeper name is skipped
+comment,,,,,,,builtin default settings - logroll ships disabled so -logroll.enabled is accepted on every process
+true,0,0,q,"(enlist[`enabled]!enlist 0b)~(cfg.parsefile[""di/torq/settings/default.q""])`logroll",1,1,the builtin default.q has logroll.enabled=0b
+true,0,0,q,"1b~(cfg.overrideconfig[cfg.parsefile[""di/torq/settings/default.q""];enlist[`logroll.enabled]!enlist enlist""1""])[`logroll;`enabled]",1,1,a logroll.enabled override is applied to the default (not skipped as unknown)
 comment,,,,,,,getconfig / getconfigfile - levels over the two roots (app before builtin)
 run,0,0,q,"(hsym each `$TD,/:(""app/proc.csv"";""builtin/proc.csv"";""builtin/only.csv"")) 0:\: enlist ""a,b""",1,1,proc.csv in both roots; only.csv in builtin only
 true,0,0,q,"(enlist`$TD,""app/proc.csv"")~cfg.getconfig[TD,""builtin"";TD,""app"";""proc.csv"";0]",1,1,level 0: the app file when it exists

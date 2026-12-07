@@ -1,5 +1,6 @@
 action,ms,bytes,lang,code,repeat,minver,comment
 before,0,0,q,asyncutil:use`di.asyncutil,1,1,load module into session
+true,0,0,q,(first read0 `:di/asyncutil/VERSION)~asyncutil`version,1,,version is read from VERSION
 
 comment,,,,,,,Testing asyncutil.deferred
 run,0,0,q,.test.bdefres1:asyncutil.deferred[h;({x+1};1)],1,,testing asyncutil.deferred call that should execute on both servers

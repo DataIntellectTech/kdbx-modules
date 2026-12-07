@@ -27,7 +27,7 @@ The rest is module-private and reached as `.m.di.0torq.0heartbeat.*`:
 | `publishheartbeat[]` | publishes one heartbeat via `.ps.publish` once `.ps.initialised`, and counts it in `hbcounter` |
 | `checkheartbeat[]` | flags processes past `warningperiod`/`errorperiod`, calls `warn`/`err` with the newly flagged rows |
 | `subscribe[h]` | subscribes to heartbeats on a handle via `.ps.subscribe` |
-| `getheartbeats[types]` | subscribes to every not-yet-subscribed handle of the types (`` `ALL `` for all) |
+| `getheartbeats[types]` | subscribes to every not-yet-subscribed handle of the types (`` `ALL `` for all), bar `heartbeatexcludetypes` |
 | `hbsubscriptions[]` | `getheartbeats heartbeatsubscribetypes` |
 
 ## Settings
@@ -44,9 +44,10 @@ Required in `config`, with `proctype` and `procname`; `di/torq/settings/default.
 | `heartbeatwarningtolerance` | `1.5` | warning after this many publish intervals without a heartbeat |
 | `heartbeaterrortolerance` | `2f` | error after this many publish intervals without a heartbeat |
 | `heartbeatsubscribetypes` | `()` | proctypes to subscribe to heartbeats from; `` `ALL `` for all |
+| `heartbeatexcludetypes` | `` `tickerplant`chainedtp`segmentedtp`segmentedchainedtp `` | proctypes never subscribed to, even under `` `ALL ``: they publish no heartbeats |
 
 The intervals may be a timespan, string, symbol or number of seconds, and digits as text count as seconds; init errors if one does not convert.
-`heartbeatsubscribetypes` may be symbols or strings.
+`heartbeatsubscribetypes` and `heartbeatexcludetypes` may be symbols or strings.
 
 Optional, defaulting to `{[x]}`:
 
@@ -77,7 +78,7 @@ timer jobs, wraps or `.z.pc` handlers, so turning `heartbeatsubscribeenabled` on
 
 - A process in error that was never in warning keeps `warning` false.
 - `processwarning` and `processerror` are called every check, with an empty table when nothing is new.
-- The `connectcustom` wrap passes only the filtered, unsubscribed rows on to the previous `connectcustom`.
+- The `connectcustom` wrap passes only the filtered, unsubscribed rows on to the previous `connectcustom`, excluded types included.
 - A handle is recorded as subscribed when `.ps.subscribe` returns, even if the publisher refused the table.
 - `addprocs` seeds `pid` and `port` as longs.
 

@@ -2,8 +2,8 @@
 
 The monitor process type: runs scheduled checks against other processes and keeps their results in
 root tables for IPC clients. Heartbeats are left to `di.torq.heartbeat`, which the monitor's settings
-switch to subscribe to every process. Segmented tickerplants send none, as expected: like TorQ's, they
-leave `heartbeat` out of their pub/sub tables. The latest heartbeat of each process is in
+switch to subscribe to every process, bar the tickerplant types in `heartbeatexcludetypes`, which
+send none. The latest heartbeat of each process is in
 `.m.di.0torq.0heartbeat.hb` (TorQ's `.hb.hb`).
 
 Ported from `TorQ/code/processes/monitor.q` and `TorQ/code/monitor/checkmonitor.q`. Not ported: the

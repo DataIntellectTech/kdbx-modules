@@ -32,6 +32,12 @@ clientsautoclean:1b                / not read
 clientsretain:`long$0D02           / nanoseconds to keep a closed row
 clientsmaxidle:`long$0D            / nanoseconds of idleness before a handle is closed; 0 means never
 
+/ slow-subscriber cutoff
+subcutenabled:0b                   / close handles whose send queue stays over subcutmaxsize
+subcutmaxsize:100000000            / bytes queued to one handle that count as a breach
+subcutbreachlimit:3                / breaches in a row before the handle is closed
+subcutcheckfreq:0D00:01            / how often send queues are checked
+
 / heartbeats
 heartbeatenabled:1b                     / publish and check heartbeats
 heartbeatsubscribeenabled:0b            / subscribe to heartbeats

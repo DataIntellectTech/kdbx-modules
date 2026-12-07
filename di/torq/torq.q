@@ -23,6 +23,14 @@ frameworkhome:{[]
   first d
   }
 
+settingstiers:{[parentproctype;proctype]
+  / (parentproctype;proctype) tiers for the settings cascade. segmentedchainedtp runs the segmentedtp module, so it
+  / reads segmentedtp's settings with its own segmentedchainedtp tier on top, as TorQ's segmentedchainedtickerplant.q
+  / does; with an explicit -parentproctype it reads that tier and segmentedtp's, but not its own
+  if[not proctype=`segmentedchainedtp;:(parentproctype;proctype)];
+  :$[null parentproctype;(`segmentedtp;`segmentedchainedtp);(parentproctype;`segmentedtp)];
+  };
+
 roots:{
   builtinroot:frameworkhome[],"/di/torq/settings";
   approot:reqenv[`TORQXAPPCONFIG],"/settings";
@@ -154,6 +162,10 @@ runhook:{[proctype;overrides]
 / client tracking, every process
 clientswired:0b
 initclients:{[config;deps] if[.z.m.clientswired;:()]; ((use`di.clienttracking)`init)[config;deps]; .z.m.clientswired:1b;}
+
+/ slow-subscriber cutoff, every process; off unless subcutenabled
+subcutwired:0b
+initsubcut:{[config;deps] if[.z.m.subcutwired;:()]; ((use`di.subcut)`init)[config;deps]; .z.m.subcutwired:1b;}
 
 / heartbeats, every process
 heartbeatwired:0b
@@ -290,10 +302,10 @@ init:{[proctype;procname;overrides]
   logdep:buildlogdep[overrides];
   cc:use`di.torq.config;
   (cc`init)[enlist[`log]!enlist logdep];
-  / segmentedchainedtp uses segmentedtp's settings
-  settingsproctype:$[proctype=`segmentedchainedtp;`segmentedtp;proctype];
+  / segmentedchainedtp reads segmentedtp's settings with its own on top - see settingstiers
+  st:settingstiers[parentproctype;proctype];
   if[not null parentproctype;logdep[`info][`init;"read in process parameter of parentproctype=",string parentproctype]];
-  config:(cc`cascade)[r 0;r 1;parentproctype;settingsproctype;procname];
+  config:(cc`cascade)[r 0;r 1;st 0;st 1;procname];
   / command-line overrides, the top cascade tier; flags that are reserved or not a setting are skipped
   config:(cc`overrideconfig)[config; clioverrideparams .Q.opt .z.x];
   / self-identity is stamped after the overrides
@@ -334,6 +346,7 @@ init:{[proctype;procname;overrides]
   if[count .proc.initlist;value each .proc.initlist;.proc.initlist:()];
   / .z.* wrappers: clients, querylog, zpsignore last
   initclients[config;deps];
+  initsubcut[config;deps];
   / optional query logging, after everything else that binds .z.*
   initquerylog[config;deps];
   initzpsignore config;

@@ -324,10 +324,11 @@ init:{[proctype;procname;overrides]
   / rule cascade, which needs di.permissions' admin api to exist
   initpermissions[config;deps];
   loadpermissionrules[logdep;config;proctype;procname];
+  / checks before app code, so an app can override a .checks.* function, as in TorQ
+  initchecks[];
   / app code, after the process module's init and before runhook
   loadappcode[logdep;config;proctype;procname];
   initheartbeat[config;deps];
-  initchecks[];
   / initialise pubsub
   if[@[value;`.ps.loaded;0b];.ps.initialise[]];
   / initialise connections

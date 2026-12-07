@@ -2,7 +2,8 @@
 
 TorQ's ready-made report checks, ported from `TorQ/code/common/monitoringchecks.q`. `di.torq` publishes
 them at root as `.checks.*` on every process, so a reporter csv query such as
-`.checks.memorycheck[2000000000]` runs on the process it targets. See `di/torq/proc/reporter/reporter.md`.
+`.checks.memorycheck[2000000000]` runs on the process it targets. They are published before app code
+loads, so an app can override any of them by redefining it. See `di/torq/proc/reporter/reporter.md`.
 
 Each check returns `([]messages)`: no rows when it passes, one html message when it fails, which the
 reporter's `emailalert` sends.

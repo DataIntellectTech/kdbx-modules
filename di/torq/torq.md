@@ -278,9 +278,10 @@ section **replaces the whole builtin section, not just the keys it sets**. An ap
 
 ### Report checks
 
-After heartbeats, `di.torq.init` publishes `di.torq.checks` at root as `.checks.*` on every process, as
+Before app code loads, `di.torq.init` publishes `di.torq.checks` at root as `.checks.*` on every process, as
 TorQ's `code/common/monitoringchecks.q` was, so a reporter query such as `.checks.memorycheck[2000000000]`
-runs on the process it targets. See `di/torq/checks/checks.md`.
+runs on the process it targets. App code can redefine any `.checks.*` function and its version wins. See
+`di/torq/checks/checks.md`.
 
 ## Usage
 

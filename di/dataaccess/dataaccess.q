@@ -77,15 +77,11 @@ filtertree:{[ce;cond]
   :$[n;(not;t);t];
   };
 
-filterclauses:{[servertype;tc;pc;col;conds]
-  / where-clause entries for every condition on one filter column; a date column follows byexpr
-  :filtertree[byexpr[servertype;tc;pc;col];] each conds;
-  };
-
 addoptions:{[servertype;tc;pc;colnames;filters;tree]
   / add getdata's filters and columns to a shard query from buildshardquery:
   /   select <colnames> from tab where <time>, <partition>, <filters>  (colnames only on a plain row select)
-  tree[2]:tree[2],raze filterclauses[servertype;tc;pc;;]'[key filters;value filters];
+  / every condition on a filter column; a date column follows byexpr
+  tree[2],:raze {[s;tc;pc;col;conds] filtertree[byexpr[s;tc;pc;col];] each conds}[servertype;tc;pc]'[key filters;value filters];
   if[(()~tree 4) and 0<count colnames;tree[4]:colnames!byexpr[servertype;tc;pc;] each colnames];
   :tree;
   };
@@ -122,19 +118,15 @@ sharderror:{[reqid;err]
 
 addpc:{[t]
   / give a shard result the partition column first, derived from the time column, if it has none (the rdb):
-  /   `date xcols update date:`date$time from t
+  /  `date xcols update date:`date$time from t
   $[.z.m.partitioncolumn in cols t;t;.z.m.partitioncolumn xcols ![t;();0b;(enlist .z.m.partitioncolumn)!enlist($;enlist`date;.z.m.timecolumn)]]
   };
 
 mergeshards:{[ts]
-  / raze the shard results; if their columns differ (a plain select across hdb and rdb), put the shards that have
-  / the partition column first so their column order wins, add it where missing, then raze if the columns now match
-  / or union-join by name
+  / raze the shard results; a plain select across hdb and rdb gives differing columns: put the hdb shards first so
+  / their column order wins, derive the partition column on the rest, and union-join by name
   if[1=count distinct cols each ts;:raze ts];
-  if[.z.m.partitioncolumn in raze cols each ts;
-    ts:addpc each ts iasc not .z.m.partitioncolumn in/: cols each ts];
-  if[1=count distinct cols each ts;:raze ts];
-  :(uj/) ts;
+  :(uj/) addpc each ts iasc not .z.m.partitioncolumn in/: cols each ts;
   };
 
 checkresults:{[reqid]
@@ -150,25 +142,17 @@ checkresults:{[reqid]
       (req`by;req`aggs;mergeshards 0!'.z.m.shardresults reqid); {(1b;errorprefix,"reduce failed: ",x)}]];
   / ordering and sublist apply once, to the merged result
   if[(req[`mode]~`getdata) and not res 0;
-    res:@[{(0b;finish[x 0;x 1;x 2])};(req`ordering;req`rowlimit;res 1);{(1b;errorprefix,x)}]];
+    res:@[{(0b;finish . x)};(req`ordering;req`rowlimit;res 1);{(1b;errorprefix,x)}]];
   if[res 0;.z.m.log[`error][`checkresults;"recombine failed for request ",string[reqid],": ",last res]];
   sendreply[reqid;last res;not res 0];
   finishrequest[reqid;res 0];
   };
 
-sortby:{[t;pair] $[`asc=pair 0;(pair 1) xasc t;(pair 1) xdesc t]};
-
-sortresult:{[ordering;t]
-  / sort on the ordering pairs, the first being the primary key; a keyed result stays keyed
-  if[count bad:ordering[;1] except cols 0!t;'"ordering column(s) not in result: ",", " sv string bad];
-  k:$[99h=type t;keys t;`$()];
-  s:sortby/[0!t;reverse ordering];
-  :$[count k;k xkey s;s];
-  };
-
 finish:{[ordering;rowlimit;t]
-  / order the merged result, then take the sublist
-  t:$[count ordering;sortresult[ordering;t];t];
+  / order the merged result (first pair primary; a keyed result stays keyed), then take the sublist
+  if[count ordering;
+    if[count bad:ordering[;1] except cols 0!t;'"ordering column(s) not in result: ",fmt bad];
+    t:keys[t] xkey {$[`asc=y 0;xasc;xdesc][y 1;x]}/[0!t;reverse ordering]];
   :$[null rowlimit;t;rowlimit sublist t];
   };
 
@@ -249,7 +233,7 @@ checkfilters:{[f]
   / filter keys are columns; a single condition is enlisted, TorQ's rule: unless every item is a general list
   if[not 11h=type key f;'"Filters parameter key must be of type 11h"];
   v:{$[all 0h=type each x;x;enlist x]} each value f;
-  {checkcond each x} each v;
+  checkcond each raze v;
   :(key f)!v;
   };
 
@@ -292,10 +276,8 @@ checkinputs:{[d]
   st:normtime[0b;d`starttime];
   et:normtime[1b;d`endtime];
   if[st>et;'"Starttime parameter must be <= endtime parameter"];
-  g:(),getopt[d;`grouping;`];
-  g:g where not null g;
-  c:(),getopt[d;`columns;`];
-  c:c where not null c;
+  g:{x where not null x}(),getopt[d;`grouping;`];
+  c:{x where not null x}(),getopt[d;`columns;`];
   a:getopt[d;`aggregations;()];
   a:$[11h=type a;enlist a;(0h=type a) and -11h=type first a;enlist a;a];
   a:a where 0<count each a;

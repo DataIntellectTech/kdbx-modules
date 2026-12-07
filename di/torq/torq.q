@@ -2,7 +2,7 @@
 / and starts a built-in (di.*) or custom (code/processes/) process type through init[config;deps]
 
 / built-in process type registry: proctype -> di.* module name
-builtin:`hdb`tickerplant`rdb`wdb`sort`gateway`idb`segmentedtp`chainedtp`housekeeping`sortworker`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter`monitor!`di.torq.proc.hdb`di.torq.proc.tickerplant`di.torq.proc.rdb`di.torq.proc.wdb`di.torq.proc.wdb`di.torq.proc.gateway`di.torq.proc.idb`di.torq.proc.segmentedtp`di.torq.proc.chainedtp`di.torq.proc.housekeeping`di.torq.proc.wdb`di.torq.proc.discovery`di.torq.proc.tickerlogreplay`di.torq.proc.segmentedtp`di.torq.proc.compression`di.torq.proc.filealerter`di.torq.proc.monitor
+builtin:`hdb`tickerplant`rdb`wdb`sort`gateway`idb`segmentedtp`chainedtp`housekeeping`sortworker`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter`reporter`monitor!`di.torq.proc.hdb`di.torq.proc.tickerplant`di.torq.proc.rdb`di.torq.proc.wdb`di.torq.proc.wdb`di.torq.proc.gateway`di.torq.proc.idb`di.torq.proc.segmentedtp`di.torq.proc.chainedtp`di.torq.proc.housekeeping`di.torq.proc.wdb`di.torq.proc.discovery`di.torq.proc.tickerlogreplay`di.torq.proc.segmentedtp`di.torq.proc.compression`di.torq.proc.filealerter`di.torq.proc.reporter`.di.torq.proc.monitor
 
 reqenv:{[e]
   v:getenv e;
@@ -158,6 +158,9 @@ initclients:{[config;deps] if[.z.m.clientswired;:()]; ((use`di.clienttracking)`i
 / heartbeats, every process
 heartbeatwired:0b
 initheartbeat:{[config;deps] if[.z.m.heartbeatwired;:()]; ((use`di.torq.heartbeat)`init)[config;deps]; .z.m.heartbeatwired:1b;}
+
+/ TorQ's ready-made report checks at root as .checks.*, every process, so reporter queries can call them
+initchecks:{[] c:use`di.torq.checks; {[c;f] set[` sv `.checks,f;c f]}[c] each key[c] except `version;}
 
 / --- optional permissions -----------------------------------------------------------------
 / Wires di.permissions behind a [permissions] settings section - a no-op unless enabled=true,
@@ -321,6 +324,8 @@ init:{[proctype;procname;overrides]
   / rule cascade, which needs di.permissions' admin api to exist
   initpermissions[config;deps];
   loadpermissionrules[logdep;config;proctype;procname];
+  / checks before app code, so an app can override a .checks.* function, as in TorQ
+  initchecks[];
   / app code, after the process module's init and before runhook
   loadappcode[logdep;config;proctype;procname];
   initheartbeat[config;deps];

@@ -58,6 +58,10 @@ pm[`grantfunction][`.merge.clearpartsizes;`systemuser;{1b}];
 pm[`grantfunction][`endofday;`systemuser;{1b}];
 pm[`grantfunction][`reload;`systemuser;{1b}];
 
+/ --- reporter: queried processes and the gateway post each result back on the reporter's own handle ---
+pm[`grantfunction][`postback;`systemuser;{1b}];
+pm[`grantfunction][`gwpostback;`systemuser;{1b}];
+
 / --- housekeeping, log rolling, process control ---
 pm[`grantfunction][`.housekeeping.runjobs;`systemuser;{1b}];
 pm[`grantfunction][`.logroll.rollnow;`systemuser;{1b}];

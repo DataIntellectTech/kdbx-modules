@@ -1,3 +1,5 @@
 \l ::asyncutil.q
 
-export:([deferred;postback])
+version:first read0`:::VERSION
+
+export:([deferred;postback;version])

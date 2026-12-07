@@ -85,11 +85,26 @@ launchtimerms:{[flags]
   system QBIN," ",APPBASE,"/launch.q -proctype ",(string TESTPROCNAME)," -procname testinst",flags," -q </dev/null >",APPBASE,"/launch.log 2>&1";
   value first read0 hsym`$f}
 
+/ writes a custom proctype whose init errors on its third line
+writebroken:{[] writelines[APPBASE,"/code/processes/brokenproc.q";("\\d .brokenproc";"init:{[config;deps]";"  1+`a;";"  };";"\\d .")]; }
+
+launchbroken:{[mode;flags]
+  / runs the launcher on the broken proctype with stdin from /dev/null; returns (exit code;output lines)
+  / mode `script runs torqx_init.q as q file.q, `qinit loads it through QINIT
+  writebroken[];
+  logfile:APPBASE,"/broken.log";
+  initfile:REPO,"/di/torq/bin/torqx_init.q";
+  cmd:(`script`qinit!(QBIN," ",initfile;"QINIT=",initfile," ",QBIN))[mode];
+  args:" -proctype brokenproc -procname testinst",flags," -q </dev/null >",logfile," 2>&1; echo $?";
+  code:"J"$first system cmd,args;
+  :(code;read0 hsym`$logfile);
+  }
+
 / writes loadnamecode into the procname settings tier
 enablenamecode:{[] writelines[APPBASE,"/settings/testinst.q";enlist "loadnamecode:1b"]; }
 
-/ a .Q.opt-shape command line with reserved flags (proctype/procname/torqxstackid/p/norun) and two settings (myrows/myname)
-sampleopts:{[] `proctype`procname`torqxstackid`p`norun`myrows`myname!((enlist"hdb");(enlist"hdb");(enlist"s1");(enlist"5560");();(enlist"7");(enlist"widget"))}
+/ a .Q.opt-shape command line with reserved flags (proctype/procname/torqxstackid/p/norun/stoponerror) and two settings (myrows/myname)
+sampleopts:{[] `proctype`procname`torqxstackid`p`norun`stoponerror`myrows`myname!((enlist"hdb");(enlist"hdb");(enlist"s1");(enlist"5560");();();(enlist"7");(enlist"widget"))}
 
 / query-logging helpers: completed rows for one .z.* event, total rows, and one sync and one async message
 qlcompleted:{[zc] count select from ((use`di.querylog)`getusage)[] where zcmd=zc,status="c"}

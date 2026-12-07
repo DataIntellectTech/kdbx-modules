@@ -142,6 +142,9 @@ run,0,0,q,"update running:1h,nextrun:.z.p from `checkstatus where checkid=1i",1,
 run,0,0,q,mpriv[`checkruntime] 0D00:01,1,,check for lagging checks
 true,0,0,q,"(0h;0h;0h;""no result within lagtime"")~statusof[4i]`status`timerstatus`running`result",1,,"the lagging check is failed, saying why (TorQ left the last run's result)"
 true,0,0,q,1h~statusof[1i]`running,1,,the recent one is left running
+true,0,0,q,(statusof[4i]`nextrun) within .z.p+0D00:00:59 0D00:01:01,1,,"improvement: the failed check is retried after lagtime (TorQ resent it, and failed it, on every tick)"
+run,0,0,q,n:count checktracker; mpriv[`runnow][],1,,run the due checks
+true,0,0,q,n=count checktracker,1,,the failed check is not resent at once
 run,0,0,q,`checktracker insert (200i;.z.p-0D13;0Np;0Nn;4i;0Nh;()),1,,an old tracker row
 run,0,0,q,mpriv[`cleartracker] 0D12,1,,clear rows over 12 hours old
 true,0,0,q,not 200i in exec runid from checktracker,1,,the old row is gone

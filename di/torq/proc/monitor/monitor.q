@@ -266,9 +266,11 @@ runnow:{[]
   runcheck each 0!select from `checkconfig where active,checkid in due;
   };
 
-/ fail checks still running n past nextrun; result says why (TorQ left the last run's result)
+/ fail checks still running n past nextrun; result says why (TorQ left the last run's result), and the retry is
+/ after n (TorQ left nextrun past, so the check was resent and failed every tick, piling queries on a hung process)
 checkruntime:{[n]
-  update status:0h,timerstatus:0h,running:0h,result:(count i)#enlist "no result within lagtime" from `checkstatus where running=1h,n<.z.p-nextrun;
+  update status:0h,timerstatus:0h,running:0h,result:(count i)#enlist "no result within lagtime",nextrun:.z.p+n
+    from `checkstatus where running=1h,n<.z.p-nextrun;
   };
 
 / apply the check's resultchecker to a successful result

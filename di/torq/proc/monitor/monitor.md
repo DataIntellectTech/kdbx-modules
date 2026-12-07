@@ -86,8 +86,10 @@ TorQ bugs fixed, each covered by a test that fails without the fix:
 - `addcheck` and `copyconfig` refuse a check whose family, metric and process already exist, naming
   its checkid. TorQ added it, so the same query ran twice and `updateconfigfammet` updated only the
   first. A csv that lists the same check twice still loads both.
-- A check failed for running past `lagtime` has result `"no result within lagtime"`. TorQ left the
-  previous run's result, often `""`, beside the failed status.
+- A check failed for running past `lagtime` has result `"no result within lagtime"` and is retried
+  after another `lagtime`. TorQ left the previous run's result, often `""`, beside the failed status,
+  and left `nextrun` in the past, so the check was resent on the next tick and failed again on the
+  tick after: a process that never answered got a new query every 7-10s, each queued behind the last.
 - `timecheck` takes the median over checks that have returned. TorQ included checks with no result,
   and `med` sorts nulls first, so the median was too low (1s for runs of 1s, 3s and 5s with two
   unanswered) or null, and `loadstatus` was then `1b` whatever the limit.

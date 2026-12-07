@@ -115,22 +115,25 @@ upd:{[f;t;x]
 / one row per process in a row's process list
 duplicateconfig:{[t] @[t where count each t`process;`process;:;raze t`process]};
 
-/ read the pipe-delimited check csv; a missing file is logged and leaves no checks
+/ read the pipe-delimited check csv; a missing file, or one missing columns, is logged and leaves no checks
+/ (TorQ signalled on missing columns, stopping start-up)
 readmonitoringconfig:{[file]
   .z.m.log[`info][`readconfig;"reading monitoring config from ",string file:hsym file];
   if[()~key file;:.z.m.log[`error][`readconfig;"failed to load monitoring configuration file: ",(string file)," not found"]];
   c:.[0:;(("SS****NN";enlist"|");file);{.z.m.log[`error][`readconfig;"failed to load monitoring configuration file: ",x]}];
   if[not 98h=type c;:()];
+  if[count m:(cols[checkconfigschema] except `checkid`active) except cols c;
+    :.z.m.log[`error][`readconfig;"failed to load monitoring configuration file: missing column(s) ",", " sv string m]];
   p:parseparams'[c`params;til count c];
   if[not all 99h=type each p;
-    .z.m.log[`error][`readconfig;"all param values must have type dictionary. Values at rows ",(.Q.s1 where not 99h=type each p)," do not"]];
+    .z.m.log[`error][`readconfig;"all param values must have type dictionary. Values at lines ",(", " sv string 2+where not 99h=type each p)," do not"]];
   addconfig duplicateconfig update params:p,process:`$";" vs/: process from c;
   };
 
-/ parse csv row i's params; a failure is logged
+/ parse data row i's params; a failure is logged with its csv line, the header being line 1 (TorQ gave the 0-based row)
 parseparams:{[s;i]
   @[value;s;{[s;i;e]
-    .z.m.log[`error][`readconfig;"failed to parse param value from config file at row ",(string i)," with definition ",s,": ",e]}[s;i]]
+    .z.m.log[`error][`readconfig;"failed to parse param value from config file at line ",(string i+2)," with definition ",s,": ",e]}[s;i]]
   };
 
 / 0b if file is null or absent; signals if it cannot be read
@@ -171,7 +174,7 @@ addconfig:{[x]
     from x;
   };
 
-/ add one check from a dictionary, validating its keys and types
+/ add one check from a dictionary, validating its keys and types; a check already on the same family, metric and process is refused (TorQ ran both)
 addcheck:{[checkdict]
   requireinit[`addcheck];
   if[not 99h=type checkdict;'"input must be a dictionary"];
@@ -181,6 +184,8 @@ addcheck:{[checkdict]
   if[not all 10h=type each checkdict`query`resultchecker;'"keys query, resultchecker must have type char array (string)"];
   if[not all 16h=type checkdict`period`runtime;'"keys period, runtime must have type timespan"];
   if[not 99h=type checkdict`params;'"key params must have type dictionary"];
+  if[count d:exec checkid from `checkconfig where family=checkdict`family,metric=checkdict`metric,process=checkdict`process;
+    '"a check with this family, metric and process already exists: checkid ",string first d];
   addconfig enlist req#checkdict;
   };
 
@@ -261,9 +266,9 @@ runnow:{[]
   runcheck each 0!select from `checkconfig where active,checkid in due;
   };
 
-/ fail checks still running n past nextrun
+/ fail checks still running n past nextrun; result says why (TorQ left the last run's result)
 checkruntime:{[n]
-  update status:0h,timerstatus:0h,running:0h from `checkstatus where running=1h,n<.z.p-nextrun;
+  update status:0h,timerstatus:0h,running:0h,result:(count i)#enlist "no result within lagtime" from `checkstatus where running=1h,n<.z.p-nextrun;
   };
 
 / apply the check's resultchecker to a successful result
@@ -295,10 +300,12 @@ cleartracker:{[age] delete from `checktracker where age<.z.p-sendtime;};
 
 / --- status queries --------------------------------------------------------------------------
 
-/ median network and queue time, and whether it is under n
+/ median network and queue time of checks that have returned, and whether it is under n; null and 0b if none has
+/ (TorQ took the median over every check, and med sorts nulls first, so unanswered checks pulled it down)
 timecheck:{[n]
   requireinit[`timecheck];
-  select medtime,loadstatus:n>medtime from select medtime:`timespan$med totaltime-executiontime from `checkstatus
+  select medtime,loadstatus:(not null medtime)&n>medtime from
+    select medtime:`timespan$med t from select t:totaltime-executiontime from `checkstatus where not null totaltime
   };
 
 / status of checks c, or all if null
@@ -337,16 +344,16 @@ queuecheck:{[p;r]
 truefalse:{[p;r]
   if[`true=p`cond;
     if[1b=r`result;:`status`result!(1h;"")];
-    :`status`result!(0h;"variable ",(string p`varname),"is returning false, but should return true")];
+    :`status`result!(0h;"variable ",(string p`varname)," is returning false, but should return true")];
   if[`false=p`cond;
     if[0b=r`result;:`status`result!(1h;"")];
-    :`status`result!(0h;"variable ",(string p`varname),"is returning true, but should return false")];
+    :`status`result!(0h;"variable ",(string p`varname)," is returning true, but should return false")];
   };
 
 / result equals p`result
 resulttrue:{[p;r]
   if[r[`result]=p`result;:`status`result!(1h;"")];
-  `status`result!(0h;"The variable ",(string p`varname),"is returning ",(string r`result)," but should be returning ",string p`result)
+  `status`result!(0h;"The variable ",(string p`varname)," is returning ",(string r`result)," but should be returning ",string p`result)
   };
 
 / --- init ------------------------------------------------------------------------------------

@@ -55,15 +55,15 @@ postbacks arrive with a null user.
 | function | description |
 |---|---|
 | `init[config;deps]` | set up tables, handlers and timers, load the checks, connect |
-| `addcheck[dict]` | add a check from a dict of the csv columns, type-checked |
-| `copyconfig[checkid;procname]` | copy a check to another process |
+| `addcheck[dict]` | add a check from a dict of the csv columns, type-checked; refuses one already on the same family, metric and process |
+| `copyconfig[checkid;procname]` | copy a check to another process, unless it is already there |
 | `enablecheck[checkid]` / `disablecheck[checkid]` | turn a check on or off |
 | `updateconfig[checkid;key;value]` | set one `params` value; key and type must match |
 | `forceconfig[checkid;dict]` | replace `params`, unchecked |
 | `updateconfigfammet[family;metric;key;value]` | `updateconfig` by family and metric |
 | `currentstatus[checkids]` | status of those checks, or all if null |
 | `statusbyfam[families]` | `checkstatus` for those families, or all if null, failures first |
-| `timecheck[timespan]` | median network and queue time, and whether it is under `timespan` |
+| `timecheck[timespan]` | median network and queue time of the checks that have returned, and whether it is under `timespan`; null and `0b` if none has |
 | `version` | module version |
 
 ## Differences from TorQ
@@ -79,15 +79,34 @@ postbacks arrive with a null user.
 - A missing check csv is logged and the monitor starts with no checks.
 - `logmsg` subscription is off by default; TorQ always subscribed.
 
+TorQ bugs fixed, each covered by a test that fails without the fix:
+
+- A csv missing columns is logged and leaves no checks. TorQ signalled, which stopped start-up.
+- csv errors name the csv line (header is line 1). TorQ gave the 0-based data row, so "row 1" was line 3.
+- `addcheck` and `copyconfig` refuse a check whose family, metric and process already exist, naming
+  its checkid. TorQ added it, so the same query ran twice and `updateconfigfammet` updated only the
+  first. A csv that lists the same check twice still loads both.
+- A check failed for running past `lagtime` has result `"no result within lagtime"`. TorQ left the
+  previous run's result, often `""`, beside the failed status.
+- `timecheck` takes the median over checks that have returned. TorQ included checks with no result,
+  and `med` sorts nulls first, so the median was too low (1s for runs of 1s, 3s and 5s with two
+  unanswered) or null, and `loadstatus` was then `1b` whatever the limit.
+- The `truefalse` and `resulttrue` messages have a space after the variable name ("variable vis
+  returning false" in TorQ).
+
 ## Future work
 
 - With `connections:`ALL`, the monitor retries every process discovery lists, as TorQ did: processes
   that are not running and rows with port 0 (one-shot processes such as a loader), which can never be
   dialled. Each attempt logs a warning, so a short `retry` makes the log noisy. Skipping port 0 in
   `di.torq.servers`' `register` would remove most of it.
-- As in TorQ, `addcheck` and `copyconfig` accept a check whose family, metric and process already
-  exist, so the same query runs twice and `updateconfigfammet` updates only the first. `addcheck`
-  could refuse it.
+- Checks added or changed over IPC are kept only through `configstored`, a binary file written on
+  exit: with the default `""` they are lost on restart, a crash loses them either way, and once the
+  file exists later edits to the csv are ignored. Saving on each change, and a `savecsv` that writes
+  `checkconfig` back in the csv's format, would fix this.
+- Publish check results over `di.pubsub` (as an unkeyed table, on each result or only when `status`
+  changes), so dashboards and alerting can subscribe rather than poll. TorQ only pushed heartbeats
+  and log messages to its web UI. Best designed alongside the web UI and Datadog checker.
 
 ## Example
 

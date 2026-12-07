@@ -7,6 +7,8 @@ mpriv:{[f] get ` sv `.m.di.0torq.0proc.0monitor,f};
 setpriv:{[f;v] (` sv `.m.di.0torq.0proc.0monitor,f) set v;};
 / f signals the module's init guard, not some other error
 initerr:{[f] 1b~@[f;::;{x like "*init must be called*"}]};
+/ f signals an error matching pat, not some other error
+errlike:{[f;pat] @[{x[];0b};f;{[p;e] e like p}pat]};
 
 / capturing logger
 calls:([]lvl:`symbol$();ctx:`symbol$();msg:());
@@ -26,6 +28,8 @@ handler:{[e] first exec func from handlers where event=e,nm=`monitor};
 / mock servers: records the connections each startup asked for
 startups:();
 mockstartup:{[config] `startups set startups,enlist config`connections;};
+retries:0;
+.servers.retry:{[] `retries set retries+1;};
 
 mocklog:{[] `info`warn`error!(mocklogfn[`info;;];mocklogfn[`warn;;];mocklogfn[`error;;])};
 mocktimer:{[] `addjob`deletejobs`enablejobs`disablejobs`getactivejobs!(mockaddjob;{[x]};{[x]};{[x]};{[]})};

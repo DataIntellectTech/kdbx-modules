@@ -6,23 +6,14 @@ before,0,0,q,spawnpeer[],1,,start a peer q process
 comment,0,0,q,,1,,exports and dependency checks
 true,0,0,q,`init`addcheck`copyconfig`enablecheck`disablecheck`updateconfig`forceconfig`updateconfigfammet`currentstatus`statusbyfam`timecheck`version~key mon,1,,export holds the public api and version only
 true,0,0,q,(first read0 `:di/torq/proc/monitor/VERSION)~mon`version,1,,version is read from VERSION
-true,0,0,q,initerr {mon[`addcheck] chk`peer1},1,,addcheck before init signals the init guard
-true,0,0,q,initerr {mon[`copyconfig][1i;`peer2]},1,,copyconfig before init signals the init guard
-true,0,0,q,initerr {mon[`enablecheck] 1i},1,,enablecheck before init signals the init guard
-true,0,0,q,initerr {mon[`disablecheck] 1i},1,,disablecheck before init signals the init guard
-true,0,0,q,initerr {mon[`updateconfig][1i;`count;1]},1,,updateconfig before init signals the init guard
-true,0,0,q,initerr {mon[`forceconfig][1i;()!()]},1,,forceconfig before init signals the init guard
-true,0,0,q,initerr {mon[`updateconfigfammet][`f;`m;`count;1]},1,,updateconfigfammet before init signals the init guard
-true,0,0,q,initerr {mon[`currentstatus] 0Ni},1,,currentstatus before init signals the init guard
-true,0,0,q,initerr {mon[`statusbyfam] `},1,,statusbyfam before init signals the init guard
-true,0,0,q,initerr {mon[`timecheck] 0D00:00:01},1,,timecheck before init signals the init guard
-fail,0,0,q,mon[`init][basecfg[];()],1,,init with deps that are not a dict errors
-fail,0,0,q,mon[`init][basecfg[];without`log],1,,init without a log dependency errors
-fail,0,0,q,mon[`init][basecfg[];without`timer],1,,init without a timer dependency errors
-fail,0,0,q,mon[`init][basecfg[];without`handlers],1,,init without a handlers dependency errors
-fail,0,0,q,mon[`init][basecfg[];without`servers],1,,init without a servers dependency errors
-fail,0,0,q,"mon[`init][basecfg[],enlist[`lagtime]!enlist ""junk"";mockdeps[]]",1,,an unreadable lagtime errors
-fail,0,0,q,"mon[`init][basecfg[],enlist[`logmsgsubscriber]!enlist ""junk"";mockdeps[]]",1,,an unreadable logmsgsubscriber errors
+true,0,0,q,"all initerr each ({mon[`addcheck] chk`peer1};{mon[`copyconfig][1i;`peer2]};{mon[`enablecheck] 1i};{mon[`disablecheck] 1i};{mon[`updateconfig][1i;`count;1]};{mon[`forceconfig][1i;()!()]};{mon[`updateconfigfammet][`f;`m;`count;1]};{mon[`currentstatus] 0Ni};{mon[`statusbyfam] `};{mon[`timecheck] 0D00:00:01})",1,,every export signals the init guard before init
+true,0,0,q,"errlike[{mon[`init][basecfg[];()]};""*deps must be a dict*""]",1,,init with deps that are not a dict says so
+true,0,0,q,"errlike[{mon[`init][basecfg[];without`log]};""*log dependency is required*""]",1,,init without a log dependency says so
+true,0,0,q,"errlike[{mon[`init][basecfg[];without`timer]};""*timer dependency is required*""]",1,,init without a timer dependency says so
+true,0,0,q,"errlike[{mon[`init][basecfg[];without`handlers]};""*handlers dependency is required*""]",1,,init without a handlers dependency says so
+true,0,0,q,"errlike[{mon[`init][basecfg[];without`servers]};""*servers dependency is required*""]",1,,init without a servers dependency says so
+true,0,0,q,"errlike[{mon[`init][basecfg[],enlist[`lagtime]!enlist ""junk"";mockdeps[]]};""setting lagtime: *""]",1,,an unreadable lagtime names the setting
+true,0,0,q,"errlike[{mon[`init][basecfg[],enlist[`logmsgsubscriber]!enlist ""junk"";mockdeps[]]};""setting logmsgsubscriber: *""]",1,,an unreadable logmsgsubscriber names the setting
 true,0,0,q,not mpriv`registered,1,,a failed init registers nothing
 true,0,0,q,initerr {mon[`currentstatus] 0Ni},1,,the init guard still holds after a failed init
 comment,0,0,q,,1,,shipped defaults
@@ -33,22 +24,17 @@ true,0,0,q,(1b;`ALL)~shippeddefaults[]`heartbeatsubscribeenabled`heartbeatsubscr
 comment,0,0,q,,1,,init
 run,0,0,q,resetcalls[],1,,clear the log
 run,0,0,q,mon[`init][basecfg[];mockdeps[]],1,,init with the fixture csv
-true,0,0,q,`monitorrunnow`monitorcheckruntime`monitorcleartracker~scheduled`id,1,,init registered the three timer jobs
-true,0,0,q,(0D00:00:05;0D00:00:07;0D01:00:00)~scheduled`period,1,,at the default intervals
-true,0,0,q,all 2h=scheduled`mode,1,,"each rescheduled from its actual start, as TorQ's .timer.repeat"
-true,0,0,q,(();0D00:01:00;0D12:00:00)~scheduled`params,1,,checkruntime gets lagtime and cleartracker gets agecheck
+true,0,0,q,"(`monitorrunnow`monitorcheckruntime`monitorcleartracker;0D00:00:05 0D00:00:07 0D01:00:00;2 2 2h;(();0D00:01:00;0D12:00:00))~scheduled`id`period`mode`params",1,,"init registered runnow, checkruntime (given lagtime) and cleartracker (given agecheck) at the default intervals, each rescheduled from its actual start as TorQ's .timer.repeat"
 true,0,0,q,`.z.pc`.z.exit~handlers`event,1,,init registered .z.pc and .z.exit handlers
 true,0,0,q,enlist[`ALL]~startups,1,,init started connections to every process
 true,0,0,q,"logged[`info;""*logmsgsubscriber=0b""]",1,,init logs that logmsg subscription is off
-true,0,0,q,all `addcheck`copyconfig`enablecheck`disablecheck`updateconfig`forceconfig`updateconfigfammet`currentstatus`statusbyfam`timecheck`checkresulthandler`checkcount`queuecheck`truefalse`resulttrue in key `.,1,,the api is published at root for IPC callers
-true,0,0,q,all `logmsg`checkstatus`checkconfig`checktracker in tables`.,1,,the root tables exist
 true,0,0,q,3=count checkconfig,1,,"the csv row on two processes becomes two checks, plus the bad row"
 true,0,0,q,`peer1`peer2`peer1~exec process from checkconfig,1,,one check per process
 true,0,0,q,1 2 3i~exec checkid from checkconfig,1,,checkids count from 1
 true,0,0,q,all exec active from checkconfig,1,,checks start active
 true,0,0,q,3=count checkstatus,1,,each check has a status row
-true,0,0,q,"logged[`error;""failed to parse param value from config file at row 1*""]",1,,the unparseable params were logged
-true,0,0,q,"logged[`error;""all param values must have type dictionary*""]",1,,and the non-dictionary params
+true,0,0,q,"logged[`error;""failed to parse param value from config file at line 3 *""]",1,,the unparseable params were logged with their csv line (TorQ gave the 0-based row)
+true,0,0,q,"logged[`error;""all param values must have type dictionary. Values at lines 3 do not""]",1,,and the non-dictionary params by line
 comment,0,0,q,,1,,init is idempotent
 run,0,0,q,"mon[`init][basecfg[],enlist[`lagtime]!enlist 0D00:05;mockdeps[]]",1,,a second init with a different lagtime
 true,0,0,q,3=count scheduled,1,,adds no timer jobs
@@ -59,38 +45,45 @@ comment,0,0,q,,1,,config csv
 run,0,0,q,"mpriv[`readmonitoringconfig] `$"":"",FIXDIR,""/nosuch.csv""",1,,a missing csv
 true,0,0,q,"logged[`error;""*nosuch.csv not found""]",1,,is logged
 true,0,0,q,3=count checkconfig,1,,and adds no checks
+run,0,0,q,"(`$"":"",FIXDIR,""/corrupt.csv"") 0: (""a|b"";""1|2""); mpriv[`readmonitoringconfig] `$"":"",FIXDIR,""/corrupt.csv""",1,,a csv with the wrong columns
+true,0,0,q,"logged[`error;""failed to load monitoring configuration file: missing column(s) family, metric, process, query, resultchecker, params, period, runtime""]",1,,"is logged naming the missing columns, not signalled (TorQ signalled, stopping start-up)"
+true,0,0,q,3=count checkconfig,1,,and adds no checks
 comment,0,0,q,,1,,addcheck
-fail,0,0,q,mon[`addcheck] 1 2,1,,a non-dictionary errors
-fail,0,0,q,mon[`addcheck] `family`metric!`a`b,1,,missing keys error
-fail,0,0,q,"mon[`addcheck] @[chk`peer1;`family;:;""fam""]",1,,a non-symbol family errors
-fail,0,0,q,mon[`addcheck] @[chk`peer1;`query;:;`q],1,,a non-string query errors
-fail,0,0,q,mon[`addcheck] @[chk`peer1;`period;:;1],1,,a non-timespan period errors
-fail,0,0,q,mon[`addcheck] @[chk`peer1;`params;:;1],1,,non-dictionary params error
+true,0,0,q,"errlike[{mon[`addcheck] 1 2};""input must be a dictionary""]",1,,a non-dictionary errors
+true,0,0,q,"errlike[{mon[`addcheck] `family`metric!`a`b};""not all required dictionary keys supplied; missing *""]",1,,missing keys error
+true,0,0,q,"errlike[{mon[`addcheck] @[chk`peer1;`family;:;""fam""]};""keys family, metric, process must have type symbol""]",1,,a non-symbol family errors
+true,0,0,q,"errlike[{mon[`addcheck] @[chk`peer1;`query;:;`q]};""keys query, resultchecker must have type char array (string)""]",1,,a non-string query errors
+true,0,0,q,"errlike[{mon[`addcheck] @[chk`peer1;`period;:;1]};""keys period, runtime must have type timespan""]",1,,a non-timespan period errors
+true,0,0,q,"errlike[{mon[`addcheck] @[chk`peer1;`params;:;1]};""key params must have type dictionary""]",1,,non-dictionary params error
 run,0,0,q,mon[`addcheck] chk`peer,1,,add a check on the peer
 true,0,0,q,4i~last exec checkid from checkconfig,1,,it gets the next checkid
 true,0,0,q,(`peer;1b)~checkconfig[4i]`process`active,1,,"on the peer, active"
 true,0,0,q,null statusof[4i]`status,1,,with no status yet
 comment,0,0,q,,1,,copyconfig copies the check it names (TorQ copied the last check)
-fail,0,0,q,mon[`copyconfig][99i;`peer2],1,,an unknown checkid errors
+true,0,0,q,"errlike[{mon[`copyconfig][99i;`peer2]};""supplied checkid doesn't exist in checkconfig table""]",1,,an unknown checkid errors
 run,0,0,q,mon[`copyconfig][1i;`peer3],1,,copy check 1 to peer3
 true,0,0,q,(`datacount;`tradecount;`peer3)~checkconfig[5i]`family`metric`process,1,,the copy is of check 1
+comment,0,0,q,,1,,improvement: a duplicate check is refused (TorQ ran both)
+true,0,0,q,"errlike[{mon[`addcheck] chk`peer};""a check with this family, metric and process already exists: checkid 4""]",1,,addcheck of a check that already exists names it
+true,0,0,q,"errlike[{mon[`copyconfig][1i;`peer3]};""*already exists: checkid 5""]",1,,and so does copyconfig to a process that already has the check
+true,0,0,q,5=count checkconfig,1,,and neither adds a check
 comment,0,0,q,,1,,enable and disable
-fail,0,0,q,mon[`disablecheck] 99i,1,,an unknown checkid errors
+true,0,0,q,"errlike[{mon[`disablecheck] 99i};""checkid 99 doesn't exist""]",1,,an unknown checkid errors
 run,0,0,q,mon[`disablecheck] 5i,1,,disable check 5
 true,0,0,q,not checkconfig[5i]`active,1,,it is inactive
 run,0,0,q,mon[`enablecheck] 5i,1,,enable check 5
 true,0,0,q,checkconfig[5i]`active,1,,it is active
 comment,0,0,q,,1,,"updateconfig, forceconfig and updateconfigfammet"
-fail,0,0,q,mon[`updateconfig][99i;`count;1],1,,an unknown checkid errors
-fail,0,0,q,mon[`updateconfig][4i;`nokey;1],1,,an unknown params key errors
-fail,0,0,q,mon[`updateconfig][4i;`count;1i],1,,a value of a different type errors
+true,0,0,q,"errlike[{mon[`updateconfig][99i;`count;1]};""supplied checkid doesn't exist in checkconfig table""]",1,,an unknown checkid errors
+true,0,0,q,"errlike[{mon[`updateconfig][4i;`nokey;1]};""supplied paramkey does not exist in params for checkid 4""]",1,,an unknown params key errors
+true,0,0,q,"errlike[{mon[`updateconfig][4i;`count;1i]};""supplied value type -6 doesn't match current type -7""]",1,,a value of a different type errors
 run,0,0,q,mon[`updateconfig][4i;`count;4],1,,set count of check 4
 true,0,0,q,4~checkconfig[4i;`params]`count,1,,the param is updated
-fail,0,0,q,mon[`updateconfigfammet][`nofam;`met;`count;1],1,,an unknown family and metric errors
+true,0,0,q,"errlike[{mon[`updateconfigfammet][`nofam;`met;`count;1]};""family and metric combination doesn't exist in checkconfig table""]",1,,an unknown family and metric errors
 run,0,0,q,mon[`updateconfigfammet][`fam;`met;`count;2],1,,set count by family and metric
 true,0,0,q,2~checkconfig[4i;`params]`count,1,,the param is updated
-fail,0,0,q,mon[`forceconfig][4i;1],1,,a non-dictionary errors
-fail,0,0,q,mon[`forceconfig][99i;()!()],1,,an unknown checkid errors
+true,0,0,q,"errlike[{mon[`forceconfig][4i;1]};""new supplied config must be of type dictionary""]",1,,a non-dictionary errors
+true,0,0,q,"errlike[{mon[`forceconfig][99i;()!()]};""supplied checkid doesn't exist in checkconfig table""]",1,,an unknown checkid errors
 run,0,0,q,mon[`forceconfig][5i;`a`b!1 2],1,,replace the params of check 5
 true,0,0,q,(`a`b!1 2)~checkconfig[5i]`params,1,,the params are replaced
 comment,0,0,q,,1,,"a check with no connection: recorded at once and retried after lagtime, without sending"
@@ -106,6 +99,8 @@ run,0,0,q,mon[`disablecheck] each 1 2 3 5i,1,,run only check 4
 run,0,0,q,mpriv[`runnow][],1,,run the due checks
 true,0,0,q,1h~statusof[4i]`running,1,,check 4 is running
 true,0,0,q,2=count checktracker,1,,its request is tracked
+run,0,0,q,mpriv[`runnow][],1,,run the due checks again before the result arrives
+true,0,0,q,2=count checktracker,1,,a running check is not sent again
 run,0,0,q,flush[],1,,process the postback
 true,0,0,q,"(1h;1h;0h;"""")~statusof[4i]`status`timerstatus`running`result",1,,the check passed
 true,0,0,q,not null statusof[4i]`lastrun,1,,lastrun is set
@@ -116,6 +111,8 @@ run,0,0,q,update nextrun:.z.p-1 from `checkstatus where checkid=4i,1,,make it du
 run,0,0,q,mpriv[`runnow][],1,,run it again
 run,0,0,q,flush[],1,,process the postback
 true,0,0,q,"(0h;""variable n has count of 5 but requires 9"")~statusof[4i]`status`result",1,,the resultchecker failed it
+run,0,0,q,"mon[`addcheck] @[chk`peer;`family`metric`query;:;(`errfam;`err;""{[p] count nosuchtable}"")]; mpriv[`runnow][]; flush[]",1,,a check whose query fails on the peer
+true,0,0,q,"(0h;""request failed on remote server: nosuchtable"")~statusof[6i]`status`result",1,,is failed with the peer's error and its checker is not run
 comment,0,0,q,,1,,checkresulthandler
 run,0,0,q,`checktracker insert (100i;.z.p;0Np;0Nn;4i;0Nh;()),1,,a tracked request
 run,0,0,q,"checkresulthandler `runid`executiontime`status`result!(100i;0D;0h;""boom"")",1,,a query that failed remotely
@@ -129,6 +126,8 @@ run,0,0,q,"update resultchecker:enlist""{[p;r] 1}"" from `checkconfig where chec
 run,0,0,q,`checktracker insert (102i;.z.p;0Np;0Nn;4i;0Nh;()),1,,a tracked request
 run,0,0,q,checkresulthandler `runid`executiontime`status`result!(102i;0D;1h;5),1,,a result
 true,0,0,q,"(0h;""resultchecker function did not return a dictionary"")~statusof[4i]`status`result",1,,fails the check
+run,0,0,q,"`checktracker insert (103i;.z.p;0Np;0Nn;4i;0Nh;()); checkresulthandler `runid`executiontime`status`result!(103i;0D00:00:02;1h;5)",1,,a result that took 2s against a runtime of 1s
+true,0,0,q,0h~statusof[4i]`timerstatus,1,,has timerstatus 0h
 run,0,0,q,resetcalls[],1,,clear the log
 run,0,0,q,checkresulthandler `runid`executiontime`status`result!(999i;0D;1h;5),1,,a result for a runid no longer tracked
 true,0,0,q,not any null exec checkid from checkstatus,1,,adds no null checkstatus row
@@ -141,36 +140,40 @@ comment,0,0,q,,1,,checkruntime and cleartracker
 run,0,0,q,"update running:1h,nextrun:.z.p-0D00:02 from `checkstatus where checkid=4i",1,,check 4 running 2 minutes past nextrun
 run,0,0,q,"update running:1h,nextrun:.z.p from `checkstatus where checkid=1i",1,,check 1 just started
 run,0,0,q,mpriv[`checkruntime] 0D00:01,1,,check for lagging checks
-true,0,0,q,(0h;0h;0h)~statusof[4i]`status`timerstatus`running,1,,the lagging check is failed
+true,0,0,q,"(0h;0h;0h;""no result within lagtime"")~statusof[4i]`status`timerstatus`running`result",1,,"the lagging check is failed, saying why (TorQ left the last run's result)"
 true,0,0,q,1h~statusof[1i]`running,1,,the recent one is left running
 run,0,0,q,`checktracker insert (200i;.z.p-0D13;0Np;0Nn;4i;0Nh;()),1,,an old tracker row
 run,0,0,q,mpriv[`cleartracker] 0D12,1,,clear rows over 12 hours old
 true,0,0,q,not 200i in exec runid from checktracker,1,,the old row is gone
 true,0,0,q,101i in exec runid from checktracker,1,,recent rows are kept
 comment,0,0,q,,1,,status queries
-true,0,0,q,5=count mon[`currentstatus] 0Ni,1,,currentstatus of null is every check
+true,0,0,q,6=count mon[`currentstatus] 0Ni,1,,currentstatus of null is every check
 true,0,0,q,(enlist 4i)~exec checkid from mon[`currentstatus] 4i,1,,currentstatus of a checkid
 true,0,0,q,`checkid`family`metric`process`status`timerstatus`running`result~cols mon[`currentstatus] 0Ni,1,,currentstatus columns
 true,0,0,q,(enlist 4i)~exec checkid from mon[`statusbyfam] `fam,1,,statusbyfam of a family
-true,0,0,q,5=count mon[`statusbyfam] `,1,,statusbyfam of null is every check
+true,0,0,q,6=count mon[`statusbyfam] `,1,,statusbyfam of null is every check
 true,0,0,q,`medtime`loadstatus~cols mon[`timecheck] 0D00:01,1,,timecheck columns
 run,0,0,q,"update executiontime:0D,totaltime:0D00:00:01 from `checkstatus",1,,every check took 1s of network time
 true,0,0,q,0D00:00:01~first exec medtime from mon[`timecheck] 0D00:01,1,,the median is 1s
 true,0,0,q,first exec loadstatus from mon[`timecheck] 0D00:00:02,1,,under 2s
 true,0,0,q,not first exec loadstatus from mon[`timecheck] 0D00:00:00.5,1,,not under 0.5s
+run,0,0,q,"update totaltime:0Nn,executiontime:0Nn from `checkstatus where checkid in 1 2i; update totaltime:0D00:00:01 0D00:00:03 0D00:00:05 0D00:00:05 from `checkstatus where checkid in 3 4 5 6i",1,,two checks have never returned and the others took 1s 3s 5s and 5s
+true,0,0,q,0D00:00:04~first exec medtime from mon[`timecheck] 0D00:01,1,,"improvement: the median is of the checks that returned (TorQ's counted the nulls, giving 1s)"
+run,0,0,q,update totaltime:0Nn from `checkstatus,1,,no check has returned
+true,0,0,q,"(enlist 0Nn;enlist 0b)~value flip mon[`timecheck] 0D00:01",1,,"improvement: the median is null and loadstatus 0b (TorQ said 1b, under any limit)"
 comment,0,0,q,,1,,result checkers
 true,0,0,q,1h~first checkcount[`varname`count`cond!(`t;1;`morethan);enlist[`result]!enlist 5],1,,checkcount morethan passes
 true,0,0,q,0h~first checkcount[`varname`count`cond!(`t;9;`morethan);enlist[`result]!enlist 5],1,,checkcount morethan fails
 true,0,0,q,1h~first checkcount[`varname`count`cond!(`t;9;`lessthan);enlist[`result]!enlist 5],1,,checkcount lessthan passes
 true,0,0,q,0h~first checkcount[`varname`count`cond!(`t;1;`lessthan);enlist[`result]!enlist 5],1,,checkcount lessthan fails
 true,0,0,q,1h~first queuecheck[enlist[`count]!enlist 10;enlist[`result]!enlist `a`b!(1 2;3 4)],1,,queuecheck passes short queues
-true,0,0,q,0h~first queuecheck[enlist[`count]!enlist 10;enlist[`result]!enlist `a`b!(1 2;30 4)],1,,queuecheck fails a long queue
+true,0,0,q,"(0h;""There are slow subscribers to publisher that have message queues longer than 10"")~value queuecheck[enlist[`count]!enlist 10;enlist[`result]!enlist `a`b!(1 2;30 4)]",1,,queuecheck fails a long queue with its message
 true,0,0,q,1h~first truefalse[`varname`cond!(`v;`true);enlist[`result]!enlist 1b],1,,truefalse true passes
-true,0,0,q,0h~first truefalse[`varname`cond!(`v;`true);enlist[`result]!enlist 0b],1,,truefalse true fails
+true,0,0,q,"(0h;""variable v is returning false, but should return true"")~value truefalse[`varname`cond!(`v;`true);enlist[`result]!enlist 0b]",1,,truefalse true fails with its message
 true,0,0,q,1h~first truefalse[`varname`cond!(`v;`false);enlist[`result]!enlist 0b],1,,truefalse false passes
-true,0,0,q,0h~first truefalse[`varname`cond!(`v;`false);enlist[`result]!enlist 1b],1,,truefalse false fails
+true,0,0,q,"(0h;""variable v is returning true, but should return false"")~value truefalse[`varname`cond!(`v;`false);enlist[`result]!enlist 1b]",1,,truefalse false fails with its message
 true,0,0,q,1h~first resulttrue[`varname`result!(`v;3);enlist[`result]!enlist 3],1,,resulttrue passes
-true,0,0,q,0h~first resulttrue[`varname`result!(`v;3);enlist[`result]!enlist 4],1,,resulttrue fails
+true,0,0,q,"(0h;""The variable v is returning 4 but should be returning 3"")~value resulttrue[`varname`result!(`v;3);enlist[`result]!enlist 4]",1,,resulttrue fails with its message
 comment,0,0,q,,1,,log messages
 run,0,0,q,"upd[`logmsg;enlist `time`sym`proctype`host`loglevel`id`message!(.z.p;`rdb1;`rdb;`h;`ERR;`x;""oops"")]",1,,a log message arrives
 true,0,0,q,1=count logmsg,1,,it is stored
@@ -191,6 +194,9 @@ run,0,0,q,.servers.connectcustom select from .servers.SERVERS,1,,the same connec
 true,0,0,q,"(enlist `logmsg)~PH""subs""",1,,is not subscribed twice
 run,0,0,q,handler[`.z.pc] PH,1,,the peer's connection closes
 true,0,0,q,not PH in mpriv`subscribedhandles,1,,it is removed from the subscribed handles
+run,0,0,q,.servers.addprocscustom[select from .servers.SERVERS;`peer],1,,discovery reports a process
+true,0,0,q,1=retries,1,,the monitor connects at once through .servers.retry
+true,0,0,q,PH in mpriv`subscribedhandles,1,,and subscribes to its new live handles
 comment,0,0,q,,1,,stored config
 run,0,0,q,"setpriv[`storedconfig;`$"":"",FIXDIR,""/stored""]",1,,point the stored config at the fixture dir
 run,0,0,q,handler[`.z.exit] 0,1,,the process exits

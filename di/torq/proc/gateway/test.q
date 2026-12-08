@@ -43,8 +43,10 @@ fireconnectcustom:{[] (value `.servers.connectcustom) BACKENDS; }
 GWDIR:"/tmp/di_gw_k4unit_",string .z.i;
 GWQ:first system "readlink -f /proc/",(string .z.i),"/exe";
 GWREPLIES:();
+/ wait up to 5 seconds for p[] to be true
+gwuntil:{[p] {[p;x] system "sleep 0.05"; x+1}[p]/[{[p;x] (x<100) and not p[]}[p];0];};
 / wait up to 5 seconds for file f to appear
-gwwait:{[f] {[f;x] system "sleep 0.05"; x+1}[f]/[{[f;x] (x<100) and ()~key f}[f];0];};
+gwwait:{[f] gwuntil {[f;x] not ()~key f}[f]};
 / start a q on an OS-assigned port (-p 0W); wait for its <name>.port file and return the port
 gwspawn:{[script;name]
   pf:GWDIR,"/",name,".port";
@@ -97,12 +99,15 @@ gwsync:{[m]
   {x"SENT:0"} each GWBH;
   r:@[GWH;m;{(`err;x)}];
   `res`sent!(r;{x"SENT"} each GWBH)};
-/ sync call from a background q client, so a held call doesn't block the tests; see gwbgresult
+/ queries the gateway is holding: held getdata plus unanswered queued queries
+gwpending:{[] GWH"(count .m.di.0torq.0proc.0gateway.held)+exec count i from .m.di.0asyncdispatch.queryqueue where null returntime"};
+/ sync call from a background q client, so a held call doesn't block the tests; waits until the gateway holds it; see gwbgresult
 gwsyncbg:{[name;m]
+  n:gwpending[];
   (hsym`$GWDIR,"/",name,".q") 0:
     ("h:hopen ",(string GWPORT),";";"r:@[h;",(-3!m),";{(`err;x)}];";"(hsym`$\"",GWDIR,"/",name,".res\") set r;";"exit 0;");
   system GWQ," ",GWDIR,"/",name,".q -q </dev/null >",GWDIR,"/",name,".log 2>&1 &";
-  system "sleep 1";
+  gwuntil {[n;x] n<gwpending[]}[n];
   };
 gwbgresult:{[name] gwwait f:hsym`$GWDIR,"/",name,".res"; get f};
 / a getdata from a second connection that closes while the gateway holds it

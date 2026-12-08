@@ -63,7 +63,7 @@ startgwfixture:{[]
     "td:`addjob`deletejobs`enablejobs`disablejobs`getactivejobs!(tm.addjob.custom;tm.deletejobs;tm.enablejobs;tm.disablejobs;tm.getactivejobs);";
     "hz:use`di.torq.handlers; hz.init enlist[`log]!enlist lg; hd:`register`remove`list!(hz.register;hz.remove;hz.list);";
     "svc:use`di.torq.servers; svc.init[`log`timer`handlers`proctype`procname`processcsv`connections`discoveryregister`connectionsfromdiscovery!(lg;td;hd;`gateway;`gateway1;\"",GWDIR,"/process.csv\";`rdb`hdb;0b;0b)];";
-    "gw:use`di.torq.proc.gateway; gw.init[enlist[`backendtypes]!enlist`rdb`hdb;`log`timer`handlers`servers!(lg;td;hd;svc)];";
+    "gw:use`di.torq.proc.gateway; gw.init[`backendtypes`synccallsallowed!(`rdb`hdb;1b);`log`timer`handlers`servers!(lg;td;hd;svc)];";
     gwportline "gw");
   gp:gwspawn["gw.q";"gw"];
   `GWH set hopen `$":localhost:",string gp;
@@ -85,6 +85,11 @@ gwgetdata:{[] gwask (`.gw.getdata;`trade;`timestamp$.z.d-1;.z.p;`;())};
 gwgetdatatoday:{[] gwask (`.gw.getdata;`trade;`timestamp$.z.d;.z.p;`;())};
 / asyncexec to the given server types
 gwasync:{[t] gwask (`.gw.asyncexec;"count trade";t)};
+/ one synchronous call to the gateway; an error comes back as (`err;text). Returns the result and what each backend (rdb;hdb) was sent
+gwsync:{[m]
+  {x"SENT:0"} each GWBH;
+  r:@[GWH;m;{(`err;x)}];
+  `res`sent!(r;{x"SENT"} each GWBH)};
 stopgwfixture:{[]
   {@[{neg[x]"exit 0";neg[x][]};x;()]} each GWH,GWBH;
   system "sleep 0.3"; system "rm -rf ",GWDIR;

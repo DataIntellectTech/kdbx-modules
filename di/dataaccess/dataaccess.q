@@ -302,7 +302,7 @@ replyerror:{[clienth;postback;sync;msg]
 / --- public API ---
 
 getdatato:{[clienth;dict;postback;timeout;sync]
-  / getdatafull answering clienth, not .z.w, e.g. replaying a request held by the gateway; a sync caller has already deferred
+  / getdatafull replying to clienth, not .z.w (the gateway's eod replay); a sync caller has already deferred
   / dict:     tablename, starttime, endtime; optional grouping, aggregations, columns, filters, ordering, sublist (see checkinputs).
   /           grouping: symbol list (`date normalised per backend). aggregations: an (out;fn;incol) triple or a list of them,
   /           e.g. ((`cnt;`count;`i);(`vol;`sum;`size)), fn in `count`sum`min`max`avg`wavg`vwap; none gives a plain row select.
@@ -332,7 +332,7 @@ getdatato:{[clienth;dict;postback;timeout;sync]
   .z.m.requestid:1+.z.m.requestid;
   };
 
-/ getdatato answering the caller; a sync request is deferred here
+/ getdatato for the caller; defers a sync reply
 getdatafull:{[dict;postback;timeout;sync]
   checksync[`getdata;sync];
   :getdatato[.z.w;dict;postback;timeout;sync];

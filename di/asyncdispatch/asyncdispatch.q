@@ -26,7 +26,7 @@ errorcallback:`addservererror;
 // reply formatting; sync errors are signalled
 formatresponse:{[status;sync;result]$[not[status]and sync;'result;result]};
 
-// hold predicate on a queued query's servertypes - 1b leaves it queued, e.g. through an eod reload
+// hold predicate on a queued query's servertypes, set by setholdfn
 holdfn:{[st] 0b};
 
 // scheduling strategy - pick oldest FIFO-eligible query by default
@@ -175,7 +175,7 @@ setavailableservers:{[f]
   };
 
 setholdfn:{[f]
-  // hold queued queries whose servertypes satisfy f until runqueued - applies to the default getnextqueryid
+  // applies to the default getnextqueryid only
   .z.m.holdfn:f;
   };
 
@@ -185,7 +185,7 @@ runqueued:{[]
   };
 
 errorinflight:{[f;msg]
-  // error the in-flight queries whose servertypes satisfy f, e.g. at an eod reload; late backend replies are dropped
+  // error in-flight queries whose servertypes satisfy f; late replies are dropped
   qids:exec queryid from .z.m.queryqueue where queryid in key .z.m.results, f each servertype;
   if[count qids;.z.m.logwarn[`asyncdispatch;msg,": ",", " sv string qids]];
   sendclientreply[;errorprefix,msg;0b] each qids;
@@ -241,7 +241,7 @@ removeclienthandle:{[h]
   };
 
 addserverresult:{[qid;data]
-  // fill one result slot; once all are filled, join and reply; a late reply to a finished query still frees its server
+  // fill one result slot; once all are filled, join and reply; late replies still free the server
   update inuse:0b from .z.M.servers where handle in .z.w;
   if[not qid in key results;:runnextquery[]];
   slots:results[qid;1];

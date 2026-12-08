@@ -97,9 +97,10 @@ gwsync:{[m]
   {x"SENT:0"} each GWBH;
   r:@[GWH;m;{(`err;x)}];
   `res`sent!(r;{x"SENT"} each GWBH)};
-/ a sync call from a separate background q client, so a call held by the gateway does not block the tests; gwbgresult reads its reply
+/ sync call from a background q client, so a held call doesn't block the tests; see gwbgresult
 gwsyncbg:{[name;m]
-  (hsym`$GWDIR,"/",name,".q") 0: ("h:hopen ",(string GWPORT),";";"r:@[h;",(-3!m),";{(`err;x)}];";"(hsym`$\"",GWDIR,"/",name,".res\") set r;";"exit 0;");
+  (hsym`$GWDIR,"/",name,".q") 0:
+    ("h:hopen ",(string GWPORT),";";"r:@[h;",(-3!m),";{(`err;x)}];";"(hsym`$\"",GWDIR,"/",name,".res\") set r;";"exit 0;");
   system GWQ," ",GWDIR,"/",name,".q -q </dev/null >",GWDIR,"/",name,".log 2>&1 &";
   system "sleep 1";
   };
@@ -107,7 +108,9 @@ gwbgresult:{[name] gwwait f:hsym`$GWDIR,"/",name,".res"; get f};
 / a getdata from a second connection that closes while the gateway holds it
 gwgetclose:{[d] h:hopen GWPORT; neg[h](`.gw.getdata;d); h""; hclose h; system "sleep 0.2";};
 / the gateway's partitions as they are just after midnight: the rdb still holds yesterday
-gwaftermidnight:{[] GWH".m.di.0torq.0proc.0gateway.partitions:([]servertype:`rdb`hdb;coverfrom:(`timestamp$.z.d-1;-0Wp);coverto:(0Wp;-1+`timestamp$.z.d-1))";};
+gwaftermidnight:{[]
+  GWH".m.di.0torq.0proc.0gateway.partitions:([]servertype:`rdb`hdb;coverfrom:(`timestamp$.z.d-1;-0Wp);coverto:(0Wp;-1+`timestamp$.z.d-1))";
+  };
 stopgwfixture:{[]
   {@[{neg[x]"exit 0";neg[x][]};x;()]} each GWH,GWBH;
   system "sleep 0.3"; system "rm -rf ",GWDIR;

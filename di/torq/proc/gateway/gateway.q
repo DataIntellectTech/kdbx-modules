@@ -27,22 +27,21 @@ registerbackends:{[]
     .z.m.log[`info][`gateway;"registered ",(string count ct)," backend server(s): ",", " sv string exec distinct proctype from ct]];
   }
 
-/ during an eod reload, hold a getdata whose range covers more than one partition or reads the rdb before today (the day being moved)
+/ during eod, hold a getdata covering more than one partition or reading the rdb before today
 holdgetdata:{[dict]
   types:exec servertype from .z.m.partitions where coverfrom<=dict`endtime,coverto>=dict`starttime;
   :.z.m.eod and (1<count distinct types) or (`rdb in types) and dict[`starttime]<`timestamp$.z.d;
   };
 
-/ client entry point .gw.getdata: di.dataaccess's getdata, which takes one dict, held through an eod reload by holdgetdata;
-/ a malformed dict is never held, so dataaccess answers it with its input error.
-/ A sync caller (as syncexecj) is answered with a deferred reply, so its errors are sent with -30!
+/ client entry point .gw.getdata: di.dataaccess's getdata, held through eod by holdgetdata (a malformed dict never is);
+/ a sync caller is answered with a deferred reply, so its errors are sent with -30!
 getdata:{[dict]
   sync:@[{-30!x;1b};(::);0b];
   if[@[holdgetdata;dict;0b];:.z.m.held,:enlist(.z.w;sync;dict)];
   if[not sync;:(.z.m.da`getdata)[dict]];
   @[(.z.m.da`getdatafull)[;();0Wn;1b];dict;{[h;p;e] -30!(h;1b;p,e)}[.z.w;.z.m.errorprefix]]}
 
-/ answer a held getdata at reloadend, routed on the new partitions; an unexpected error is sent to the client
+/ answer a held getdata at reloadend on the new partitions; errors go to the client
 release:{[h;sync;dict]
   .[(.z.m.da`getdatato)[h;;();0Wn;];(dict;sync);{[h;sync;e] e:.z.m.errorprefix,e; $[sync;@[-30!;(h;1b;e);{}];@[neg h;e;()]]}[h;sync]];
   };
@@ -102,7 +101,7 @@ syncexecj:{[query;servertype;join]
 / client entry point .gw.syncexec: raze results
 syncexec:syncexecj[;;raze]
 
-/ eod reload start: hold multi-type queries until reloadend and error those in flight, as TorQ
+/ eod reload start: hold multi-type queries until reloadend and error those already sent to a backend; TorQ also errors queued ones
 reloadstart:{[]
   .z.m.eod:1b;
   m:"query did not return prior to eod reload";
@@ -111,7 +110,7 @@ reloadstart:{[]
   .z.m.log[`info][`gateway;"eod reload start - holding multi-type queries until reloadend"];
   };
 
-/ eod reload end: refresh the backend registry and partitions, then run the held queries
+/ eod reload end: refresh backends and partitions, then run what was held
 reloadend:{[]
   .z.m.eod:0b;
   registerbackends[];

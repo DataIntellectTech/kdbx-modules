@@ -83,7 +83,7 @@ true,0,0,q,"((`err;""error: gateway in eod reload - retry shortly"")~S8`res)&0 0
 run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
 run,0,0,q,"GWH"".m.di.0dataaccess.synccallsallowed:0b""",1,,turn synchronous calls off in di.dataaccess
 run,0,0,q,S10:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata with synchronous calls not allowed
-true,0,0,q,"((`err;""di.dataaccess: getdata: synchronous calls are not allowed"")~S10`res)&0 0~S10`sent",1,,the caller is refused instead of being left waiting, and nothing is sent
+true,0,0,q,"((`err;""error: di.dataaccess: getdata: synchronous calls are not allowed"")~S10`res)&0 0~S10`sent",1,,the caller is refused instead of being left waiting, and nothing is sent
 run,0,0,q,"GWH"".m.di.0dataaccess.synccallsallowed:1b""",1,,turn synchronous calls back on
 comment,,,,,,,synchronous entry points (deferred reply through di.asyncdispatch)
 run,0,0,q,S1:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec to the rdb and the hdb

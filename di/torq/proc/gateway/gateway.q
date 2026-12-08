@@ -38,9 +38,9 @@ getdata:{[dict]
   types:@[{exec servertype from .z.m.partitions where coverfrom<=x`endtime,coverto>=x`starttime};dict;()];
   if[not sync;if[ineod types;:()];:(.z.m.da`getdata)[dict]];
   .[{[d;t]
-    if[.z.m.eod and 1<count distinct t;'.z.m.errorprefix,"gateway in eod reload - retry shortly"];
+    if[.z.m.eod and 1<count distinct t;'"gateway in eod reload - retry shortly"];
     (.z.m.da`getdatafull)[d;();0Wn;1b]};
-    (dict;types);{[h;e] -30!(h;1b;e)}[.z.w]]}
+    (dict;types);{[h;p;e] -30!(h;1b;p,e)}[.z.w;.z.m.errorprefix]]}
 
 / --- permission hooks (di.permissions) ---------------------------------------------------
 / di.permissions publishes .pm.allowed and .pm.execas at root when it is loaded and enabled.

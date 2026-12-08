@@ -30,10 +30,17 @@ registerbackends:{[]
 / during an eod reload, reject a query spanning more than one server type with an error reply and return 1b
 ineod:{[types] r:.z.m.eod and 1<count distinct types; if[r;@[neg .z.w;.z.m.errorprefix,"gateway in eod reload - retry shortly";()]]; r}
 
-/ client entry point .gw.getdata: di.dataaccess's getdata behind the reload rule, typed by the partitions the range covers
-getdata:{[tablename;starttime;endtime;by;aggs]
-  if[ineod exec servertype from .z.m.partitions where coverfrom<=endtime,coverto>=starttime;:()];
-  (.z.m.da`getdata)[tablename;starttime;endtime;by;aggs]}
+/ client entry point .gw.getdata: di.dataaccess's getdata, which takes one dict, behind the reload rule typed by the partitions the range covers;
+/ a malformed dict has no servertypes, so it passes through for dataaccess to answer with its input error.
+/ A sync caller (as syncexecj) is answered with a deferred reply, so its rejections are sent with -30!
+getdata:{[dict]
+  sync:@[{-30!x;1b};(::);0b];
+  types:@[{exec servertype from .z.m.partitions where coverfrom<=x`endtime,coverto>=x`starttime};dict;()];
+  if[not sync;if[ineod types;:()];:(.z.m.da`getdata)[dict]];
+  .[{[d;t]
+    if[.z.m.eod and 1<count distinct t;'"gateway in eod reload - retry shortly"];
+    (.z.m.da`getdatafull)[d;();0Wn;1b]};
+    (dict;types);{[h;p;e] -30!(h;1b;p,e)}[.z.w;.z.m.errorprefix]]}
 
 / --- permission hooks (di.permissions) ---------------------------------------------------
 / di.permissions publishes .pm.allowed and .pm.execas at root when it is loaded and enabled.
@@ -137,7 +144,7 @@ init:{[config;deps]
 
   / di.dataaccess on the same asyncdispatch, with partitions refreshed at reloadend
   .z.m.da:use`di.dataaccess;
-  (.z.m.da`init)[`log`timer`partitions!(deps`log;deps`timer;.z.m.partitions:buildpartitions[])];
+  (.z.m.da`init)[(`log`timer`partitions!(deps`log;deps`timer;.z.m.partitions:buildpartitions[])),adcfg];
 
   / track client connects; on close clean up the handle as a backend and as a client
   hl:deps`handlers;

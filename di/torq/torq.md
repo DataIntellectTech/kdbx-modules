@@ -88,14 +88,15 @@ expects.
 
 A built-in registry maps proctype → module name, `` `x → `di.torq.proc.x `` for each of `hdb`,
 `tickerplant`, `rdb`, `wdb`, `gateway`, `idb`, `segmentedtp`, `chainedtp`, `housekeeping`, `discovery`,
-`tickerlogreplay`, `compression` and `filealerter`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp`. Its
+
+`tickerlogreplay`, `compression`, `filealerter`, `reporter` and `monitor`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp`. Its
 settings cascade is `default`, then `segmentedtp`, then its own `segmentedchainedtp` tier (builtin and app root alike),
 then the instance, as TorQ reads `segmentedchainedtickerplant.q`; the builtin `segmentedchainedtp.q` only turns on
 `subcutenabled`. With an explicit `-parentproctype` it reads that tier and `segmentedtp`'s, but not its own. Its
 chained behaviour comes from the instance's own settings, e.g. `sctp1.toml`, as any other per-instance distinction does:
 
 ```q
-builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
+builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter`reporter`monitor!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
 ```
 
 If `proctype` is in `builtin`, `startbuiltin` `use`-loads that module and calls its
@@ -215,8 +216,8 @@ an extra call after `init` that hdb processes don't. Skipped entirely if
 > and to attach to an event nobody owns. That is an open design question for `di.torq.handlers`,
 > not something implemented here.
 
-Off by default. A process opts in with a `[querylog]` section in its `.toml` settings. Flat `.q`
-settings files can't express a section, which is the same restriction `[logroll]` has.
+Off by default. A process opts in with a `[querylog]` section in its `.toml` settings. A flat `.q`
+settings file can express a section too, as a dict value, as `[logroll]` does in `settings/default.q`.
 
 ```toml
 [querylog]
@@ -287,6 +288,13 @@ section **replaces the whole builtin section, not just the keys it sets**. An ap
 `[clients]` to a tickerplant for any reason (to change `RETAIN`, say) must restate
 `opencloseonly = true`, or the tickerplant's publish path goes back through client tracking.
 
+### Report checks
+
+Before app code loads, `di.torq.init` publishes `di.torq.checks` at root as `.checks.*` on every process, as
+TorQ's `code/common/monitoringchecks.q` was, so a reporter query such as `.checks.memorycheck[2000000000]`
+runs on the process it targets. App code can redefine any `.checks.*` function and its version wins. See
+`di/torq/checks/checks.md`.
+
 ## Usage
 
 ```q
@@ -341,6 +349,17 @@ evals its start line: quotes group words and `${VARS}` expand, e.g. `-schemafile
 An unquoted `${VAR}` holding a space splits into two words, so quote one that might: `"${TORQXAPPHOME}/x"`.
 They come before any arguments given to `torqx.sh` itself, so don't give the same flag in both, and
 `export-systemd` writes them into the unit.
+
+An init error is logged with its stack trace and the process exits 3. To stop at the error instead, with a
+`q))` prompt at the failing line, run the launcher as a script with `-stoponerror`:
+
+```
+q $TORQXHOME/di/torq/bin/torqx_init.q -proctype hdb -procname hdb1 -stoponerror
+```
+
+`-stoponerror` is a reserved flag, not a config override. It only takes effect when `torqx_init.q` is run as a
+script. Under QINIT (the `torqx` alias and `torqx.sh`) it is ignored: the launcher prints a warning with the script
+command above and keeps the trap (exit 3).
 
 ### Dev mode (tmux)
 

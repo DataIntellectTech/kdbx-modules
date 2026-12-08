@@ -2,4 +2,4 @@
 
 version:first read0`:::VERSION
 
-export:([init;asyncexec;asyncexecjpt;reload;version])
+export:([init;asyncexec;asyncexecjpt;syncexec;syncexecj;reload;version])

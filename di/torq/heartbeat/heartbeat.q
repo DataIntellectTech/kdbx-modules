@@ -71,10 +71,10 @@ subscribe:{[handle]
 
 hbsubscriptions:{[] getheartbeats CONNECTIONS};
 
-getheartbeats:{[proctype]
-  if[`ALL in proctype;proctype:`];
+getheartbeats:{[types]
+  if[`ALL in types;types:`];
   / handles not yet subscribed to
-  handles:(.servers.getservers[`proctype;proctype;()!();0b;0b]`w) except subscribedhandles;
+  handles:(exec w from .servers.getservers[`proctype;types;()!();0b;0b] where not proctype in .z.m.excludetypes) except subscribedhandles;
   if[count handles;
     .z.m.log[`info][`hbsub;"subscribing to new handle(s) ",", " sv string handles];
     subscribe each handles];
@@ -84,7 +84,8 @@ connectcustom:{[func;connectiontab]
   / subscribe to newly connected processes of CONNECTIONS (all if `ALL), then run the wrapped func
   connectiontab:$[`ALL in .z.m.CONNECTIONS;connectiontab;select from connectiontab where proctype in .z.m.CONNECTIONS];
   connectiontab:select from connectiontab where not w in .z.m.subscribedhandles;
-  if[count connectiontab;subscribe each connectiontab`w];
+  / excluded types still go on to func, which may subscribe to something else
+  if[count h:exec w from connectiontab where not proctype in .z.m.excludetypes;subscribe each h];
   func@connectiontab
   };
 
@@ -93,7 +94,7 @@ init:{[config;deps]
   if[not `timer in key deps;'"di.torq.heartbeat: timer dependency is required - see di.timer"];
   if[not `handlers in key deps;'"di.torq.heartbeat: handlers dependency is required - see di.torq.handlers"];
   req:`proctype`procname`heartbeatenabled`heartbeatsubscribeenabled`heartbeatdebug`heartbeatpublishinterval`heartbeatcheckinterval,
-    `heartbeatwarningtolerance`heartbeaterrortolerance`heartbeatsubscribetypes;
+    `heartbeatwarningtolerance`heartbeaterrortolerance`heartbeatsubscribetypes`heartbeatexcludetypes;
   if[count m:req except key config;'"di.torq.heartbeat: missing settings: ",", " sv string m];
   .z.m.log:deps`log;
   .z.m.proctype:config`proctype;
@@ -106,6 +107,7 @@ init:{[config;deps]
   .z.m.warningtolerance:config`heartbeatwarningtolerance;
   .z.m.errortolerance:config`heartbeaterrortolerance;
   .z.m.CONNECTIONS:$[11h=abs type c:config`heartbeatsubscribetypes;c;`$c];
+  .z.m.excludetypes:$[11h=abs type c:config`heartbeatexcludetypes;c;`$c];
   .z.m.processwarning:$[`processwarning in key config;config`processwarning;{[x]}];
   .z.m.processerror:$[`processerror in key config;config`processerror;{[x]}];
   use`di.pubsub;

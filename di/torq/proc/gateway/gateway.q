@@ -30,10 +30,17 @@ registerbackends:{[]
 / during an eod reload, reject a query spanning more than one server type with an error reply and return 1b
 ineod:{[types] r:.z.m.eod and 1<count distinct types; if[r;@[neg .z.w;.z.m.errorprefix,"gateway in eod reload - retry shortly";()]]; r}
 
-/ client entry point .gw.getdata: di.dataaccess's getdata behind the reload rule, typed by the partitions the range covers
-getdata:{[tablename;starttime;endtime;by;aggs]
-  if[ineod exec servertype from .z.m.partitions where coverfrom<=endtime,coverto>=starttime;:()];
-  (.z.m.da`getdata)[tablename;starttime;endtime;by;aggs]}
+/ client entry point .gw.getdata: di.dataaccess's getdata, which takes one dict, behind the reload rule typed by the partitions the range covers;
+/ a malformed dict has no servertypes, so it passes through for dataaccess to answer with its input error.
+/ A sync caller (as syncexecj) is answered with a deferred reply, so its rejections are sent with -30!
+getdata:{[dict]
+  sync:@[{-30!x;1b};(::);0b];
+  types:@[{exec servertype from .z.m.partitions where coverfrom<=x`endtime,coverto>=x`starttime};dict;()];
+  if[not sync;if[ineod types;:()];:(.z.m.da`getdata)[dict]];
+  .[{[d;t]
+    if[.z.m.eod and 1<count distinct t;'"gateway in eod reload - retry shortly"];
+    (.z.m.da`getdatafull)[d;();0Wn;1b]};
+    (dict;types);{[h;p;e] -30!(h;1b;p,e)}[.z.w;.z.m.errorprefix]]}
 
 / --- permission hooks (di.permissions) ---------------------------------------------------
 / di.permissions publishes .pm.allowed and .pm.execas at root when it is loaded and enabled.
@@ -74,6 +81,20 @@ asyncexecjpt:{[query;servertype;join;postback;timeout]
 
 / client entry point .gw.asyncexec: raze results, no postback, no timeout
 asyncexec:{[query;servertype] asyncexecjpt[query;servertype;raze;();0Wn]}
+
+/ client entry point .gw.syncexecj: deferred-sync reply; rejections are returned to the caller as errors
+syncexecj:{[query;servertype;join]
+  / an async caller cannot be deferred: reply with an error rather than leave it waiting
+  if[not @[{-30!x;1b};(::);0b];@[neg .z.w;.z.m.errorprefix,"Incorrect function used: syncexec";()];:()];
+  / the reply is deferred from here, so errors are sent with -30!
+  .[{[u;q;s;j]
+    if[.z.m.eod and 1<count distinct @[resolvetypes;s;()];'.z.m.errorprefix,"gateway in eod reload - retry shortly"];
+    if[.z.m.permissioned and not permitted[u;q];'.z.m.errorprefix,"user is not permissioned to run this query from the gateway"];
+    (.z.m.ad`execquery)[$[.z.m.permissioned;execas[q;u];q];resolvetypes s;j;();0Wn;1b]};
+    (.z.u;query;servertype;join);{[h;e] -30!(h;1b;e)}[.z.w]]}
+
+/ client entry point .gw.syncexec: raze results
+syncexec:syncexecj[;;raze]
 
 / eod reload gate .gw.reload: reloadstart rejects multi-type queries; reloadend lifts it and refreshes the
 / backend registry and partitions
@@ -123,7 +144,7 @@ init:{[config;deps]
 
   / di.dataaccess on the same asyncdispatch, with partitions refreshed at reloadend
   .z.m.da:use`di.dataaccess;
-  (.z.m.da`init)[`log`timer`partitions!(deps`log;deps`timer;.z.m.partitions:buildpartitions[])];
+  (.z.m.da`init)[(`log`timer`partitions!(deps`log;deps`timer;.z.m.partitions:buildpartitions[])),adcfg];
 
   / track client connects; on close clean up the handle as a backend and as a client
   hl:deps`handlers;
@@ -133,6 +154,8 @@ init:{[config;deps]
   / publish the client entry points and the eod reload gate at root
   set[`.gw.asyncexec;asyncexec];
   set[`.gw.asyncexecjpt;asyncexecjpt];
+  set[`.gw.syncexec;syncexec];
+  set[`.gw.syncexecj;syncexecj];
   set[`.gw.getdata;getdata];
   set[`.gw.reload;reload];
 

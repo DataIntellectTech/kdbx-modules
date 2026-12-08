@@ -5,7 +5,7 @@ before,0,0,q,mlog:`info`warn`error!(3#enlist {[c;m]}),1,,a minimal (binary) log 
 fail,0,0,q,gw.init[()!();()!()],1,,init without any deps must error
 fail,0,0,q,gw.init[()!();(enlist`log)!enlist mlog],1,,init with log but no timer/handlers deps must error
 
-true,0,0,q,`init`asyncexec`asyncexecjpt`reload`version~key gw,1,,module exports init/asyncexec/asyncexecjpt/reload/version
+true,0,0,q,`init`asyncexec`asyncexecjpt`syncexec`syncexecj`reload`version~key gw,1,,module exports init/asyncexec/asyncexecjpt/syncexec/syncexecj/reload/version
 true,0,0,q,0<count gw`version,1,,version string is present (e.g. 0.1.0)
 
 run,0,0,q,gjobs:(`symbol$())!`short$(),1,,record of timer job modes
@@ -55,4 +55,57 @@ run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
 run,0,0,q,G2:gwgetdata[],1,,getdata again after the reload
 true,0,0,q,(1=count G2`replies)&2=count first G2`replies,1,,getdata works again: one reply with both rows
 true,0,0,q,1 1~G2`sent,1,,one shard sent to each backend
+comment,,,,,,,"getdata options through the gateway: filters, columns, ordering and sublist on the real rdb and hdb"
+run,0,0,q,G6:gwget gwdict[`timestamp$.z.d-1;.z.p;`columns`filters`ordering`sublist!(`sym`price;(enlist`sym)!enlist enlist(in;`a`b);enlist(`desc;`price);1)],1,,one dict across the rdb and hdb with all four options
+true,0,0,q,(`sym`price~cols first G6`replies)&(enlist`b)~(first G6`replies)`sym,1,,"columns picked, rows from both backends sorted together, sublist 1 keeps the top price"
+true,0,0,q,1 1~G6`sent,1,,one shard was sent to each backend
+run,0,0,q,G7:gwget gwdict[.z.d-1;.z.d;()!()],1,,dates: yesterday to the end of today
+true,0,0,q,(1=count G7`replies)&2=count first G7`replies,1,,dates reach both backends and both rows come back
+comment,,,,,,,a bad dict is answered with an error instead of leaving the client waiting
+run,0,0,q,G8:gwget `tablename`starttime!(`trade;.z.p),1,,a dict with no endtime
+true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G8`replies",1,,the client is told what is missing
+true,0,0,q,0 0~G8`sent,1,,and nothing is sent to the backends
+comment,,,,,,,during the reload a spanning dict is still rejected and a malformed dict still gets its input error
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart again
+run,0,0,q,G10:gwget gwdict[`timestamp$.z.d-1;.z.p;`columns`filters!(`sym;(enlist`sym)!enlist enlist(in;`a))],1,,a spanning dict with options during the reload
+true,0,0,q,"(enlist""error: gateway in eod reload - retry shortly"")~G10`replies",1,,still rejected
+run,0,0,q,G11:gwget `tablename`starttime!(`trade;.z.p),1,,a malformed dict during the reload
+true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G11`replies",1,,still gets its input error
+run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+comment,,,,,,,"a sync caller of getdata gets a deferred reply, and its rejections come back as errors"
+run,0,0,q,S6:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata across the rdb and hdb
+true,0,0,q,(98h=type S6`res)&(2=count S6`res)&1 1~S6`sent,1,,the table comes back as the reply to the call, one shard sent to each backend
+run,0,0,q,S7:gwsync(`.gw.getdata;`tablename`starttime!(`trade;.z.p)),1,,a sync getdata with no endtime
+true,0,0,q,"((`err;""error: Required parameters missing:endtime"")~S7`res)&0 0~S7`sent",1,,the caller is given the input error instead of being left waiting, and nothing is sent
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,S8:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata spanning both partitions during the reload
+true,0,0,q,"((`err;""error: gateway in eod reload - retry shortly"")~S8`res)&0 0~S8`sent",1,,rejected with the same message as an async caller, and nothing is sent
+run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+run,0,0,q,"GWH"".m.di.0dataaccess.synccallsallowed:0b""",1,,turn synchronous calls off in di.dataaccess
+run,0,0,q,S10:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata with synchronous calls not allowed
+true,0,0,q,"((`err;""error: di.dataaccess: getdata: synchronous calls are not allowed"")~S10`res)&0 0~S10`sent",1,,the caller is refused instead of being left waiting, and nothing is sent
+run,0,0,q,"GWH"".m.di.0dataaccess.synccallsallowed:1b""",1,,turn synchronous calls back on
+comment,,,,,,,synchronous entry points (deferred reply through di.asyncdispatch)
+run,0,0,q,S1:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec to the rdb and the hdb
+true,0,0,q,2 2~S1`res,1,,syncexec razes the per-backend results and returns them to the client
+true,0,0,q,1 1~S1`sent,1,,one query is sent to each backend
+run,0,0,q,S2:gwsync(`.gw.syncexecj;"count trade";`rdb`hdb;{sum x}),1,,syncexecj with a join function
+true,0,0,q,4~S2`res,1,,syncexecj applies the supplied join to the per-backend results
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,S3:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec to the rdb and the hdb during the reload
+true,0,0,q,"(`err;""error: gateway in eod reload - retry shortly"")~S3`res",1,,a multi-type syncexec is rejected with the same message as asyncexec
+true,0,0,q,0 0~S3`sent,1,,and nothing is sent
+run,0,0,q,S4:gwsync(`.gw.syncexec;"count trade";`hdb),1,,syncexec to the hdb alone during the reload
+true,0,0,q,(enlist 2)~S4`res,1,,a single-type syncexec runs during the reload
+true,0,0,q,0 1~S4`sent,1,,and is sent to the hdb only
+run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+run,0,0,q,"A1:gwask(`.gw.syncexec;""count trade"";`rdb`hdb)",1,,syncexec called as an async message
+true,0,0,q,"(enlist""error: Incorrect function used: syncexec"")~A1`replies",1,,the async caller is told so, not left waiting
+true,0,0,q,0 0~A1`sent,1,,and nothing is sent to the backends
+run,0,0,q,"A2:gwask(`.gw.syncexecj;""count trade"";`rdb`hdb;{sum x})",1,,syncexecj called as an async message
+true,0,0,q,"(enlist""error: Incorrect function used: syncexec"")~A2`replies",1,,the async caller is told so as well
+run,0,0,q,"GWH"".m.di.0asyncdispatch.synccallsallowed:0b""",1,,turn synchronous calls off on the gateway
+run,0,0,q,S5:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec with synchronous calls not allowed
+true,0,0,q,"(`err;""syncexec: synchronous calls are not allowed"")~S5`res",1,,syncexec is refused when synccallsallowed is off
+true,0,0,q,0 0~S5`sent,1,,and nothing is sent
 run,0,0,q,stopgwfixture[],1,,stop the gateway and backends

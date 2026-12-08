@@ -154,7 +154,8 @@ peers. Peers call discovery's root `register` (as `` `..register ``) and `getser
 `'type`. Accepting an empty call would silently connect to nothing; no port code calls it that way.
 
 **Legacy behaviour that differs from di.torq.servers 0.3.0:**
-- `startup` no longer excludes this process's own row.
+- This process's own row (its proctype and procname) is never registered, from process.csv or
+  discovery, so it is never dialled. Legacy, and 0.4.0 to 0.8.0, dialled it and timed out (from 0.8.1).
 - `retry` skips discovery rows and no longer sweeps first (`cleanup` runs from `.z.pc` and
   `addnthawc`).
 - The retry job runs every `RETRY` (5m), not 10s.

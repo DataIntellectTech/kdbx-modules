@@ -11,7 +11,9 @@ fail,0,0,q,"disc[`init][()!();enlist[`log]!enlist mocklog]",1,,init without a ha
 
 comment,,,,,,,init
 run,0,0,q,initrows[],1,,peer A (alpha) and peer B (beta) live; B in nontorqprocesstab
+run,0,0,q,.servers.SOCKETTYPE:enlist[`alpha]!enlist`unix,1,,a sockettype from the shared settings
 run,0,0,q,"disc[`init][`connections`processcsv!(`ALL;""/x/process.csv"");`log`handlers!(mocklog;mockhandlers)]",1,,init
+true,0,0,q,0=count .servers.SOCKETTYPE,1,,init clears sockettype so discovery dials and records tcp
 true,0,0,q,"(enlist `connections`processcsv!(`ALL;""/x/process.csv""))~argsof`startup",1,,startup called once with the config
 true,0,0,q,all `register`getservices in key `.,1,,register and getservices published at root
 true,0,0,q,(enlist hA)~argsof`addw,1,,addw on each live handle - the nontorqprocesstab one skipped

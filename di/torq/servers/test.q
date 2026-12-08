@@ -119,3 +119,25 @@ svrdeps:{[conns] `log`timer`handlers`proctype`procname`connections`processcsv`di
 / withcreds is internal (nothing outside the module calls it), so the tests reach into the
 / module namespace rather than have it grow an export for their benefit
 wc:{[hpup] .m.di.0torq.0servers.withcreds hpup}
+
+/ --- socket types ---
+/ the init deps with a sockettype setting, as a TOML section gives it (strings)
+stdeps:{[st] svrdeps[`otherproc],enlist[`sockettype]!enlist st};
+
+/ formatprocs over one localhost row per proctype
+fmt:{[pts] exec hpup from .servers.formatprocs ([]host:(count pts)#`localhost;port:5304i+til count pts;proctype:pts;procname:pts)};
+
+/ close and forget every SERVERS row so startup dials afresh
+resetservers:{[] {@[hclose;x;()]} each exec w from .servers.SERVERS where not null w; delete from `.servers.SERVERS;};
+
+/ the peer sees a unix-socket client as address 0
+peeraddr:{[] (first exec w from .servers.SERVERS where proctype=`otherproc)".z.a"};
+
+/ addw on a peer reporting proctype otherproc stores a tcp hpup whatever SOCKETTYPE says
+addwtcp:{[]
+  h:hopen `$":localhost:",string PEERPORT;
+  h".servers.getdetails:{(.z.f;.z.h;system\"p\";`otherinst;`otherproc;()!())}";
+  .servers.addw h;
+  r:first exec hpup from .servers.SERVERS where w=h;
+  delete from `.servers.SERVERS where w=h; hclose h;
+  r~`$lower":",(string .z.h),":",string PEERPORT};

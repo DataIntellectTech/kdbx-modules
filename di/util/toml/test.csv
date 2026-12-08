@@ -28,6 +28,8 @@ true,0,0,q,1j~rsec`top,1,1,a key before any section stays at the top level
 true,0,0,q,99h=type rsec`sec,1,1,a section becomes a sub-dict
 true,0,0,q,10j~rsec[`sec]`k,1,1,a section key is parsed
 true,0,0,q,"""rdb""~rsec[`sec]`name",1,1,a section string value is a q string
+true,0,0,q,`a`b~key tml.parsetoml fsecfirst,1,1,a file starting with a section parses a later section with different keys
+true,0,0,q,"(enlist[`y]!enlist enlist""s"")~(tml.parsetoml fsecfirst)`b",1,1,that later section keeps its own keys
 comment,,,,,,,arrays
 true,0,0,q,1 2 3~rarr`nums,1,1,an integer array parses to a long vector
 true,0,0,q,"(""xx"";""yy"")~rarr`strs",1,1,a string array parses to a list of strings

@@ -91,8 +91,9 @@ parsetoml:{[text]
   / parse TOML text to a dict
   if[not 10h=abs type text;'"di.util.toml: parsetoml expects a char string; got type ",string type text];
   lines:trimstr each stripcomment each "\n" vs $[10h=type text;text;enlist text];
-  acc:addline/[(()!();`;()!());lines where 0<count each lines];
-  $[null acc 1;acc 0;addkv[acc 0;acc 1;acc 2]]};
+  / a (::) entry keeps the values a general list, so a leading section can't make them a table
+  acc:addline/[((enlist`)!enlist(::);`;()!());lines where 0<count each lines];
+  ` _ $[null acc 1;acc 0;addkv[acc 0;acc 1;acc 2]]};
 
 parsefile:{[path]
   / read and parse a .toml file; signals if missing

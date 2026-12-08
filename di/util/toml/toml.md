@@ -98,7 +98,7 @@ k4unit.moduletest`di.util.toml
 ```
 
 `test.csv` (+ `test.q` fixtures) covers scalars and their types, policy-free strings, quoted keys,
-quote-aware comments, one-level sections, arrays (int/string/empty), the `\n`/`\t`/`\"` escapes,
+quote-aware comments, one-level sections (including a file that starts with one), arrays (int/string/empty), the `\n`/`\t`/`\"` escapes,
 blank/comment-only input, a missing `=` signalling, `parsefile` (present + missing file), and
 `getapimeta`. TOML text lives in `test.q` as q string literals (cleaner than CSV-escaping the quotes
 inline). Runs from the repo root (`test.q` is loaded relative).

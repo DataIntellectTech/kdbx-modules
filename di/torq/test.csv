@@ -136,7 +136,7 @@ run,0,0,q,"system ""rm -rf "",APPBASE,""/passwords""",1,,remove the password fil
 
 comment,,,,,,,-stoponerror - torqx_init.q run as a script and under QINIT against a proctype whose init errors
 run,0,0,q,bstop:launchbroken[`script;" -stoponerror"],1,,script run with -stoponerror and stdin </dev/null
-true,0,0,q,1=bstop 0,1,,script run + -stoponerror stops at the error: exits 1 (end of stdin at the q)) prompt) and not 3
+true,0,0,q,1=bstop 0,1,,script run with -stoponerror exits 1 and not 3 (the trap was skipped)
 true,0,0,q,"any (bstop 1) like ""*brokenproc.q:*""",1,,script run + -stoponerror: the output contains the failing file:line
 run,0,0,q,"bnoflag:launchbroken[`script;""""]",1,,script run without the flag
 true,0,0,q,3=bnoflag 0,1,,no flag: an init error still exits 3

@@ -213,8 +213,8 @@ an extra call after `init` that hdb processes don't. Skipped entirely if
 > and to attach to an event nobody owns. That is an open design question for `di.torq.handlers`,
 > not something implemented here.
 
-Off by default. A process opts in with a `[querylog]` section in its `.toml` settings. Flat `.q`
-settings files can't express a section, which is the same restriction `[logroll]` has.
+Off by default. A process opts in with a `[querylog]` section in its `.toml` settings. A flat `.q`
+settings file can express a section too, as a dict value, as `[logroll]` does in `settings/default.q`.
 
 ```toml
 [querylog]
@@ -337,6 +337,17 @@ evals its start line: quotes group words and `${VARS}` expand, e.g. `-schemafile
 An unquoted `${VAR}` holding a space splits into two words, so quote one that might: `"${TORQXAPPHOME}/x"`.
 They come before any arguments given to `torqx.sh` itself, so don't give the same flag in both, and
 `export-systemd` writes them into the unit.
+
+An init error is logged with its stack trace and the process exits 3. To stop at the error instead, with a
+`q))` prompt at the failing line, run the launcher as a script with `-stoponerror`:
+
+```
+q $TORQXHOME/di/torq/bin/torqx_init.q -proctype hdb -procname hdb1 -stoponerror
+```
+
+`-stoponerror` is a reserved flag, not a config override. It only takes effect when `torqx_init.q` is run as a
+script. Under QINIT (the `torqx` alias and `torqx.sh`) it is ignored: the launcher prints a warning with the script
+command above and keeps the trap (exit 3).
 
 ### Dev mode (tmux)
 

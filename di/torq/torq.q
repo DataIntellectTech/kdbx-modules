@@ -267,7 +267,7 @@ initzpsignore:{[config]
   }
 
 / launcher and identity flags parsed from the command line, not config settings
-reservedflags:`proctype`procname`parentproctype`torqxstackid`p`norun;
+reservedflags:`proctype`procname`parentproctype`torqxstackid`p`norun`stoponerror;
 
 / the config-override params from a parsed command-line opt dict (.Q.opt .z.x), without the reserved flags
 clioverrideparams:{[cmdlineopts] (key[cmdlineopts] except reservedflags)#cmdlineopts}

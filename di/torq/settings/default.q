@@ -1,4 +1,4 @@
-/ built-in framework defaults: the servers, subscriptions, clienttracking and heartbeat settings
+/ built-in framework defaults: the servers, subscriptions, clienttracking, heartbeat and logroll settings
 
 / discovery - off unless the app turns it on
 discoveryregister:0b                / register with the discovery service
@@ -42,3 +42,6 @@ heartbeatwarningtolerance:1.5           / warning after this many publish interv
 heartbeaterrortolerance:2f              / error after this many publish intervals without a heartbeat
 heartbeatsubscribetypes:`symbol$()      / proctypes to subscribe to heartbeats from; `ALL for all
 heartbeatexcludetypes:`tickerplant`chainedtp`segmentedtp`segmentedchainedtp / proctypes never subscribed to: they publish no heartbeats
+
+/ log rolling
+logroll:enlist[`enabled]!enlist 0b      / redirect output to log files; off unless an app turns it on

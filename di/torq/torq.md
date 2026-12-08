@@ -88,12 +88,12 @@ expects.
 
 A built-in registry maps proctype → module name, `` `x → `di.torq.proc.x `` for each of `hdb`,
 `tickerplant`, `rdb`, `wdb`, `gateway`, `idb`, `segmentedtp`, `chainedtp`, `housekeeping`, `discovery`,
-`tickerlogreplay`, `compression`, `filealerter` and `reporter`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp` and resolves the
+`tickerlogreplay`, `compression`, `filealerter`, `reporter` and `monitor`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp` and resolves the
 `segmentedtp` settings tier (builtin and app root alike); its chained behaviour comes from the instance's own
 settings, e.g. `sctp1.toml`, as any other per-instance distinction does:
 
 ```q
-builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter`reporter!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
+builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter`reporter`monitor!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
 ```
 
 If `proctype` is in `builtin`, `startbuiltin` `use`-loads that module and calls its

@@ -48,9 +48,17 @@ true,0,0,q,"any calls[`msg] like ""*handle 8:*""",1,,only the unsubscribed rdb h
 true,0,0,q,"not any calls[`msg] like ""*handle 9:*""",1,,proctypes outside CONNECTIONS are skipped
 run,0,0,q,"@[M;`CONNECTIONS;:;`ALL];.servers.connectcustom ([]w:enlist 9i;proctype:`hdb)",1,,connectcustom with `ALL
 true,0,0,q,"any calls[`msg] like ""*handle 9:*""",1,,`ALL subscribes to every proctype
+run,0,0,q,"`calls set 0#calls;.servers.connectcustom ([]w:10 11i;proctype:`segmentedtp`tickerplant)",1,,connectcustom with `ALL and only excluded types
+true,0,0,q,"not any calls[`msg] like ""*handle 1[01]:*""",1,,excluded types are not subscribed to under `ALL
+true,0,0,q,"10 11i~CCROWS`w",1,,excluded types still reach the wrapped connectcustom
+run,0,0,q,"`calls set 0#calls;.servers.getservers:{[a;b;c;d;e] ([]w:12 13i;proctype:`chainedtp`rdb)};ms[`getheartbeats][`ALL]",1,,getheartbeats with an excluded and a wanted type
+true,0,0,q,"(any calls[`msg] like ""*handle 13:*"") and not any calls[`msg] like ""*handle 12:*""",1,,getheartbeats skips excluded types
 run,0,0,q,@[M;`subscribedhandles;:;0 0Ni],1,,reset subscribed handles
 run,0,0,q,"hbinit enlist[`heartbeatsubscribetypes]!enlist (""rdb"";""hdb"")",1,,subscribe types given as strings
 true,0,0,q,"`rdb`hdb~ms`CONNECTIONS",1,,string subscribe types become symbols
+true,0,0,q,"`tickerplant`chainedtp`segmentedtp`segmentedchainedtp~ms`excludetypes",1,,the default excludes the tickerplant types
+run,0,0,q,"hbinit enlist[`heartbeatexcludetypes]!enlist (""rdb"";""hdb"")",1,,exclude types given as strings
+true,0,0,q,"`rdb`hdb~ms`excludetypes",1,,string exclude types become symbols
 run,0,0,q,"hbinit enlist[`heartbeatsubscribetypes]!enlist ""ALL"";ms[`connectcustom][{x};([]w:enlist 9i;proctype:`hdb)]",1,,ALL given as a string
 true,0,0,q,"any calls[`msg] like ""*handle 9:*""",1,,"ALL as a string subscribes to every proctype"
 run,0,0,q,@[M;`subscribedhandles;:;0 0Ni],1,,reset subscribed handles

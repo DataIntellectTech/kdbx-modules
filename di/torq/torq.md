@@ -88,12 +88,12 @@ expects.
 
 A built-in registry maps proctype → module name, `` `x → `di.torq.proc.x `` for each of `hdb`,
 `tickerplant`, `rdb`, `wdb`, `gateway`, `idb`, `segmentedtp`, `chainedtp`, `housekeeping`, `discovery`,
-`tickerlogreplay`, `compression` and `filealerter`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp` and resolves the
+`tickerlogreplay`, `compression`, `filealerter`, `reporter` and `monitor`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp` and resolves the
 `segmentedtp` settings tier (builtin and app root alike); its chained behaviour comes from the instance's own
 settings, e.g. `sctp1.toml`, as any other per-instance distinction does:
 
 ```q
-builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
+builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter`reporter`monitor!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
 ```
 
 If `proctype` is in `builtin`, `startbuiltin` `use`-loads that module and calls its
@@ -275,6 +275,13 @@ so a tickerplant records connections only and its `.z.ps` stays unwrapped. An ap
 section **replaces the whole builtin section, not just the keys it sets**. An app that adds
 `[clients]` to a tickerplant for any reason (to change `RETAIN`, say) must restate
 `opencloseonly = true`, or the tickerplant's publish path goes back through client tracking.
+
+### Report checks
+
+Before app code loads, `di.torq.init` publishes `di.torq.checks` at root as `.checks.*` on every process, as
+TorQ's `code/common/monitoringchecks.q` was, so a reporter query such as `.checks.memorycheck[2000000000]`
+runs on the process it targets. App code can redefine any `.checks.*` function and its version wins. See
+`di/torq/checks/checks.md`.
 
 ## Usage
 

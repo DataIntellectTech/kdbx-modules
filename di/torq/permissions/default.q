@@ -45,6 +45,9 @@ pm[`grantfunction][`.dataaccess.shardresult;`systemuser;{1b}];
 pm[`grantfunction][`.dataaccess.sharderror;`systemuser;{1b}];
 pm[`grantfunction][`.pm.execas;`systemuser;{1b}];
 
+/ --- monitor: checked processes post each result back on the monitor's own handle ---
+pm[`grantfunction][`checkresulthandler;`systemuser;{1b}];
+
 / --- end of day: the wdb drives the hdb, idb, rdb and sort workers ---
 pm[`grantfunction][`.hdb.reload;`systemuser;{1b}];
 pm[`grantfunction][`.idb.intradayreload;`systemuser;{1b}];
@@ -54,6 +57,10 @@ pm[`grantfunction][`.merge.syncpartsizes;`systemuser;{1b}];
 pm[`grantfunction][`.merge.clearpartsizes;`systemuser;{1b}];
 pm[`grantfunction][`endofday;`systemuser;{1b}];
 pm[`grantfunction][`reload;`systemuser;{1b}];
+
+/ --- reporter: queried processes and the gateway post each result back on the reporter's own handle ---
+pm[`grantfunction][`postback;`systemuser;{1b}];
+pm[`grantfunction][`gwpostback;`systemuser;{1b}];
 
 / --- housekeeping, log rolling, process control ---
 pm[`grantfunction][`.housekeeping.runjobs;`systemuser;{1b}];

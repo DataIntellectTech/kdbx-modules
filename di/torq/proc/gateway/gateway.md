@@ -25,7 +25,7 @@ so di.torq.proc.gateway passes the injected `log` straight through (no adapter, 
 
 ```toml
 backendtypes = "rdb hdb"   # proctype(s) to connect to and route queries across (default `rdb`hdb)
-synccallsallowed = false   # allow deferred-sync execquery (passed to di.asyncdispatch)
+synccallsallowed = false   # allow syncexec/syncexecj (deferred-sync execquery, passed to di.asyncdispatch)
 errorprefix = "error: "    # prefix on error strings returned to clients
 ```
 
@@ -36,6 +36,10 @@ errorprefix = "error: "    # prefix on error strings returned to clients
   `neg[h](`.gw.asyncexec;query;`rdb`hdb); h[]`.
 - `.gw.asyncexecjpt[query;servertypes;join;postback;timeout]` — full control: custom join function,
   postback wrapper (`()` for none), and per-query timeout.
+- `.gw.syncexec[query;servertypes]` — run `query` on one backend of each servertype, `raze` the
+  results, reply to the client. Synchronous: the client does
+  `h(`.gw.syncexec;query;`rdb`hdb)`. Needs `synccallsallowed = true`.
+- `.gw.syncexecj[query;servertypes;join]` — as `syncexec`, with a custom join function.
 - `.gw.getdata[dict]` — di.dataaccess's `getdata`: one dict (`tablename`, `starttime`, `endtime`, plus optional
   `grouping`, `aggregations`, `columns`, `filters`, `ordering`, `sublist`; see di.dataaccess). Behind the EOD reload
   gate like `asyncexec`; a malformed dict skips the gate and is answered with its input error.
@@ -50,7 +54,7 @@ di.serverselect — see the scope note). `query` is any value passed to `value` 
 The wdb calls `(`.gw.reload;`reloadstart)` before moving its partition into the hdb and
 `(`.gw.reload;`reloadend)` after the hdb/rdb have reloaded (di.torq.proc.wdb's `informgateway` already sends
 these — building this module makes that loop live). While gated, a new query spanning more than one server type
-(`asyncexec`, `asyncexecjpt`, or a `getdata` whose range covers more than one partition; one helper, `ineod`, as
+(`asyncexec`, `asyncexecjpt`, `syncexec`, `syncexecj`, or a `getdata` whose range covers more than one partition; one helper, `ineod`, as
 TorQ's `checkeod`) is rejected with a retry message so none straddle the rdb-drop / hdb-reload window, while a
 single-type query runs, as legacy. Legacy also holds multi-type async queries until `reloadend` and errors those
 in flight at `reloadstart`; the port does not (backlog); `reloadend` clears the gate and
@@ -81,13 +85,13 @@ refreshes the backend registry.
 - **No per-backend query serialisation.** With the server source pointed at di.serverselect (which
   has no `inuse` state), asyncdispatch doesn't hold one-query-per-backend. Fine for POC volumes;
   backends serialise internally.
-- **Deferred:** di.dataaccess (typed `getdata` + map-reduce date-splitting), pure-synchronous
-  `syncexec`, permissions, kxdash. **Removed:** finspace.
+- **Deferred:** permissions, kxdash. **Removed:** finspace.
 
 ## Testing
 
 `test.csv` (k4unit) covers the dependency contract (init errors without log/timer/handlers) and the
-export surface. The full client → gateway → scatter-gather → rdb+hdb → join → reply flow (and the
+export surface, and drives a real gateway with two backends for the EOD reload gate and the
+`syncexec`/`syncexecj` replies. The full client → gateway → scatter-gather → rdb+hdb → join → reply flow (and the
 EOD reload gate with the wdb) is proven in the **TorqX-POC end-to-end**
 (`torqx.sh start tickerplant1 hdb feed1 rdb1 wdb1 gateway1`).
 

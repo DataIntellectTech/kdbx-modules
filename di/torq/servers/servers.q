@@ -192,6 +192,8 @@ removerows:{[rows]
 
 / Create some connections and optionally connect to them
 register:{[connectiontab;proc;connect]
+  / this process's own row is skipped - process.csv and discovery both list it, and dialling it only times out
+  connectiontab:select from connectiontab where not (proctype=.z.m.self`proctype)&procname=.z.m.self`procname;
   {addnthawc[x`procname;x`proctype;x`hpup;()!();0Ni;0b]}each distinct select from connectiontab where proctype=proc;
   if[connect;
     $[`discovery=proc;retrydiscovery[];retry[]]]};
@@ -390,7 +392,7 @@ attributematch:{[req;avail]
     select procname,proctype,lastp,w,hpup,attributes,attribmatch:.z.m.attributematch[req]each attributes from r where alive}
 
 / root, for .sub: run on (re)connected SERVERS rows
-.servers.connectcustom:@[value;`.servers.connectcustom;{[connectedrows]}];
+.servers.connectcustom:@[value;`.servers.connectcustom;{{[connectedrows]}}];
 / addprocs' hook for bespoke extensions when adding processes
 .servers.addprocscustom:@[value;`.servers.addprocscustom;{{[connectiontab;procs]}}];
 

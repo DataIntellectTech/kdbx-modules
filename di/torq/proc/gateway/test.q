@@ -43,11 +43,13 @@ fireconnectcustom:{[] (value `.servers.connectcustom) BACKENDS; }
 GWDIR:"/tmp/di_gw_k4unit_",string .z.i;
 GWQ:first system "readlink -f /proc/",(string .z.i),"/exe";
 GWREPLIES:();
+/ wait up to 5 seconds for file f to appear
+gwwait:{[f] {[f;x] system "sleep 0.05"; x+1}[f]/[{[f;x] (x<100) and ()~key f}[f];0];};
 / start a q on an OS-assigned port (-p 0W); wait for its <name>.port file and return the port
 gwspawn:{[script;name]
   pf:GWDIR,"/",name,".port";
   system GWQ," ",GWDIR,"/",script," -p 0W -q </dev/null >",GWDIR,"/",name,".log 2>&1 &";
-  {[pf;x] system "sleep 0.05"; x+1}[pf]/[{[pf;x] (x<100) and ()~key hsym`$pf}[pf];0];
+  gwwait hsym`$pf;
   if[()~key hsym`$pf;'"test: ",name," did not start (see ",GWDIR,"/",name,".log)"];
   "J"$first read0 hsym`$pf};
 / the port and identity line each spawned q writes once it is listening
@@ -66,6 +68,7 @@ startgwfixture:{[]
     "gw:use`di.torq.proc.gateway; gw.init[`backendtypes`synccallsallowed!(`rdb`hdb;1b);`log`timer`handlers`servers!(lg;td;hd;svc)];";
     gwportline "gw");
   gp:gwspawn["gw.q";"gw"];
+  `GWPORT set gp;
   `GWH set hopen `$":localhost:",string gp;
   `GWBH set {hopen `$":localhost:",string x} each bp;
   / the listeners are the processes this fixture spawned
@@ -94,6 +97,17 @@ gwsync:{[m]
   {x"SENT:0"} each GWBH;
   r:@[GWH;m;{(`err;x)}];
   `res`sent!(r;{x"SENT"} each GWBH)};
+/ a sync call from a separate background q client, so a call held by the gateway does not block the tests; gwbgresult reads its reply
+gwsyncbg:{[name;m]
+  (hsym`$GWDIR,"/",name,".q") 0: ("h:hopen ",(string GWPORT),";";"r:@[h;",(-3!m),";{(`err;x)}];";"(hsym`$\"",GWDIR,"/",name,".res\") set r;";"exit 0;");
+  system GWQ," ",GWDIR,"/",name,".q -q </dev/null >",GWDIR,"/",name,".log 2>&1 &";
+  system "sleep 1";
+  };
+gwbgresult:{[name] gwwait f:hsym`$GWDIR,"/",name,".res"; get f};
+/ a getdata from a second connection that closes while the gateway holds it
+gwgetclose:{[d] h:hopen GWPORT; neg[h](`.gw.getdata;d); h""; hclose h; system "sleep 0.2";};
+/ the gateway's partitions as they are just after midnight: the rdb still holds yesterday
+gwaftermidnight:{[] GWH".m.di.0torq.0proc.0gateway.partitions:([]servertype:`rdb`hdb;coverfrom:(`timestamp$.z.d-1;-0Wp);coverto:(0Wp;-1+`timestamp$.z.d-1))";};
 stopgwfixture:{[]
   {@[{neg[x]"exit 0";neg[x][]};x;()]} each GWH,GWBH;
   system "sleep 0.3"; system "rm -rf ",GWDIR;

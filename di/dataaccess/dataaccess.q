@@ -185,18 +185,18 @@ checksync:{[ctx;sync]
   };
 
 / reply empty when nothing covers the range, honouring postback and sync
-replyempty:{[postback;sync;empty]
+replyempty:{[clienth;postback;sync;empty]
   tosend:$[()~postback;empty;postback,enlist empty];
-  $[sync;@[-30!;(.z.w;0b;empty);{}];@[neg .z.w;tosend;()]];
+  $[sync;@[-30!;(clienth;0b;empty);{}];@[neg clienth;tosend;()]];
   .z.m.requestid:1+.z.m.requestid;
   };
 
 normpostback:{[postback] $[11h=abs type postback;(),postback;postback]};
 
 / the one-row request table as an enlisted dict; recombine is (by;aggs;joinfn)
-newrequest:{[reqid;nshards;mode;recombine;postback;timeout;sync]
+newrequest:{[clienth;reqid;nshards;mode;recombine;postback;timeout;sync]
   enlist `requestid`time`clienth`remaining`mode`by`aggs`joinfn`postback`timeout`returntime`error`sync!
-    (reqid;.z.m.cp[];.z.w;nshards;mode;recombine 0;recombine 1;recombine 2;postback;timeout;0Np;0b;sync)
+    (reqid;.z.m.cp[];clienth;nshards;mode;recombine 0;recombine 1;recombine 2;postback;timeout;0Np;0b;sync)
   };
 
 / --- input checks for the dict getdata takes ---
@@ -291,17 +291,18 @@ checkinputs:{[d]
   :`tablename`starttime`endtime`grouping`aggregations`columns`filters`ordering`rowlimit!(d`tablename;st;et;g;a;c;f;o;`long$getopt[d;`sublist;0Nj]);
   };
 
-replyerror:{[postback;sync;msg]
+replyerror:{[clienth;postback;sync;msg]
   / answer a rejected request: an async caller gets the error as a reply (postback honoured); a sync caller, whose
   / reply checksync has already deferred, gets it as a deferred error response
   .z.m.log[`error][`getdata;msg];
-  if[sync;:@[-30!;(.z.w;1b;errorprefix,msg);{}]];
-  @[neg .z.w;$[()~postback;errorprefix,msg;postback,enlist errorprefix,msg];()];
+  if[sync;:@[-30!;(clienth;1b;errorprefix,msg);{}]];
+  @[neg clienth;$[()~postback;errorprefix,msg;postback,enlist errorprefix,msg];()];
   };
 
 / --- public API ---
 
-getdatafull:{[dict;postback;timeout;sync]
+getdatato:{[clienth;dict;postback;timeout;sync]
+  / getdatafull answering clienth, not .z.w, e.g. replaying a request held by the gateway; a sync caller has already deferred
   / dict:     tablename, starttime, endtime; optional grouping, aggregations, columns, filters, ordering, sublist (see checkinputs).
   /           grouping: symbol list (`date normalised per backend). aggregations: an (out;fn;incol) triple or a list of them,
   /           e.g. ((`cnt;`count;`i);(`vol;`sum;`size)), fn in `count`sum`min`max`avg`wavg`vwap; none gives a plain row select.
@@ -309,26 +310,32 @@ getdatafull:{[dict;postback;timeout;sync]
   / timeout:  per-shard dispatch timeout (0Wn for none).
   / sync:     1b to answer the caller via a deferred (-30!) response; needs `synccallsallowed.
   if[not `log in key .z.m;'"di.dataaccess: init must be called before getdata"];
-  checksync[`getdata;sync];
   postback:normpostback postback;
+  if[sync and not .z.m.synccallsallowed;:replyerror[clienth;postback;sync;"synchronous calls are not allowed"]];
   r:@[{(1b;checkinputs x)};dict;{(0b;x)}];
-  if[not first r;:replyerror[postback;sync;last r]];
+  if[not first r;:replyerror[clienth;postback;sync;last r]];
   d:last r;
   by:d`grouping;
   aggs:d`aggregations;
   aggd:$[0=count aggs;()!();(aggs[;0])!flip(aggs[;1];aggs[;2])];  / outcol!(fn;incol)
   shards:getrouting[d`starttime;d`endtime];
-  if[0=count shards; :replyempty[postback;sync;()]];            / nothing covers the range -> empty
+  if[0=count shards; :replyempty[clienth;postback;sync;()]];            / nothing covers the range -> empty
   qs:buildshardquery[;d`tablename;by;aggd;;;.z.m.timecolumn;.z.m.partitioncolumn]'[shards`servertype;shards`rangestart;shards`rangeend];
   qs:addoptions[;.z.m.timecolumn;.z.m.partitioncolumn;d`columns;d`filters;]'[shards`servertype;qs];
   shards:shards,'flip(enlist`shardquery)!enlist qs;
   reqid:.z.m.requestid;
   / upsert as an enlisted dict
-  .z.m.requests:.z.m.requests upsert newrequest[reqid;count shards;`getdata;(by;aggd;());postback;timeout;sync];
+  .z.m.requests:.z.m.requests upsert newrequest[clienth;reqid;count shards;`getdata;(by;aggd;());postback;timeout;sync];
   .z.m.requests:update ordering:enlist d`ordering, rowlimit:d`rowlimit from .z.m.requests where requestid=reqid;
   .z.m.shardresults[reqid]:();
   submitshards[reqid;shards;timeout];
   .z.m.requestid:1+.z.m.requestid;
+  };
+
+/ getdatato answering the caller; a sync request is deferred here
+getdatafull:{[dict;postback;timeout;sync]
+  checksync[`getdata;sync];
+  :getdatato[.z.w;dict;postback;timeout;sync];
   };
 
 / getdatafull with no postback, no timeout, async; defined after getdatafull
@@ -343,15 +350,22 @@ execquery:{[query;starttime;endtime;joinfn;postback;timeout;sync]
   checksync[`execquery;sync];
   postback:normpostback postback;
   shards:getrouting[starttime;endtime];
-  if[0=count shards; :replyempty[postback;sync;enlist[]]];
+  if[0=count shards; :replyempty[.z.w;postback;sync;enlist[]]];
   qs:buildstringshardquery[query;;]'[shards`rangestart;shards`rangeend];
   shards:shards,'flip(enlist`shardquery)!enlist qs;
   reqid:.z.m.requestid;
   / by is an empty symbol vector so the general by column is not typed by the first row
-  .z.m.requests:.z.m.requests upsert newrequest[reqid;count shards;`execquery;(`$();()!();joinfn);postback;timeout;sync];
+  .z.m.requests:.z.m.requests upsert newrequest[.z.w;reqid;count shards;`execquery;(`$();()!();joinfn);postback;timeout;sync];
   .z.m.shardresults[reqid]:();
   submitshards[reqid;shards;timeout];
   .z.m.requestid:1+.z.m.requestid;
+  };
+
+/ error every open request with more than one shard, e.g. at an eod reload; late shards are then dropped
+erroropen:{[msg]
+  ids:exec requestid from .z.m.requests where null returntime, 1<remaining+count each .z.m.shardresults requestid;
+  sendreply[;errorprefix,msg;0b] each ids;
+  finishrequest[;1b] each ids;
   };
 
 removerequests:{[age]

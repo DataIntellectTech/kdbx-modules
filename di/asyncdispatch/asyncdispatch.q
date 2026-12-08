@@ -26,11 +26,15 @@ errorcallback:`addservererror;
 // reply formatting; sync errors are signalled
 formatresponse:{[status;sync;result]$[not[status]and sync;'result;result]};
 
+// hold predicate on a queued query's servertypes - 1b leaves it queued, e.g. through an eod reload
+holdfn:{[st] 0b};
+
 // scheduling strategy - pick oldest FIFO-eligible query by default
 getnextqueryid:{
   avail:exec distinct servertype from availableservers 1b;
   // unkeyed so runnextquery can take queryid via first
-  runnable:0!select from .z.m.queryqueue where null returntime, not queryid in key .z.m.results, {all x in y}[;avail] each servertype;
+  runnable:0!select from .z.m.queryqueue
+    where null returntime, not queryid in key .z.m.results, {all x in y}[;avail] each servertype, not .z.m.holdfn each servertype;
   1 sublist select from runnable where time=min time
   };
 
@@ -170,6 +174,24 @@ setavailableservers:{[f]
   .z.m.availableservers:f;
   };
 
+setholdfn:{[f]
+  // hold queued queries whose servertypes satisfy f until runqueued - applies to the default getnextqueryid
+  .z.m.holdfn:f;
+  };
+
+runqueued:{[]
+  // dispatch every eligible queued query, e.g. those held through an eod reload
+  {0<x}{runnextquery[];count getnextqueryid[]}/1;
+  };
+
+errorinflight:{[f;msg]
+  // error the in-flight queries whose servertypes satisfy f, e.g. at an eod reload; late backend replies are dropped
+  qids:exec queryid from .z.m.queryqueue where queryid in key .z.m.results, f each servertype;
+  if[count qids;.z.m.logwarn[`asyncdispatch;msg,": ",", " sv string qids]];
+  sendclientreply[;errorprefix,msg;0b] each qids;
+  finishquery[qids;1b];
+  };
+
 setgetnextqueryid:{[f]
   // inject a priority or custom scheduling strategy
   .z.m.getnextqueryid:f;
@@ -219,14 +241,14 @@ removeclienthandle:{[h]
   };
 
 addserverresult:{[qid;data]
-  // fill one result slot; once all are filled, join and reply
-  if[not qid in key results;:()];
+  // fill one result slot; once all are filled, join and reply; a late reply to a finished query still frees its server
+  update inuse:0b from .z.M.servers where handle in .z.w;
+  if[not qid in key results;:runnextquery[]];
   slots:results[qid;1];
   // servertype of the responding handle, from this query's dispatch record
   st:first where .z.w=slots[;0];
   slots[st]:(.z.w;data;1b);
   results[qid]:(results[qid;0];slots);
-  update inuse:0b from .z.M.servers where handle in .z.w;
   runnextquery[];
   if[not qid in key results;:()];
   vals:value results[qid;1];

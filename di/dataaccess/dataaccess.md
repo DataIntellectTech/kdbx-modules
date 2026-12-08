@@ -80,6 +80,13 @@ hdb = before today) and **refreshes it at rollover** by calling `setpartitions[p
 `reloadend` handler — after the wdb has moved the just-ended day's partition into the hdb, `.z.d`
 has advanced, so the rolled day now correctly routes to the hdb instead of the rdb (which dropped it).
 
+## `getdatato[clienth; dict; postback; timeout; sync]` and `erroropen[msg]`
+
+`getdatato` is `getdatafull` answering `clienth` rather than `.z.w`, for a caller replaying a request later (the
+gateway, holding a getdata through an EOD reload). A sync caller must already have deferred its reply with `-30!`.
+`erroropen` sends `msg` as an error to every open request with more than one shard and finishes it, e.g. at an EOD
+`reloadstart`. Late shard results are dropped.
+
 ## `setpartitions[parts]`
 
 Swap the routing coverage table at runtime (same-shape table as above; columns validated). Published

@@ -27,20 +27,28 @@ registerbackends:{[]
     .z.m.log[`info][`gateway;"registered ",(string count ct)," backend server(s): ",", " sv string exec distinct proctype from ct]];
   }
 
-/ during an eod reload, reject a query spanning more than one server type with an error reply and return 1b
-ineod:{[types] r:.z.m.eod and 1<count distinct types; if[r;@[neg .z.w;.z.m.errorprefix,"gateway in eod reload - retry shortly";()]]; r}
+/ during an eod reload, hold a getdata whose range covers more than one partition or reads the rdb before today (the day being moved)
+holdgetdata:{[dict]
+  types:exec servertype from .z.m.partitions where coverfrom<=dict`endtime,coverto>=dict`starttime;
+  :.z.m.eod and (1<count distinct types) or (`rdb in types) and dict[`starttime]<`timestamp$.z.d;
+  };
 
-/ client entry point .gw.getdata: di.dataaccess's getdata, which takes one dict, behind the reload rule typed by the partitions the range covers;
-/ a malformed dict has no servertypes, so it passes through for dataaccess to answer with its input error.
-/ A sync caller (as syncexecj) is answered with a deferred reply, so its rejections are sent with -30!
+/ client entry point .gw.getdata: di.dataaccess's getdata, which takes one dict, held through an eod reload by holdgetdata;
+/ a malformed dict is never held, so dataaccess answers it with its input error.
+/ A sync caller (as syncexecj) is answered with a deferred reply, so its errors are sent with -30!
 getdata:{[dict]
   sync:@[{-30!x;1b};(::);0b];
-  types:@[{exec servertype from .z.m.partitions where coverfrom<=x`endtime,coverto>=x`starttime};dict;()];
-  if[not sync;if[ineod types;:()];:(.z.m.da`getdata)[dict]];
-  .[{[d;t]
-    if[.z.m.eod and 1<count distinct t;'"gateway in eod reload - retry shortly"];
-    (.z.m.da`getdatafull)[d;();0Wn;1b]};
-    (dict;types);{[h;p;e] -30!(h;1b;p,e)}[.z.w;.z.m.errorprefix]]}
+  if[@[holdgetdata;dict;0b];:.z.m.held,:enlist(.z.w;sync;dict)];
+  if[not sync;:(.z.m.da`getdata)[dict]];
+  @[(.z.m.da`getdatafull)[;();0Wn;1b];dict;{[h;p;e] -30!(h;1b;p,e)}[.z.w;.z.m.errorprefix]]}
+
+/ answer a held getdata at reloadend, routed on the new partitions; an unexpected error is sent to the client
+release:{[h;sync;dict]
+  .[(.z.m.da`getdatato)[h;;();0Wn;];(dict;sync);{[h;sync;e] e:.z.m.errorprefix,e; $[sync;@[-30!;(h;1b;e);{}];@[neg h;e;()]]}[h;sync]];
+  };
+
+/ drop the getdata requests held for a client that has disconnected
+dropheld:{[wh] .z.m.held:.z.m.held where not wh=first each .z.m.held;};
 
 / --- permission hooks (di.permissions) ---------------------------------------------------
 / di.permissions publishes .pm.allowed and .pm.execas at root when it is loaded and enabled.
@@ -65,7 +73,6 @@ checkpermissioned:{[]
 
 / client entry point .gw.asyncexecjpt: join, postback and timeout; errors become a reply to the client
 asyncexecjpt:{[query;servertype;join;postback;timeout]
-  if[ineod @[resolvetypes;servertype;()];:()];
   u:.z.u;
   if[.z.m.permissioned;
     if[not permitted[u;query];
@@ -88,7 +95,6 @@ syncexecj:{[query;servertype;join]
   if[not @[{-30!x;1b};(::);0b];@[neg .z.w;.z.m.errorprefix,"Incorrect function used: syncexec";()];:()];
   / the reply is deferred from here, so errors are sent with -30!
   .[{[u;q;s;j]
-    if[.z.m.eod and 1<count distinct @[resolvetypes;s;()];'.z.m.errorprefix,"gateway in eod reload - retry shortly"];
     if[.z.m.permissioned and not permitted[u;q];'.z.m.errorprefix,"user is not permissioned to run this query from the gateway"];
     (.z.m.ad`execquery)[$[.z.m.permissioned;execas[q;u];q];resolvetypes s;j;();0Wn;1b]};
     (.z.u;query;servertype;join);{[h;e] -30!(h;1b;e)}[.z.w]]}
@@ -96,14 +102,30 @@ syncexecj:{[query;servertype;join]
 / client entry point .gw.syncexec: raze results
 syncexec:syncexecj[;;raze]
 
-/ eod reload gate .gw.reload: reloadstart rejects multi-type queries; reloadend lifts it and refreshes the
-/ backend registry and partitions
+/ eod reload start: hold multi-type queries until reloadend and error those in flight, as TorQ
+reloadstart:{[]
+  .z.m.eod:1b;
+  m:"query did not return prior to eod reload";
+  (.z.m.ad`errorinflight)[{1<count distinct x};m];
+  (.z.m.da`erroropen)[m];
+  .z.m.log[`info][`gateway;"eod reload start - holding multi-type queries until reloadend"];
+  };
+
+/ eod reload end: refresh the backend registry and partitions, then run the held queries
+reloadend:{[]
+  .z.m.eod:0b;
+  registerbackends[];
+  (.z.m.da`setpartitions)[.z.m.partitions:buildpartitions[]];
+  @[.z.m.ad`runqueued;::;{.z.m.log[`error][`gateway;"runqueued failed at reloadend: ",x]}];
+  h:.z.m.held;
+  .z.m.held:();
+  release .' h;
+  .z.m.log[`info][`gateway;"eod reload end - resuming queries, released ",string[count h]," held getdata request(s)"];
+  };
+
+/ eod reload gate .gw.reload, called by the wdb with `reloadstart or `reloadend
 reload:{[msg]
-  $[msg~`reloadstart;
-    [.z.m.eod:1b; .z.m.log[`info][`gateway;"eod reload start - rejecting multi-type queries until reloadend"]];
-   msg~`reloadend;
-    [.z.m.eod:0b; registerbackends[]; (.z.m.da`setpartitions)[.z.m.partitions:buildpartitions[]]; .z.m.log[`info][`gateway;"eod reload end - resuming queries"]];
-   .z.m.log[`warn][`gateway;"unknown .gw.reload message: ",string msg]];
+  $[msg~`reloadstart;reloadstart[];msg~`reloadend;reloadend[];.z.m.log[`warn][`gateway;"unknown .gw.reload message: ",string msg]];
   }
 
 init:{[config;deps]
@@ -117,6 +139,8 @@ init:{[config;deps]
   / independent of .pm.enabled - a gateway may be permissioned while a backend is not.
   .z.m.permissioned:$[`permissioned in key config;`boolean$config`permissioned;0b];
   .z.m.eod:0b;
+  / getdata requests held through an eod reload, as (clienth;sync;dict)
+  .z.m.held:();
 
   / di.serverselect - registry and routing
   .z.m.srvsel:use`di.serverselect;
@@ -133,6 +157,8 @@ init:{[config;deps]
   set[`.gw.addserverresult;.z.m.ad`addserverresult];
   set[`.gw.addservererror;.z.m.ad`addservererror];
   (.z.m.ad`setcallbacks)[`.gw.addserverresult;`.gw.addservererror];
+  / hold queued queries spanning more than one servertype through an eod reload, as TorQ's canberun
+  (.z.m.ad`setholdfn)[{[st] .z.m.eod and 1<count distinct st}];
 
   / di.torq.servers - connect to the backend types and register them
   .z.m.svc:deps`servers;
@@ -150,6 +176,7 @@ init:{[config;deps]
   hl:deps`handlers;
   (hl`register)[`.z.po;`;`gateway;10;{[wh] (.z.m.ad`addclientdetails)[wh]}];
   (hl`register)[`.z.pc;`;`gateway;10;{[wh] (.z.m.ad`removeserverhandle)[wh]; (.z.m.ad`removeclienthandle)[wh]; (.z.m.srvsel`setserveractive)[wh;0b]}];
+  (hl`register)[`.z.pc;`;`gatewayheld;10;dropheld];
 
   / publish the client entry points and the eod reload gate at root
   set[`.gw.asyncexec;asyncexec];

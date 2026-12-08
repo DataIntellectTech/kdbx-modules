@@ -41,8 +41,8 @@ errorprefix = "error: "    # prefix on error strings returned to clients
   `h(`.gw.syncexec;query;`rdb`hdb)`. Needs `synccallsallowed = true`.
 - `.gw.syncexecj[query;servertypes;join]` — as `syncexec`, with a custom join function.
 - `.gw.getdata[dict]` — di.dataaccess's `getdata`: one dict (`tablename`, `starttime`, `endtime`, plus optional
-  `grouping`, `aggregations`, `columns`, `filters`, `ordering`, `sublist`; see di.dataaccess). Behind the EOD reload
-  gate like `asyncexec`; a malformed dict skips the gate and is answered with its input error.
+  `grouping`, `aggregations`, `columns`, `filters`, `ordering`, `sublist`; see di.dataaccess). Held through an EOD
+  reload (below); a malformed dict is answered with its input error at once.
   Called async (or deferred-sync) it replies like `asyncexec`; called sync, `h(`.gw.getdata;dict)`, it replies like
   `syncexec` and needs `synccallsallowed = true`. It replaces the earlier five-argument form.
 
@@ -54,12 +54,21 @@ di.serverselect — see the scope note). `query` is any value passed to `value` 
 
 The wdb calls `(`.gw.reload;`reloadstart)` before moving its partition into the hdb and
 `(`.gw.reload;`reloadend)` after the hdb/rdb have reloaded (di.torq.proc.wdb's `informgateway` already sends
-these — building this module makes that loop live). While gated, a new query spanning more than one server type
-(`asyncexec`, `asyncexecjpt`, `syncexec`, `syncexecj`, or a `getdata` whose range covers more than one partition; one helper, `ineod`, as
-TorQ's `checkeod`) is rejected with a retry message so none straddle the rdb-drop / hdb-reload window, while a
-single-type query runs, as legacy. Legacy also holds multi-type async queries until `reloadend` and errors those
-in flight at `reloadstart`; the port does not (backlog); `reloadend` clears the gate and
-refreshes the backend registry.
+these — building this module makes that loop live). Between the two, as TorQ, a new query that could straddle the
+rdb-drop / hdb-reload window is **held** and answered after the reload; the client just waits:
+
+- `asyncexec`, `asyncexecjpt`, `syncexec`, `syncexecj` spanning more than one server type wait in di.asyncdispatch's
+  queue (its `setholdfn` hook, as TorQ's `canberun`). Their timeouts keep counting, and a client that disconnects is
+  cleaned up as usual.
+- `getdata` is held by the gateway before routing when its range covers more than one partition, or reads the rdb
+  before today (just after midnight the rdb still holds the day being moved). It is replayed through
+  di.dataaccess's `getdatato` on the new partitions. A malformed dict is never held; it gets its input error at once.
+- Single-type queries run during the reload, as TorQ.
+
+`reloadstart` also errors multi-type queries and getdata requests already in flight ("query did not return prior
+to eod reload"), as TorQ. `reloadend` refreshes the backend registry and partitions, then releases the held
+queries. Exec queries can't be dated, so a single-type `asyncexec` that reads yesterday from the rdb is the
+caller's concern. If the wdb dies mid-EOD, queries stay held until `.gw.reload[`reloadend]` is sent by hand.
 
 ## How it wires together (init)
 

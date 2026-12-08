@@ -292,9 +292,10 @@ checkinputs:{[d]
   };
 
 replyerror:{[postback;sync;msg]
-  / answer a rejected request: an async caller gets the error as a reply (postback honoured), a sync caller has it signalled
+  / answer a rejected request: an async caller gets the error as a reply (postback honoured); a sync caller, whose
+  / reply checksync has already deferred, gets it as a deferred error response
   .z.m.log[`error][`getdata;msg];
-  if[sync;'msg];
+  if[sync;:@[-30!;(.z.w;1b;errorprefix,msg);{}]];
   @[neg .z.w;$[()~postback;errorprefix,msg;postback,enlist errorprefix,msg];()];
   };
 

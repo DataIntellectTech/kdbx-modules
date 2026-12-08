@@ -25,7 +25,7 @@ so di.torq.proc.gateway passes the injected `log` straight through (no adapter, 
 
 ```toml
 backendtypes = "rdb hdb"   # proctype(s) to connect to and route queries across (default `rdb`hdb)
-synccallsallowed = false   # allow syncexec/syncexecj (deferred-sync execquery, passed to di.asyncdispatch)
+synccallsallowed = false   # allow syncexec/syncexecj and a sync getdata (passed to di.asyncdispatch and di.dataaccess)
 errorprefix = "error: "    # prefix on error strings returned to clients
 ```
 
@@ -43,7 +43,8 @@ errorprefix = "error: "    # prefix on error strings returned to clients
 - `.gw.getdata[dict]` — di.dataaccess's `getdata`: one dict (`tablename`, `starttime`, `endtime`, plus optional
   `grouping`, `aggregations`, `columns`, `filters`, `ordering`, `sublist`; see di.dataaccess). Behind the EOD reload
   gate like `asyncexec`; a malformed dict skips the gate and is answered with its input error.
-  It replaces the earlier five-argument form.
+  Called async (or deferred-sync) it replies like `asyncexec`; called sync, `h(`.gw.getdata;dict)`, it replies like
+  `syncexec` and needs `synccallsallowed = true`. It replaces the earlier five-argument form.
 
 `servertypes` is a **symbol list** (e.g. `` `rdb`hdb ``) or an **attribute dict** (routed via
 di.serverselect — see the scope note). `query` is any value passed to `value` on the backend

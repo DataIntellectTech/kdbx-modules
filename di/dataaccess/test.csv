@@ -164,11 +164,11 @@ true,0,0,q,"(""p""$2000.01.01;""p""$2000.01.01D23:59:59.999999999)~(.m.di.0dataa
 true,0,0,q,"(enlist`sym)~(.m.di.0dataaccess.checkinputs dq,enlist[`columns]!enlist`sym)`columns",1,,a single column becomes a list
 true,0,0,q,"1=count (.m.di.0dataaccess.checkinputs dq,enlist[`filters]!enlist(enlist`sym)!enlist(=;`AAPL))[`filters;`sym]",1,,a single filter condition is enlisted
 true,0,0,q,"1=count (.m.di.0dataaccess.checkinputs dq,enlist[`ordering]!enlist(`desc;`p))`ordering",1,,a single ordering pair becomes a list of pairs
-comment,,,,,,,"the real error reply: an async caller is answered, a sync caller has it signalled"
+comment,,,,,,,"the real error reply: an async caller is answered, a sync caller gets a deferred error response"
 run,0,0,q,.m.di.0dataaccess.replyerror:origreply;logged:(),1,,restore the real error reply and clear the log buffer
 true,0,0,q,"not `signalled~@[.m.di.0dataaccess.replyerror[();0b;];""bad"";{`signalled}]",1,,an async caller is not signalled
 true,0,0,q,any `error=logged[;0],1,,the rejection was logged through the injected logger
-fail,0,0,q,".m.di.0dataaccess.replyerror[();1b;""bad""]",1,,a sync caller has the error signalled
+true,0,0,q,"not `signalled~@[.m.di.0dataaccess.replyerror[();1b;];""bad"";{`signalled}]",1,,a sync caller is answered with a deferred response, not signalled (no client handle here)
 comment,,,,,,,ordering and sublist apply once to the merged result of two stubbed shards
 run,0,0,q,.m.di.0dataaccess.sendreply:{[reqid;result;status]sent::result},1,,capture what the client is sent
 run,0,0,q,.m.di.0dataaccess.partitions:([]servertype:`hdb`rdb;coverfrom:2#-0Wp;coverto:2#0Wp),1,,two shards cover the range

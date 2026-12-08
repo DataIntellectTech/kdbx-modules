@@ -50,7 +50,7 @@ before any aggregation. A condition is `(op;value)` or `(not;op;value)`: `= ~ <>
 columns must be in `columns`, or be grouping/aggregation names; a keyed result stays keyed.
 
 **Input checks** run before routing, with TorQ's wording. Column names are not checked (the gateway has no schemas; the backend's
-error comes back instead). A rejected request is answered `"error: <message>"` (via `postback` if given); with `sync=1b` it is signalled.
+error comes back instead). A rejected request is answered `"error: <message>"` (via `postback` if given); with `sync=1b` the caller's call signals `"error: <message>"`.
 
 ### How it normalises + map-reduces
 1. **Route** (`getrouting`): clip `[starttime;endtime]` against the `partitions` coverage table

@@ -72,6 +72,19 @@ true,0,0,q,"(enlist""error: gateway in eod reload - retry shortly"")~G10`replies
 run,0,0,q,G11:gwget `tablename`starttime!(`trade;.z.p),1,,a malformed dict during the reload
 true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G11`replies",1,,still gets its input error
 run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+comment,,,,,,,"a sync caller of getdata gets a deferred reply, and its rejections come back as errors"
+run,0,0,q,S6:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata across the rdb and hdb
+true,0,0,q,(98h=type S6`res)&(2=count S6`res)&1 1~S6`sent,1,,the table comes back as the reply to the call, one shard sent to each backend
+run,0,0,q,S7:gwsync(`.gw.getdata;`tablename`starttime!(`trade;.z.p)),1,,a sync getdata with no endtime
+true,0,0,q,"((`err;""error: Required parameters missing:endtime"")~S7`res)&0 0~S7`sent",1,,the caller is given the input error instead of being left waiting, and nothing is sent
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,S8:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata spanning both partitions during the reload
+true,0,0,q,"((`err;""error: gateway in eod reload - retry shortly"")~S8`res)&0 0~S8`sent",1,,rejected with the same message as an async caller, and nothing is sent
+run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+run,0,0,q,"GWH"".m.di.0dataaccess.synccallsallowed:0b""",1,,turn synchronous calls off in di.dataaccess
+run,0,0,q,S10:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata with synchronous calls not allowed
+true,0,0,q,"((`err;""di.dataaccess: getdata: synchronous calls are not allowed"")~S10`res)&0 0~S10`sent",1,,the caller is refused instead of being left waiting, and nothing is sent
+run,0,0,q,"GWH"".m.di.0dataaccess.synccallsallowed:1b""",1,,turn synchronous calls back on
 comment,,,,,,,synchronous entry points (deferred reply through di.asyncdispatch)
 run,0,0,q,S1:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec to the rdb and the hdb
 true,0,0,q,2 2~S1`res,1,,syncexec razes the per-backend results and returns them to the client

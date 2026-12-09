@@ -82,7 +82,8 @@ Under di.torq, `generateschemas` is queued with `.proc.addinitlist`, so it runs 
   on the next tick.
 - Server tracking stays on (TorQ's STP turns it off), so the process can register with discovery. Heartbeating is
   not wired and query logging is off unless `[querylog]` is enabled, as in TorQ's STP.
-- `segmentedchainedtp` has no subscriber cutoff (TorQ's `.subcut`): slow subscribers are not disconnected.
+- Slow subscribers are cut off by `di.subcut` (TorQ's `.subcut`), which `di.torq` wires on every process; it is
+  on by default for `segmentedchainedtp` (`di/torq/settings/segmentedchainedtp.q`) and off for `segmentedtp`, as in TorQ.
 - The first logs of a day have `seq` 0, and each period roll adds 1.
 - After an end of period, `currperiod` becomes the old `nextperiod`.
 - `period` replay returns `distinct` count and log pairs for the tables asked for; `day` replay returns every log of

@@ -1,0 +1,108 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+comment,,,,,,,setup - load module and fixture helpers
+before,0,0,q,sc:use`di.subcut,1,,load module
+before,0,0,q,"system ""l di/subcut/test.q""",1,,load fixture helpers
+comment,,,,,,,module metadata
+true,0,0,q,`init`getstate`version~key sc,1,,"exports only init, getstate and version"
+true,0,0,q,10h=type sc.version,1,,version is a string
+true,0,0,q,sc.version~first read0`:di/subcut/VERSION,1,,version matches the VERSION file
+comment,,,,,,,init - dependency and settings validation
+fail,0,0,q,sc.init[settings[()!()];(::)],1,,init rejects a non-dict deps
+fail,0,0,q,sc.init[settings[()!()];enlist[`timer]!enlist mocktimer],1,,init rejects missing log
+fail,0,0,q,sc.init[settings[()!()];enlist[`log]!enlist capdep],1,,init rejects missing timer
+run,0,0,q,"sc.init[settings[enlist[`subcutenabled]!enlist 0b];mockdeps[],enlist[`handlers]!enlist ()!()]",1,,"init ignores extra deps, as di.torq passes handlers and others"
+run,0,0,q,delete from `caplog,1,,clear the log capture
+run,0,0,q,e:@[sc.init[;mockdeps[]];`subcutenabled`subcutmaxsize`subcutcheckfreq!(1b;1;1);{x}],1,,capture the missing-settings error
+true,0,0,q,"e like ""di.subcut: missing settings: subcutbreachlimit""",1,,error names the missing setting
+true,0,0,q,0=count jobs,1,,no job added by a failed init
+comment,,,,,,,init - disabled adds no timer job
+run,0,0,q,sc.init[settings[enlist[`subcutenabled]!enlist 0b];mockdeps[]],1,,init disabled
+true,0,0,q,0=count jobs,1,,no timer job when disabled
+true,0,0,q,"logged ""subscriber cutoff disabled""",1,,logs that it is disabled
+comment,,,,,,,init - enabled adds one timer job; TOML-style values accepted; second init adds no job
+run,0,0,q,"sc.init[settings[`subcutenabled`subcutmaxsize`subcutbreachlimit`subcutcheckfreq!(""true"";""100000000"";""3"";""60"")];mockdeps[]]",1,,init enabled with TOML-style string values
+true,0,0,q,(enlist`id`period`mode!(`subcut;0D00:01;1h))~0!jobs,1,,one subcut job every minute in mode 1
+true,0,0,q,(100000000;3)~priv[]`maxsize`breachlimit,1,,settings converted to longs
+run,0,0,q,sc.init[settings[()!()];mockdeps[]],1,,init again
+true,0,0,q,1=count jobs,1,,second init adds no second job
+true,0,0,q,"logged ""timer job already added""",1,,second init logs and returns
+comment,,,,,,,breaches - pure breach counting
+true,0,0,q,(4 5i!1 1)~priv[][`breaches][(`int$())!`long$();4 5 6i!200 300 10;100],1,,first breach counts 1 per handle over the limit
+true,0,0,q,(4 5i!2 1)~priv[][`breaches][enlist[4i]!enlist 1;4 5 6i!200 300 10;100],1,,a breach in a row adds 1
+true,0,0,q,(enlist[5i]!enlist 2)~priv[][`breaches][4 5i!2 1;4 5i!10 300;100],1,,dropping under the limit resets the handle; the other carries on
+true,0,0,q,(enlist[5i]!enlist 3)~priv[][`breaches][4 5i!2 2;enlist[5i]!enlist 300;100],1,,a handle gone from .z.W drops out
+true,0,0,q,0=count priv[][`breaches][enlist[4i]!enlist 2;4 5i!10 20;100],1,,nothing over the limit gives no breaches
+true,0,0,q,0=count priv[][`breaches][enlist[4i]!enlist 2;(`int$())!`long$();100],1,,no handles gives no breaches
+true,0,0,q,0=count priv[][`breaches][(`int$())!`long$();enlist[4i]!enlist 100;100],1,,a queue of exactly maxsize is not a breach
+true,0,0,q,(enlist[4i]!enlist 1)~priv[][`breaches][(`int$())!`long$();enlist[4i]!enlist 101;100],1,,one byte over maxsize is a breach
+comment,,,,,,,raisepc - runs .z.pc when set; unset or failing .z.pc is not an error
+run,0,0,q,"system ""x .z.pc""",1,,unset .z.pc
+run,0,0,q,priv[][`raisepc] 98i,1,,raisepc with no .z.pc does not signal
+run,0,0,q,".z.pc:{[w] '""boom""}",1,,a .z.pc that fails
+run,0,0,q,priv[][`raisepc] 98i,1,,raisepc with a failing .z.pc does not signal
+true,0,0,q,"logged ""close handlers failed for handle 98: boom""",1,,the failure is logged
+run,0,0,q,.z.pc:recordpc,1,,the recording .z.pc
+run,0,0,q,priv[][`raisepc] 97i,1,,raisepc 97
+true,0,0,q,fired~enlist 97i,1,,.z.pc ran with the handle
+run,0,0,q,fired:`int$(),1,,reset the capture
+comment,,,,,,,checksubs - real slow subscriber
+run,0,0,q,p1:startpeer[]; h1:hopen p1,1,,start a fast peer
+run,0,0,q,p2:startpeer[]; h2:hopen p2,1,,start a peer to make slow
+run,0,0,q,sc.init[settings[`subcutmaxsize`subcutbreachlimit!(1000000;2)];mockdeps[]],1,,"re-init: 1MB limit, cut after 2 breaches"
+run,0,0,q,makeslow[h2;20000000],1,,block peer 2 and queue 20MB to it
+true,0,0,q,.z.W[h2]>1000000,1,,peer 2's send queue is over the limit
+true,0,0,q,.z.W[h1]<=1000000,1,,peer 1's send queue is not
+run,0,0,q,priv[][`checksubs][],1,,first check
+true,0,0,q,(enlist[h2]!enlist 1)~sc.getstate[],1,,peer 2 has one breach and peer 1 none
+true,0,0,q,h2 in key .z.W,1,,peer 2 is not cut off after one breach
+true,0,0,q,0=count fired,1,,nothing fired yet
+run,0,0,q,priv[][`checksubs][],1,,second check
+true,0,0,q,not h2 in key .z.W,1,,peer 2 is cut off after two breaches in a row
+true,0,0,q,h1 in key .z.W,1,,peer 1 stays connected
+true,0,0,q,fired~enlist h2,1,,.z.pc ran once for peer 2
+true,0,0,q,0=count sc.getstate[],1,,peer 2 dropped from the breach state
+true,0,0,q,"logged ""Cutting off subscriber on handle *""",1,,cutoff logged as in TorQ
+true,0,0,q,"logged ""*due to large buffer size at *""",1,,log gives the queued size
+comment,,,,,,,checksubs - default breach limit of 3: connected after checks 1 and 2; cut on check 3; a 4th check does nothing
+run,0,0,q,fired:`int$(),1,,reset the .z.pc capture
+run,0,0,q,sc.init[settings[enlist[`subcutmaxsize]!enlist 1000000];mockdeps[]],1,,"re-init: 1MB limit, default breach limit of 3"
+true,0,0,q,3=priv[]`breachlimit,1,,the breach limit is 3
+run,0,0,q,p4:startpeer[]; h4:hopen p4,1,,start a fourth peer
+run,0,0,q,makeslow[h4;20000000],1,,block peer 4 and queue 20MB to it
+run,0,0,q,priv[][`checksubs][],1,,check 1
+true,0,0,q,(enlist[h4]!enlist 1)~sc.getstate[],1,,check 1: peer 4 has one breach
+true,0,0,q,h4 in key .z.W,1,,check 1: peer 4 is still connected
+run,0,0,q,priv[][`checksubs][],1,,check 2
+true,0,0,q,(enlist[h4]!enlist 2)~sc.getstate[],1,,check 2: peer 4 has two breaches
+true,0,0,q,h4 in key .z.W,1,,check 2: peer 4 is still connected
+true,0,0,q,0=count fired,1,,check 2: .z.pc not run yet
+run,0,0,q,priv[][`checksubs][],1,,check 3
+true,0,0,q,not h4 in key .z.W,1,,check 3: peer 4 is cut off
+true,0,0,q,fired~enlist h4,1,,check 3: .z.pc ran once for peer 4
+true,0,0,q,0=count sc.getstate[],1,,check 3: peer 4 dropped from the breach state
+true,0,0,q,h1 in key .z.W,1,,peer 1 stayed connected throughout
+run,0,0,q,priv[][`checksubs][],1,,check 4
+true,0,0,q,fired~enlist h4,1,,check 4: .z.pc is not run again
+true,0,0,q,0=count sc.getstate[],1,,check 4: the breach state stays empty
+comment,,,,,,,checksubs - real di.torq.handlers runs the registered .z.pc handlers
+run,0,0,q,hz:use`di.torq.handlers,1,,load di.torq.handlers
+run,0,0,q,hz.init enlist[`log]!enlist capdep,1,,init di.torq.handlers
+run,0,0,q,closed:`int$(),1,,reset close capture
+run,0,0,q,"hz.register[`.z.pc;`;`testsub;0;{[w] `closed set closed,w}]",1,,"register a .z.pc observer, as a tickerplant's closesub would be"
+run,0,0,q,sc.init[settings[`subcutmaxsize`subcutbreachlimit!(1000000;2)];mockdeps[]],1,,re-init; .z.pc is now the di.torq.handlers dispatcher
+run,0,0,q,p3:startpeer[]; h3:hopen p3,1,,start a third peer
+run,0,0,q,makeslow[h3;20000000],1,,block peer 3 and queue 20MB to it
+run,0,0,q,priv[][`checksubs] each 1 2,1,,two checks
+true,0,0,q,not h3 in key .z.W,1,,peer 3 is cut off
+true,0,0,q,closed~enlist h3,1,,the registered .z.pc observer ran with peer 3's handle
+run,0,0,q,hz.remove[`.z.pc;`;`testsub],1,,tidy the observer
+comment,,,,,,,init - real di.timer schedules the job
+run,0,0,q,.m.di.0subcut.registered:0b,1,,allow init to add the job again
+run,0,0,q,tm:use`di.timer,1,,load di.timer
+run,0,0,q,tm.init enlist[`log]!enlist capdep,1,,init di.timer
+run,0,0,q,sc.init[settings[()!()];`log`timer!(capdep;enlist[`addjob]!enlist tm.addjob.custom)],1,,init with the real timer
+true,0,0,q,"(enlist`id`period`mode!(`subcut;0D00:01;1h))~select id,period,mode from 0!tm.getactivejobs[]",1,,di.timer has the subcut job every minute
+run,0,0,q,tm.deletejobs`subcut,1,,remove the job
+comment,,,,,,,teardown
+after,0,0,q,hclose h1,1,,close peer 1
+after,0,0,q,"stoppeer each p1,p2,p3,p4",1,,stop the peers

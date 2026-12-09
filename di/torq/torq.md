@@ -88,9 +88,12 @@ expects.
 
 A built-in registry maps proctype → module name, `` `x → `di.torq.proc.x `` for each of `hdb`,
 `tickerplant`, `rdb`, `wdb`, `gateway`, `idb`, `segmentedtp`, `chainedtp`, `housekeeping`, `discovery`,
-`tickerlogreplay`, `compression`, `filealerter`, `reporter` and `monitor`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp` and resolves the
-`segmentedtp` settings tier (builtin and app root alike); its chained behaviour comes from the instance's own
-settings, e.g. `sctp1.toml`, as any other per-instance distinction does:
+
+`tickerlogreplay`, `compression`, `filealerter`, `reporter` and `monitor`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp`. Its
+settings cascade is `default`, then `segmentedtp`, then its own `segmentedchainedtp` tier (builtin and app root alike),
+then the instance, as TorQ reads `segmentedchainedtickerplant.q`; the builtin `segmentedchainedtp.q` only turns on
+`subcutenabled`. With an explicit `-parentproctype` it reads that tier and `segmentedtp`'s, but not its own. Its
+chained behaviour comes from the instance's own settings, e.g. `sctp1.toml`, as any other per-instance distinction does:
 
 ```q
 builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter`reporter`monitor!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
@@ -246,6 +249,15 @@ flushinterval = 1800      # seconds between flushes (a job on the injected timer
   expression over IPC as a query string.
 - **Differences from TorQ's `.usage`:** off by default (TorQ turns it on), no
   `proctype`/`procname` columns, `.z.pi` not logged, and no daily disk-log roll.
+
+### Slow-subscriber cutoff
+
+`di.subcut` is wired on **every** process, after client tracking, and does nothing unless
+`subcutenabled` is set. As in TorQ, it is on by default only for `segmentedchainedtp`
+(`settings/segmentedchainedtp.q`). When on, a timer job checks each handle's send queue every
+`subcutcheckfreq` and closes a handle that is over `subcutmaxsize` bytes for `subcutbreachlimit`
+checks in a row, then calls `.z.pc` for it (the `di.torq.handlers` dispatcher) so the usual
+close-time cleanup runs. It is TorQ's `subscribercutoff.q`; see `di/subcut/subcut.md`.
 
 ### Client tracking and zpsignore
 

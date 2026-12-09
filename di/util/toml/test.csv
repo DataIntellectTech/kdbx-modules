@@ -65,6 +65,8 @@ fail,0,0,q,"tml.parsetoml ""x:a=5""",1,1,another non-TOML-with-= line fails (bar
 fail,0,0,q,"tml.parsetoml ""= 5""",1,1,an empty key is rejected
 true,0,0,q,"@[tml.parsetoml;""\""\"" = 1"";{x}]~""di.util.toml: empty key or section name""",1,1,a quoted empty key gets the empty-key error
 true,0,0,q,"@[tml.parsetoml;""[\""\""]\nk = 1"";{x}]~""di.util.toml: empty key or section name""",1,1,a quoted empty section name gets the empty-key error
+true,0,0,q,"@[tml.parsetoml;""\"" \"" = 1"";{x}]~""di.util.toml: empty key or section name""",1,1,a quoted key of spaces gets the empty-key error
+true,0,0,q,"@[tml.parsetoml;""[\"" \""]\nk = 1"";{x}]~""di.util.toml: empty key or section name""",1,1,a quoted section name of spaces gets the empty-key error
 fail,0,0,q,"tml.parsetoml ""a = 1\na = 2""",1,1,a duplicate key is rejected (TOML error - not silent last-wins)
 fail,0,0,q,"tml.parsetoml ""[s]\nx = 1\n[s]\ny = 2""",1,1,a duplicate section is rejected
 true,0,0,q,"1j~(tml.parsetoml ""my-key_2 = 1"")(`$""my-key_2"")",1,1,a bare key with - and _ is valid (TOML allows them)

@@ -45,8 +45,8 @@ comment,,,,,,,di.util.log positive control - exports a version
 true,0,0,q,"$[@[{use`di.util.log;1b};`;0b];.m.di.0torq.0depcheck.checkonedep[`di.util.log;""1.0.0""]~enlist ""di.util.log requires minimum version 1.0.0, found 0.1.0"";1b]",1,,di.util.log is version-checked for real (it exports 0.1.0) else a no-op pass
 
 comment,,,,,,,VERSION-file fallback - a loaded module with a VERSION file but no exported version passes
-true,0,0,q,"$[.dc.havetoml;0=count .m.di.0torq.0depcheck.checkonedep[`di.util.toml;""0.1.0""];1b]",1,,di.util.toml exports no version but ships VERSION 0.1.0 - satisfied from the file
-true,0,0,q,"$[.dc.havetoml;.m.di.0torq.0depcheck.checkonedep[`di.util.toml;""9.9.9""]~enlist ""di.util.toml requires minimum version 9.9.9, found 0.1.0"";1b]",1,,the file-sourced version is really compared - an unmeetable minimum still fails against it
+true,0,0,q,"$[.dc.havetoml;0=count .m.di.0torq.0depcheck.checkonedep[`di.util.toml;""0.1.0""];1b]",1,,di.util.toml exports no version but ships VERSION 0.1.1 - satisfied from the file
+true,0,0,q,"$[.dc.havetoml;.m.di.0torq.0depcheck.checkonedep[`di.util.toml;""9.9.9""]~enlist ""di.util.toml requires minimum version 9.9.9, found 0.1.1"";1b]",1,,the file-sourced version is really compared - an unmeetable minimum still fails against it
 
 comment,,,,,,,loaded-but-unreadable-export edge case - fabricated via namespace manipulation
 before,0,0,q,.m.di.0fakemod.something:1,1,,fabricate a loaded module whose export dict was never actually set

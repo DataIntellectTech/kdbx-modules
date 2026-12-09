@@ -10,7 +10,7 @@ stripcomment:{[l] (firstunquoted["#";l])#l};
 
 parsekey:{[raw]
   / a bare (A-Za-z0-9_-) or "quoted" key or section name as a symbol; signals if invalid
-  if[0=count raw;'"di.util.toml: empty key or section name"];
+  if[0=count unquotekey raw;'"di.util.toml: empty key or section name"];
   if[not isquoted raw;
     if["." in raw;'"di.util.toml: dotted keys/sections are not supported (quote the name if the . is literal): ",raw];
     if[not all raw in keychars;'"di.util.toml: invalid bare name (only A-Za-z0-9_- allowed; quote otherwise): ",raw]];

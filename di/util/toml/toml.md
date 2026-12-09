@@ -70,7 +70,7 @@ wrong data:
   (this is what makes most *non-TOML* lines that happen to contain `=` — a shell `export FOO=5`, a q
   `x:a=5` — fail loud instead of parsing to a bogus symbol key). Keys and section names are held to
   the *same* rule (a shared `parsekey`)
-- an **empty key or section name** (`= 5`, `[]`)
+- an **empty key or section name** (`= 5`, `[]`, and quoted `""`, `[""]`)
 - a **dotted key or section** (`a.b`, `[a.b]` — nesting) — but a *quoted* `"a.b"` (key or section) is
   a legitimate literal name and is kept, unquoted
 - a **duplicate key / section** (or a key/section-name clash) — a TOML error, not silent last-wins

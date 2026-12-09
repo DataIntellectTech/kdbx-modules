@@ -1,0 +1,177 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+comment,,,,,,,setup - load module and build mock data
+before,0,0,q,dr:use`di.datareplay,1,,Load in datareplay module
+before,0,0,q,"caplog:([]lvl:`symbol$();ctx:`symbol$();msg:())",1,,Table capturing log calls
+before,0,0,q,"mklog:{[l] {[l;c;m] `caplog insert (l;c;m);}[l]}",1,,Build a capturing log function for a level
+before,0,0,q,"mylog:enlist[`log]!enlist `info`warn`error!mklog each `info`warn`error",1,,Capturing log dependency
+before,0,0,q,"lastlog:{(last caplog)`lvl`ctx}",1,,Level and context of the last log call
+before,0,0,q,"lastmsg:{(last caplog)`msg}",1,,Message of the last log call
+before,0,0,q,"trade:([]date:6#2014.04.21;time:2014.04.21D09:00+00:00 00:00 00:05 00:12 00:12 01:00;sym:`AAPL`IBM`AAPL`IBM`MSFT`AAPL;src:`L`O`L`L`O`L;size:100 200 300 400 500 600)",1,,Create mock trade table at root
+before,0,0,q,"quote:([]date:3#2014.04.21;time:2014.04.21D09:00+00:01 00:05 00:20;sym:`AAPL`IBM`AAPL;bid:1 2 3f)",1,,Create mock quote table at root
+before,0,0,q,"extime:([]date:2#2014.04.21;exchtime:2014.04.21D09:00+00:02 00:03;sym:`A`B)",1,,Create table with a non-default time column
+before,0,0,q,"nodate:([]time:2014.04.21D09:00+00:00 00:05;sym:`A`B)",1,,Create table with no date column
+before,0,0,q,"base:`tabs`sts`ets!(`trade;2014.04.21D09:00;2014.04.21D10:00)",1,,Base params
+before,0,0,q,mockcalls:(),1,,Every call made to the mock logger as (level;ctx;msg)
+before,0,0,q,"mockrec:{[l;c;m] `mockcalls set mockcalls,enlist(l;c;m);}",1,,Record one mock logger call
+before,0,0,q,"mocklog:enlist[`log]!enlist `info`warn`error!(mockrec[`info];mockrec[`warn];mockrec[`error])",1,,Mock log dependency recording every call
+before,0,0,q,mockcalls2:(),1,,Calls made to a second mock logger
+before,0,0,q,"mocklog2:enlist[`log]!enlist `info`warn`error!3#{[c;m] `mockcalls2 set mockcalls2,enlist(c;m);}",1,,Second mock log dependency
+before,0,0,q,"window:"" from 2014.04.21D09:00:00.000000000 to 2014.04.21D10:00:00.000000000""",1,,Window text in progress messages
+
+comment,,,,,,,exports and version
+true,0,0,q,`init`tablestodatastream`version~key dr,1,,Only init tablestodatastream and version are exported
+true,0,0,q,10h=type dr.version,1,,version is a string
+true,0,0,q,"""0.1.0""~dr.version",1,,version is read from the VERSION file
+true,0,0,q,"(3=count v)&all {(0<count x)&all x in .Q.n} each v:""."" vs dr.version",1,,version is semver
+
+comment,,,,,,,tablestodatastream before init
+fail,0,0,q,dr.tablestodatastream base,1,,tablestodatastream fails before init
+true,0,0,q,0=count caplog,1,,Nothing is logged before init
+
+comment,,,,,,,init - rejected dependencies
+fail,0,0,q,dr.init[::],1,,init fails when deps is null
+fail,0,0,q,dr.init`log,1,,init fails when deps is a symbol
+fail,0,0,q,dr.init ([]x:1 2),1,,init fails when deps is a table
+fail,0,0,q,dr.init[()!()],1,,init fails when deps is an empty dict
+fail,0,0,q,dr.init[enlist[`timer]!enlist 1],1,,init fails with no log key
+fail,0,0,q,"dr.init[`log`x!(1;2)]",1,,init fails when log is not a dict
+fail,0,0,q,"dr.init[`log`x!(::;2)]",1,,init fails when log is null
+fail,0,0,q,"dr.init[`log`x!(()!();2)]",1,,init fails when log is an empty dict
+fail,0,0,q,"dr.init[enlist[`log]!enlist `info`warn!mklog each `info`warn]",1,,init fails when log is missing error
+true,0,0,q,0=count caplog,1,,Rejected inits log nothing
+
+comment,,,,,,,init - accepted dependencies
+run,0,0,q,dr.init[mylog],1,,init succeeds with a log dependency
+true,0,0,q,`info`init~lastlog[],1,,init logs at info level
+run,0,0,q,"dr.init[enlist[`log]!enlist `info`warn`error`debug!mklog each `info`warn`error`debug]",1,,init accepts extra log keys
+run,0,0,q,"dr.init[`log`timer!(mylog`log;1)]",1,,init accepts extra dependency keys
+run,0,0,q,dr.init[mylog],1,,init can be called again
+fail,0,0,q,dr.init[::],1,,A bad init after a good one fails
+run,0,0,q,dr.tablestodatastream base,1,,tablestodatastream still runs after a failed re-init
+true,0,0,q,`info`tablestodatastream~lastlog[],1,,A failed re-init keeps the previous logger
+
+comment,,,,,,,tablestodatastream - missing parameters
+fail,0,0,q,dr.tablestodatastream ()!(),1,,Fails when params is empty
+true,0,0,q,"""missing parameters: tabs sts ets""~lastmsg[]",1,,Empty params names all missing keys
+fail,0,0,q,dr.tablestodatastream enlist[`tabs]!enlist`trade,1,,Fails when sts and ets are missing
+true,0,0,q,`error`tablestodatastream~lastlog[],1,,Missing parameters are logged as an error
+fail,0,0,q,dr.tablestodatastream `tabs`sts#base,1,,Fails when only ets is missing
+true,0,0,q,"""missing parameters: ets""~lastmsg[]",1,,Missing ets error message
+
+comment,,,,,,,tablestodatastream - query failures
+fail,0,0,q,"dr.tablestodatastream @[base;`tabs;:;`nosuchtable]",1,,Fails when the table does not exist
+true,0,0,q,`error`tabletodatastream~lastlog[],1,,Query failure is logged as an error
+true,0,0,q,"lastmsg[] like ""query failed for table nosuchtable on handle 0*""",1,,Query failure message names the table and handle
+fail,0,0,q,"dr.tablestodatastream @[base;`tc;:;`nosuch]",1,,Fails when the time column does not exist
+fail,0,0,q,"dr.tablestodatastream @[base;`tabs;:;`nodate]",1,,Fails when the table has no date column
+fail,0,0,q,"dr.tablestodatastream base,enlist[`h]!enlist 99999i",1,,Fails when the handle is not open
+true,0,0,q,"lastmsg[] like ""*on handle 99999*""",1,,Bad handle failure message names the handle
+
+comment,,,,,,,tablestodatastream - default stream
+run,0,0,q,ds:dr.tablestodatastream base,1,,Default stream: one message per distinct timestamp
+true,0,0,q,`time`msg~cols ds,1,,Stream has time and msg columns
+true,0,0,q,ds[`time]~asc ds`time,1,,Stream is sorted by time
+true,0,0,q,4=count ds,1,,Four distinct timestamps give four messages
+true,0,0,q,(2014.04.21D09:00+00:00 00:05 00:12 01:00)~ds`time,1,,Message times are the distinct timestamps
+true,0,0,q,"all (`upd`trade)~/:2#'ds`msg",1,,Messages are upd calls for trade
+true,0,0,q,2 1 2 1~count each ds[`msg][;2],1,,Rows are grouped by timestamp
+true,0,0,q,not any `date in/:cols each ds[`msg][;2],1,,Date column is dropped from message data
+true,0,0,q,`info`tablestodatastream~lastlog[],1,,A successful run logs at info level
+true,0,0,q,"ds~dr.tablestodatastream base,enlist[`foo]!enlist 1",1,,Unknown params keys are ignored
+true,0,0,q,"ds~dr.tablestodatastream base,enlist[`replayinterval]!enlist 0Nn",1,,Null replayinterval is the same as the default
+true,0,0,q,"ds~dr.tablestodatastream base,enlist[`syms]!enlist`symbol$()",1,,Empty syms returns all syms
+true,0,0,q,"ds~dr.tablestodatastream base,enlist[`where]!enlist()",1,,Empty where returns all rows
+true,0,0,q,"ds~dr.tablestodatastream base,`timer`timerinterval!(0b;0D00:30)",1,,timerinterval is ignored when timer is off
+true,0,0,q,"1=count dr.tablestodatastream base,`sts`ets!2#2014.04.21D09:05",1,,Equal sts and ets returns the rows at that time
+
+comment,,,,,,,tablestodatastream - replayinterval
+run,0,0,q,"ds:dr.tablestodatastream base,enlist[`replayinterval]!enlist 0D00:15",1,,Stream bucketed into 15 minute intervals
+true,0,0,q,2 3 1~count each ds[`msg][;2],1,,Rows are grouped into 15 minute buckets
+true,0,0,q,(2014.04.21D09:00+00:00 00:05 01:00)~ds`time,1,,Bucket messages are timed at their first row
+true,0,0,q,"6=sum count each (dr.tablestodatastream base,enlist[`replayinterval]!enlist 0D02)[`msg][;2]",1,,An interval longer than the window keeps every row (TorQ dropped rows here)
+true,0,0,q,"6=sum count each (dr.tablestodatastream base,enlist[`replayinterval]!enlist 0D00:13)[`msg][;2]",1,,An interval that does not divide the window keeps every row
+run,0,0,q,"ds:dr.tablestodatastream base,`sts`replayinterval!(2014.04.21D09:07;0D00:15)",1,,Bucketed stream with sts not aligned to the interval
+true,0,0,q,3=sum count each ds[`msg][;2],1,,Unaligned sts keeps every row in the window (TorQ dropped rows here)
+true,0,0,q,(2014.04.21D09:12 2014.04.21D10:00)~ds`time,1,,Unaligned sts buckets are timed at their first row
+
+comment,,,,,,,tablestodatastream - syms and where filters
+run,0,0,q,"ds:dr.tablestodatastream base,enlist[`syms]!enlist`IBM",1,,Stream filtered by syms
+true,0,0,q,(2#`IBM)~raze ds[`msg][;2;`sym],1,,Only IBM rows are returned
+true,0,0,q,"0=count dr.tablestodatastream base,enlist[`syms]!enlist`ZZZ",1,,A sym with no data gives an empty stream
+true,0,0,q,"0=count dr.tablestodatastream base,enlist[`syms]!enlist`",1,,A null sym gives an empty stream
+run,0,0,q,"ds:dr.tablestodatastream base,enlist[`where]!enlist ((=;`src;enlist`L);(>;`size;150))",1,,Stream filtered by custom where clauses
+true,0,0,q,300 400 600~raze ds[`msg][;2;`size],1,,Only rows matching every where clause are returned
+true,0,0,q,"300 400 600~raze (dr.tablestodatastream base,enlist[`where]!enlist first parse[""select from t where size>150,src=`L""]2)[`msg][;2;`size]",1,,Where clauses built with parse give the same rows
+
+comment,,,,,,,tablestodatastream - multiple tables and time column
+run,0,0,q,"ds:dr.tablestodatastream @[base;`tabs;:;`trade`quote]",1,,Stream from two tables
+true,0,0,q,7=count ds,1,,Four trade and three quote messages
+true,0,0,q,ds[`time]~asc ds`time,1,,Messages from both tables are interleaved by time
+true,0,0,q,`quote`trade~asc distinct ds[`msg][;1],1,,Messages name their source table
+true,0,0,q,`trade`quote~(ds where ds[`time]=2014.04.21D09:05)[`msg][;1],1,,At equal times data messages keep the order of tabs
+true,0,0,q,"`quote`trade~{(x where x[`time]=2014.04.21D09:05)[`msg][;1]} dr.tablestodatastream @[base;`tabs;:;`quote`trade]",1,,Reversing tabs reverses the order at equal times
+true,0,0,q,"8=count dr.tablestodatastream @[base;`tabs;:;`trade`trade]",1,,A table listed twice is replayed twice
+run,0,0,q,"ds:dr.tablestodatastream `tabs`sts`ets`tc!(`extime;2014.04.21D09:00;2014.04.21D10:00;`exchtime)",1,,Stream using a custom time column
+true,0,0,q,(2014.04.21D09:02 2014.04.21D09:03)~ds`time,1,,Message times come from the custom time column
+
+comment,,,,,,,tablestodatastream - timers
+run,0,0,q,"ds:dr.tablestodatastream base,`timer`timerinterval!(1b;0D00:30)",1,,Stream with timer messages every 30 minutes
+true,0,0,q,7=count ds,1,,Four data messages and three timer messages
+true,0,0,q,"(`.z.ts,/:2014.04.21D09:00+00:00 00:30 01:00)~ds[`msg] where `.z.ts~/:first each ds`msg",1,,Timer messages call .z.ts at each interval
+true,0,0,q,`upd`.z.ts~first each ds[`msg] 0 1,1,,Data messages sort before timer messages at the same time
+run,0,0,q,"ds:dr.tablestodatastream base,`timer`timerfunc!(1b;`vwap)",1,,Stream with a custom timer function and default interval
+true,0,0,q,"361=sum `vwap~/:first each ds`msg",1,,Default timer interval of 10 seconds gives 361 timers over one hour
+run,0,0,q,"ds:dr.tablestodatastream base,`tabs`timer`timerinterval!(`symbol$();1b;0D00:30)",1,,Timer-only stream with no tables
+true,0,0,q,"(`.z.ts,/:2014.04.21D09:00+00:00 00:30 01:00)~ds`msg",1,,Timer-only stream holds just the timer messages
+true,0,0,q,"(2014.04.21D09:00+00:00 00:25 00:50 01:15)~exec time from dr.tablestodatastream base,`tabs`timer`timerinterval!(`symbol$();1b;0D00:25)",1,,Timers end at the first interval at or after ets (as in TorQ)
+
+comment,,,,,,,tablestodatastream - empty results
+run,0,0,q,"ds:dr.tablestodatastream `tabs`sts`ets!(`trade;2014.04.22D09:00;2014.04.22D10:00)",1,,Stream for a window with no data
+true,0,0,q,(0=count ds)&`time`msg~cols ds,1,,No data gives an empty stream with time and msg columns
+run,0,0,q,"ds:dr.tablestodatastream `tabs`sts`ets`replayinterval!(`trade;2014.04.22D09:00;2014.04.22D10:00;0D00:15)",1,,Bucketed stream for a window with no data
+true,0,0,q,0=count ds,1,,No data gives an empty bucketed stream
+
+comment,,,,,,,mock logging - init
+run,0,0,q,`mockcalls set (),1,,Clear the mock logger
+run,0,0,q,dr.init[mocklog],1,,init with the mock logger
+true,0,0,q,1=count mockcalls,1,,init makes exactly one log call
+true,0,0,q,"(`info;`init;""di.datareplay initialised"")~first mockcalls",1,,init logs at info with ctx `init and its message
+true,0,0,q,"(-11h;10h)~type each 1_first mockcalls",1,,init passes ctx as a symbol and msg as a string
+run,0,0,q,`mockcalls set (),1,,Clear the mock logger
+fail,0,0,q,dr.init[::],1,,A rejected init
+true,0,0,q,0=count mockcalls,1,,A rejected init makes no log calls
+
+comment,,,,,,,mock logging - successful run
+run,0,0,q,`mockcalls set (),1,,Clear the mock logger
+run,0,0,q,"ds:dr.tablestodatastream @[base;`tabs;:;`trade`quote]",1,,Run over two tables with the mock logger
+true,0,0,q,4=count mockcalls,1,,Two tables give four log calls: start + one per table + end
+true,0,0,q,all `info=mockcalls[;0],1,,A successful run logs only at info
+true,0,0,q,`tablestodatastream`tabletodatastream`tabletodatastream`tablestodatastream~mockcalls[;1],1,,Calls are made in order with the function name as ctx
+true,0,0,q,"(""building data stream for trade, quote"",window)~mockcalls[0;2]",1,,Start message names the tables and window
+true,0,0,q,"(""retrieved 6 rows from trade"";""retrieved 3 rows from quote"")~mockcalls[1 2;2]",1,,Per-table messages give the row count retrieved
+true,0,0,q,"(""built "",string[count ds],"" messages"")~mockcalls[3;2]",1,,End message gives the number of messages built
+true,0,0,q,all -11h=type each mockcalls[;1],1,,Every ctx is a symbol
+true,0,0,q,all 10h=type each mockcalls[;2],1,,Every msg is a string
+
+comment,,,,,,,mock logging - errors
+run,0,0,q,`mockcalls set (),1,,Clear the mock logger
+run,0,0,q,"err:@[dr.tablestodatastream;enlist[`tabs]!enlist`trade;{x}]",1,,Missing params with the error signal captured
+true,0,0,q,1=count mockcalls,1,,A params error makes exactly one log call
+true,0,0,q,"(`error;`tablestodatastream;""missing parameters: sts ets"")~first mockcalls",1,,A params error is logged at error with ctx and message
+true,0,0,q,"err~""di.datareplay: tablestodatastream: "",mockcalls[0;2]",1,,The signalled error carries the logged message
+run,0,0,q,`mockcalls set (),1,,Clear the mock logger
+run,0,0,q,"err:@[dr.tablestodatastream;@[base;`tabs;:;`nosuchtable];{x}]",1,,Query failure with the error signal captured
+true,0,0,q,`info`error~mockcalls[;0],1,,A query failure logs the start then one error
+true,0,0,q,`tabletodatastream~mockcalls[1;1],1,,The query failure is logged with ctx `tabletodatastream
+true,0,0,q,"""query failed for table nosuchtable on handle 0: nosuchtable""~mockcalls[1;2]",1,,The query failure message names the table handle and q error
+true,0,0,q,"err~""di.datareplay: tabletodatastream: "",mockcalls[1;2]",1,,The signalled query error carries the logged message
+true,0,0,q,"not any mockcalls[;2] like ""built*""",1,,No end message is logged after a failure
+
+comment,,,,,,,mock logging - warn and logger swap
+true,0,0,q,not `warn in mockcalls[;0],1,,The module never calls warn
+run,0,0,q,`mockcalls set (),1,,Clear the first mock logger
+run,0,0,q,dr.init[mocklog2],1,,Swap to the second mock logger
+run,0,0,q,dr.tablestodatastream base,1,,Run after the swap
+true,0,0,q,0=count mockcalls,1,,The old logger is no longer called
+true,0,0,q,4=count mockcalls2,1,,The new logger gets init + start + one table + end
+true,0,0,q,"(`init;""di.datareplay initialised"")~first mockcalls2",1,,The new logger receives ctx and msg as its two arguments

@@ -107,3 +107,27 @@ reloadenabled:{[]
   rdb.endofday D;
   chk `nopost`noreload`kept!(()~POST;not RELOADED;3=count trade)
   };
+
+/ the rdb's partition list, and setting it in the module's private namespace
+partition:{[] .m.di.0torq.0proc.0rdb.partition};
+setpartition:{[d] set[`.m.di.0torq.0proc.0rdb.partition;enlist d];};
+
+/ init holds today and publishes .proc.getattributes; a standalone end of day moves the partition on
+attributes:{[]
+  freshrdb ()!();
+  p:partition[];
+  a:.proc.getattributes`;
+  setpartition D;
+  rdb.endofday D;
+  chk `today`attrs`moved!(p~enlist .z.d;(`partition`tables!(enlist .z.d;tables`.))~a;partition[]~enlist D+1)
+  };
+
+/ with reloadenabled the rdb holds both days until the wdb's reload drops the old one
+reloadpartition:{[]
+  freshrdb (enlist`reloadenabled)!enlist 1b;
+  setpartition D;
+  rdb.endofday D;
+  b:partition[];
+  rdb.reload D;
+  chk `both`dropped!(b~D,D+1;partition[]~enlist D+1)
+  };

@@ -31,6 +31,7 @@ notifyhdbs:{[]
 / and reload the hdbs; with reloadenabled only snapshot the row counts for reload[date]
 endofday:{[date]
   .z.m.log[`info][`rdb;"end of day for partition ",string date];
+  .z.m.partition:distinct .z.m.partition,date+1;
   st:tables[`.] except .z.m.ignorelist;
   if[.z.m.reloadenabled;
     .z.m.eodtabcount:st!count each value each st;
@@ -40,6 +41,7 @@ endofday:{[date]
   savefn[.z.m.hdbdir;date] each st;
   @[`.;;0#] each st;                          / clear the saved tables (root)
   reapplyattrs'[st;attrs st];
+  .z.m.partition:.z.m.partition except date;
   / call the postreplay hook unprotected
   (.z.m.dbw`postreplay)[hsym`$.z.m.hdbdir;date];
   notifyhdbs[];
@@ -59,6 +61,9 @@ reapplyattrs:{[t;attrs]
 / drop the first n rows (the prior day, per the EOD snapshot) from root table t
 dropfirstnrows:{[t;n] @[`.;t;n _]}
 
+/ attributes advertised to a gateway as .proc.getattributes: the dates held and the root tables
+getattributes:{[] `partition`tables!(.z.m.partition;tables`.)}
+
 / reload[date] - called by the wdb: drop the rows counted at end of day, reapply attributes, gc and clear the snapshot
 reload:{[date]
   .z.m.log[`info][`rdb;"reload called by wdb for partition ",string date];
@@ -67,6 +72,7 @@ reload:{[date]
   dropfirstnrows'[st;0^.z.m.eodtabcount st];   / missing snapshot -> drop nothing
   reapplyattrs'[st;attrs st];
   .z.m.eodtabcount:()!();                       / so a repeat reload is a no-op
+  .z.m.partition:.z.m.partition except date;
   .Q.gc[];
   .z.m.log[`info][`rdb;"reload complete, dropped prior-day rows for: ",(", " sv string st)];
   }
@@ -98,6 +104,9 @@ init:{[config;deps]
 
   / publish the root upd before subscribing (replay drives it too)
   @[`.;`upd;:;updfn];
+  / the dates held, today until the tickerplant gives its date, and the gateway attributes built from them
+  .z.m.partition:enlist .z.d;
+  set[`.proc.getattributes;getattributes];
 
   / connect to the tickerplant and hdbs via the injected di.torq.servers
   .z.m.svc:deps`servers;
@@ -111,7 +120,7 @@ init:{[config;deps]
   .z.m.subs:use`di.subscriptions;
   (.z.m.subs`init)[config;deps];
   sd:.sub.subscribe[subscribeto;subscribesyms;1b;replaylog;first .sub.getsubscriptionhandles[tpt;`;()!()]];
-  if[count sd;.z.m.log[`info][`rdb;"subscribed, partition date ",string sd`d]];
+  if[count sd;.z.m.partition:enlist $[-14h=type sd`d;sd`d;.z.d];.z.m.log[`info][`rdb;"subscribed, partition date ",string sd`d]];
 
   / publish the end-of-day entry points and reload[date] at root
   set[`.u.end;endofday];

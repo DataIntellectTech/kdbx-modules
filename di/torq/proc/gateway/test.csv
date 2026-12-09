@@ -9,7 +9,7 @@ true,0,0,q,`init`asyncexec`asyncexecjpt`syncexec`syncexecj`reload`version~key gw
 true,0,0,q,0<count gw`version,1,,version string is present (e.g. 0.1.0)
 
 run,0,0,q,gjobs:(`symbol$())!`short$(),1,,record of timer job modes
-run,0,0,q,"gdeps:`log`timer`handlers`servers!(mlog;`addjob`deletejobs!({[id;f;p;per;md;o] gjobs[id]:`short$md;};{[x]});`register`remove`list!({[ev;ph;nm;pri;fn]};{[ev;ph;nm]};{[ev]});`startup`getservers!({[c]};{[t] ([]w:`int$();proctype:`$();procname:`$();hpup:`$())}))",1,,mock deps with a recording timer and no backends
+run,0,0,q,"gdeps:`log`timer`handlers`servers!(mlog;`addjob`deletejobs!({[id;f;p;per;md;o] gjobs[id]:`short$md;};{[x]});`register`remove`list!({[ev;ph;nm;pri;fn]};{[ev;ph;nm]};{[ev]});`startup`getservers!({[c]};{[t] ([]w:`int$();proctype:`$();procname:`$();hpup:`$();attributes:())}))",1,,mock deps with a recording timer and no backends
 run,0,0,q,gw.init[()!();gdeps],1,,init the gateway
 true,0,0,q,all 3h=gjobs`gwtimeout`gwrmqueries`gwrminactive,1,,query housekeeping jobs reschedule from the end of the previous run (mode 3)
 run,0,0,q,gw.init[(enlist`synccallsallowed)!enlist 1b;gdeps],1,,init with synccallsallowed set
@@ -23,6 +23,7 @@ before,0,0,q,hdbonly[],1,,only the hdb is connected when the gateway starts
 run,0,0,q,gw[`init][cfg[];mockdeps[]],1,,init with the hdb up and the rdb down
 true,0,0,q,`hdb in routable[],1,,the connected hdb is registered into di.serverselect at init
 true,0,0,q,not `rdb in routable[],1,,the rdb was down at init so it is not routable
+true,0,0,q,todayparts[]~gwparts[],1,,"with no partition advertised, getdata's partitions are the rdb from today and the hdb before"
 true,0,0,q,hookinstalled[],1,,init installs the .servers.connectcustom hook di.torq.servers fires on a new connection
 
 comment,0,0,q,,1,,--- permissioned without di.permissions loaded is a silent no-op, so warn ---
@@ -123,4 +124,40 @@ run,0,0,q,"GWH"".m.di.0asyncdispatch.synccallsallowed:0b""",1,,turn synchronous 
 run,0,0,q,S5:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec with synchronous calls not allowed
 true,0,0,q,"(`err;""syncexec: synchronous calls are not allowed"")~S5`res",1,,syncexec is refused when synccallsallowed is off
 true,0,0,q,0 0~S5`sent,1,,and nothing is sent
+comment,,,,,,,attribute routing: each backend advertises the dates it holds through .proc.getattributes
+run,0,0,q,D1:gwattr enlist .z.d,1,,asyncexec with a dict for today
+true,0,0,q,((enlist enlist 2)~D1`replies)&1 0~D1`sent,1,,is sent to the rdb only and answered
+run,0,0,q,D2:gwattr enlist .z.d-1,1,,asyncexec with a dict for yesterday
+true,0,0,q,((enlist enlist 2)~D2`replies)&0 1~D2`sent,1,,is sent to the hdb only and answered
+run,0,0,q,D3:gwattr .z.d-0 1,1,,asyncexec with a dict for today and yesterday
+true,0,0,q,((enlist 2 2)~D3`replies)&1 1~D3`sent,1,,is sent to both and the results are razed
+run,0,0,q,D4:gwattr enlist .z.d-2,1,,asyncexec with a dict for a date no backend holds
+true,0,0,q,"(first[D4`replies] like ""error: *"")&0 0~D4`sent",1,,the client is sent an error and nothing is sent to the backends
+run,0,0,q,"GWBH[1]""ATT[`partition]:.z.d-1 2""",1,,the hdb now holds the day before yesterday as well
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend refreshes the backends' attributes
+run,0,0,q,D6:gwattr enlist .z.d-2,1,,asyncexec with a dict for the day before yesterday
+true,0,0,q,((enlist enlist 2)~D6`replies)&0 1~D6`sent,1,,is now sent to the hdb
+comment,,,,,,,getdata routes by the advertised partitions too
+true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;`timestamp$.z.d);coverto:(-1+`timestamp$.z.d;0Wp))~gwpartitions[]",1,,"the hdb covers up to the end of its last date, the rdb from its first date on"
+run,0,0,q,gwadvertise[0;.z.d-1 0],1,,the rdb now holds yesterday as well as today
+true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;`timestamp$.z.d);coverto:(-1+`timestamp$.z.d;0Wp))~gwpartitions[]",1,,"yesterday, held by both, stays with the hdb"
+run,0,0,q,P1:gwgetdata[],1,,getdata over yesterday and today
+true,0,0,q,((1=count P1`replies)&2=count first P1`replies)&1 1~P1`sent,1,,each row is read once: one shard to each backend
+run,0,0,q,gwadvertise[1;enlist .z.d-2],1,,the hdb now ends the day before yesterday
+run,0,0,q,P2:gwgetdatayesterday[],1,,getdata over yesterday
+true,0,0,q,((1=count P2`replies)&1=count first P2`replies)&1 0~P2`sent,1,,is sent to the rdb only
+run,0,0,q,"gwadvertise[0;`trade`quote!(enlist .z.d;enlist .z.d-1)]",1,,the rdb advertises its partitions per table and the reload completes
+true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;`timestamp$.z.d-1);coverto:(-1+`timestamp$.z.d-1;0Wp))~gwpartitions[]",1,,a per-table partition dict is razed: the rdb covers from yesterday
+run,0,0,q,gwadvertise[1;1 2 3i],1,,the hdb advertises int partitions and the reload completes
+true,0,0,q,todayparts[]~gwpartitions[],1,,"partitions that are not dates are not read as dates: rdb today, hdb before today"
+comment,,,,,,,a getdata that meets no advertised dates is refused as TorQ
+run,0,0,q,gwadvertise[1;enlist .z.d-1],1,,the hdb advertises yesterday again
+run,0,0,q,"O1:gwget gwdict[`timestamp$.z.d-10;-1+`timestamp$.z.d-9;()!()]",1,,an async getdata over a day no backend holds
+true,0,0,q,"((enlist""error: no info found for that time range: it is outside the dates the backends hold"")~O1`replies)&0 0~O1`sent",1,,the client is sent the error and nothing is sent to the backends
+run,0,0,q,"O2:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-10;-1+`timestamp$.z.d-9;()!()])",1,,a sync getdata over a day no backend holds
+true,0,0,q,"((`err;""error: no info found for that time range: it is outside the dates the backends hold"")~O2`res)&0 0~O2`sent",1,,the caller is given the error and nothing is sent
+run,0,0,q,O3:gwget gwdict[`timestamp$.z.d-10;.z.p;()!()],1,,a getdata that starts before every advertised date and ends now
+true,0,0,q,(1=count O3`replies)&98h=type first O3`replies,1,,is answered because it meets the advertised dates
+
 run,0,0,q,stopgwfixture[],1,,stop the gateway and backends

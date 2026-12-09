@@ -99,4 +99,20 @@ true,0,0,q,`:localhost:5300:admin:secret~wc`:localhost:5300,1,1,other targets st
 run,0,0,q,"svc.init[`log`timer`handlers`proctype`procname`enabled!(mocklog;mocktimer;mockhandlers;`rdb;`p;0b)]",1,1,re-init with no credentials configured
 true,0,0,q,`:localhost:5304~wc`:localhost:5304,1,1,with no credentials the target is unchanged - the pre-auth default
 
+comment,,,,,,,socket types - sockettype picks tcp/tcps/unix per target proctype
+true,0,0,q,((0#`)!0#`)~.servers.SOCKETTYPE,1,1,sockettype defaults to empty so every target is tcp
+run,0,0,q,"svc.init stdeps `rdb`hdb!(""unix"";""tcps"")",1,1,init with a sockettype section as TOML strings
+true,0,0,q,(`rdb`hdb!`unix`tcps)~.servers.SOCKETTYPE,1,1,the types become symbols
+true,0,0,q,"(`:unix://5304;`$lower"":tcps://"",(string .z.h),"":5305"";`$lower"":"",(string .z.h),"":5306"")~fmt`rdb`hdb`gw",1,1,formatprocs builds a unix and a tcps hpup and leaves an unlisted proctype on tcp
+true,0,0,q,"(enlist`$"":remotebox:5304"")~exec hpup from .servers.formatprocs ([]host:enlist`remotebox;port:enlist 5304i;proctype:enlist`rdb;procname:enlist`r)",1,1,unix to another host falls back to tcp
+true,0,0,q,"warnlogged[""not on the same machine""]",1,1,the fallback is logged at warn
+fail,0,0,q,"svc.init stdeps enlist[`rdb]!enlist""udp""",1,1,an unknown socket type signals at init
+fail,0,0,q,"svc.init stdeps ""unix""",1,1,a sockettype that is not a dict signals at init
+run,0,0,q,"svc.init[stdeps[`otherproc`hdb!`unix`tcp],enlist[`userpass]!enlist`admin:secret]",1,1,init as symbols with a userpass
+true,0,0,q,`:unix://5304:admin:secret~wc`:unix://5304,1,1,credentials are appended to a unix target
+run,0,0,q,resetservers[],1,1,forget the tcp connections made earlier
+run,0,0,q,svc.startup[svrdeps[`otherproc]],1,1,startup dials otherproc with sockettype unix
+true,0,0,q,"(enlist`$"":unix://"",string PEERPORT)~exec hpup from svc.getservers[`otherproc]",1,1,the connection is recorded under its unix hpup
+true,0,0,q,0i~peeraddr[],1,1,the peer sees a unix-socket client (address 0)
+true,0,0,q,addwtcp[],1,1,addw keeps a tcp hpup for an inbound otherproc so discovery serves a host and port
 after,0,0,q,teardownfixture[],1,1,kill the peer and remove the fixture dir

@@ -13,7 +13,8 @@ self:`proctype`procname!``;
 registered:0b;
 
 / flat config key -> (.servers global;default)
-settings:`enabled`connections`discoveryregister`connectionsfromdiscovery`subscribetodiscovery`discoveryretry`tracknontorqprocess`hopentimeout`retry`retain`autoclean`debug`startup`discovery`userpass`passwords!(
+settings:(`enabled`connections`discoveryregister`connectionsfromdiscovery`subscribetodiscovery`discoveryretry`tracknontorqprocess`hopentimeout,
+  `retry`retain`autoclean`debug`startup`discovery`userpass`passwords`sockettype)!(
   (`.servers.enabled;1b);
   (`.servers.CONNECTIONS;`);
   (`.servers.DISCOVERYREGISTER;1b);
@@ -34,7 +35,17 @@ settings:`enabled`connections`discoveryregister`connectionsfromdiscovery`subscri
   / per-target override keyed on hpup. di.torq resolves userpass from a credentials file -
   / see its passwordfile cascade.
   (`.servers.USERPASS;`);
-  (`.servers.PASSWORDS;enlist[`]!enlist `));
+  (`.servers.PASSWORDS;enlist[`]!enlist `);
+  / proctype -> `tcp, `tcps or `unix for connections to it; unlisted proctypes use tcp
+  (`.servers.SOCKETTYPE;(`symbol$())!`symbol$()));
+
+socktypes:{[d]
+  / internal - proctype!sockettype as symbols (TOML gives strings); an unknown type signals
+  if[99h<>type d;'"must be a dict of proctype -> tcp, tcps or unix"];
+  v:$[11h=type v:value d;v;`$v];
+  if[count b:v except `tcp`tcps`unix;'"unknown socket type: ",", " sv string b];
+  (key d)!v
+  };
 
 raiseerror:{[ctx;msg]
   / internal - log an error under ctx then signal it
@@ -73,6 +84,7 @@ init:{[deps]
   {[deps;k] set[first .z.m.settings k;$[k in key deps;deps k;last .z.m.settings k]]}[deps] each key .z.m.settings;
   .servers.RETRY:named[`retry;astimespan[`second];.servers.RETRY];
   .servers.DISCOVERYRETRY:named[`discoveryretry;astimespan[`second];.servers.DISCOVERYRETRY];
+  .servers.SOCKETTYPE:named[`sockettype;socktypes;.servers.SOCKETTYPE];
   / a string or a list of strings (TOML has no symbol type)
   .servers.CONNECTIONS:$[11h=abs type c:.servers.CONNECTIONS;c;`$c];
   set[`.servers.NONTORQPROCESSFILE;$[`nontorqprocessfile in key deps;hsym deps`nontorqprocessfile;hsym `$("/" sv -1_"/" vs .z.m.processcsv),"/nontorqprocess.csv"]];
@@ -145,6 +157,7 @@ addhw:{[hpuP;W]
   if[0Ni~info`port;'"remote call failed on handle ",string W];
   if[null name:info`procname;name:`$last("/"vs string info`f)except enlist""];
   if[0=count name;name:`default];
+  / tcp, not SOCKETTYPE: discovery serves this hpup and addprocs re-reads host and port from it
   if[null hpuP;hpuP:formathp[info`h;info`port;`tcp;info`proctype;info`procname]];
   delete from `.servers.SERVERS where w=W;
   addnthawc[name;info`proctype;hpuP;info`attributes;W;0b]}
@@ -270,7 +283,7 @@ formathp:{[HOST;PORT;IPCTYPE;PROCTYPE;PROCNAME]
 
 / do full formatting of proc table
 formatprocs:{[PROCS]
-  procs:update ipctype:`tcp from PROCS;
+  procs:update ipctype:`tcp^.servers.SOCKETTYPE proctype from PROCS;
   procs:update hpup:.servers.formathp'[host;port;ipctype;proctype;procname] from procs;
   :procs;
   }

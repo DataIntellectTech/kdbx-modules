@@ -107,6 +107,7 @@ Limits:
 
 - one server per type: servers of the same type holding different (sharded) data are not routed correctly. Routing
   to the matched servers is future work;
+- the idb advertises no `partition`, as its part of today overlaps the rdb's (see di.torq.proc.idb);
 - from midnight to `reloadend` an attribute-dict query for the new day errors (getdata is unaffected);
 - without a wdb sending `.gw.reload`, attributes are only read on connect;
 - the refresh is a sync call to each backend.

@@ -43,6 +43,9 @@ hookinstalled:{[] @[{100h=type value x};`.servers.connectcustom;{[e] 0b}]}
 / a second hdb connects late and advertises a partition; the rdb advertises none, as an rdb older than the gateway
 latehdb:{[] setbackends BACKENDS,([]w:enlist 12i;proctype:enlist`hdb;procname:enlist`hdb2;hpup:enlist`:localhost:5306;attributes:enlist(enlist`partition)!enlist enlist 2026.01.01); }
 warnednopartition:{[] 0<count select from calls where lvl=`warn,msg like "*advertise no partition: rdb"}
+/ an idb connects advertising no partition, as TorqX's idb
+idbnopartition:{[] setbackends BACKENDS,([]w:enlist 13i;proctype:enlist`idb;procname:enlist`idb1;hpup:enlist`:localhost:5307;attributes:enlist()!()); }
+warnedidb:{[] 0<count select from calls where lvl=`warn,msg like "*advertise no partition*",0<count each msg ss\:"idb"}
 
 / fire the hook exactly as di.torq.servers' retryrows does - with the connected rows
 fireconnectcustom:{[] (value `.servers.connectcustom) BACKENDS; }

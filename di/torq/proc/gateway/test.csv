@@ -41,6 +41,11 @@ run,0,0,q,latehdb[],1,,a second hdb connects late advertising a partition; the r
 run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it
 true,0,0,q,"([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp)~gwparts[]",1,,the late connection rebuilds getdata's partitions from the advertised dates
 true,0,0,q,warnednopartition[],1,,and warns that the rdb is left out of getdata as it advertises no partition
+run,0,0,q,resetcalls[],1,,reset the capturing log
+run,0,0,q,idbnopartition[],1,,an idb connects advertising no partition
+run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it
+true,0,0,q,warnednopartition[],1,,the rdb is still warned about
+true,0,0,q,not warnedidb[],1,,but not the idb: getdata never routes to it by default
 
 comment,,,,,,,eod reload holds multi-type queries until reloadend (a real gateway process and two counting backends)
 run,0,0,q,startgwfixture[],1,,spawn two backends and a port gateway built as di.torq builds it

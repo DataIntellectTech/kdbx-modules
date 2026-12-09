@@ -21,8 +21,8 @@ todaypartitions:{[] mid:`timestamp$.z.d; ([]servertype:`rdb`hdb;coverfrom:(mid;-
 / all time before it and the latest all time after it. Without advertised dates, or with any that are not dates, todaypartitions
 buildpartitions:{[]
   if[not count p:advertisedpartitions[];:todaypartitions[]];
-  / a routed type with an active server but no partition is left out of getdata, as from an rdb or hdb older than this gateway
-  if[count m:(.z.m.backendtypes inter exec distinct servertype from (.z.m.srvsel`getserverstable)[] where active) except exec servertype from p;
+  / the rdb or hdb, with an active server but no partition, is left out of getdata, as from one older than this gateway
+  if[count m:(exec servertype from todaypartitions[]) inter (exec distinct servertype from (.z.m.srvsel`getserverstable)[] where active) except exec servertype from p;
     .z.m.log[`warn][`gateway;"left out of getdata as they advertise no partition: ",", " sv string m]];
   if[not all 14h=type each exec d from p;
     .z.m.log[`warn][`gateway;"advertised partitions are not all dates, so getdata routes rdb today, hdb before today"];
@@ -53,7 +53,8 @@ refreshattributes:{[]
   h:exec handle from (.z.m.srvsel`getserverstable)[] where active;
   a:@[;(`.proc.getattributes;`);{(::)}] each h;
   if[count f:h where (::)~/:a;.z.m.log[`warn][`gateway;"attribute refresh failed, attributes kept for handle(s): ",", " sv string f]];
-  (.z.m.srvsel`setattributes)'[h w;a w:where not (::)~/:a];
+  w:where not (::)~/:a;
+  (.z.m.srvsel`setattributes)'[h w;a w];
   .z.m.log[`info][`gateway;"refreshed the attributes of ",(string count w)," backend server(s)"];
   }
 

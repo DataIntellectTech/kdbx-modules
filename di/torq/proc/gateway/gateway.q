@@ -8,21 +8,23 @@ aslist:cfg`aslist;
 assym:cfg`assym;
 astoklist:cfg`astoklist;
 
-/ the partitions each active backend type advertises, for the types that advertise any; a per-table dict is razed
 advertisedpartitions:{[]
+  / the partitions each active backend type advertises, for the types that advertise any; a per-table dict is razed
   t:select servertype,d:{$[`partition in key x;raze x`partition;`date$()]} each attributes from (.z.m.srvsel`getserverstable)[] where active;
   :select from (select d:raze d by servertype from t) where 0<count each d;
-  }
+  };
 
 / di.dataaccess partition coverage from .z.d: rdb holds today, hdb holds earlier dates
 todaypartitions:{[] mid:`timestamp$.z.d; ([]servertype:`rdb`hdb;coverfrom:(mid;-0Wp);coverto:(0Wp;mid-1))}
 
-/ di.dataaccess partition coverage from the dates the backends advertise (a port of TorQ's partdict); the earliest type covers
-/ all time before it and the latest all time after it. Without advertised dates, or with any that are not dates, todaypartitions
 buildpartitions:{[]
+  / di.dataaccess partition coverage from the dates the backends advertise (a port of TorQ's partdict); the earliest
+  / type covers all time before it and the latest all time after it. Without advertised dates, or with any that are
+  / not dates, todaypartitions
   if[not count p:advertisedpartitions[];:todaypartitions[]];
   / the rdb or hdb, with an active server but no partition, is left out of getdata, as from one older than this gateway
-  if[count m:(exec servertype from todaypartitions[]) inter (exec distinct servertype from (.z.m.srvsel`getserverstable)[] where active) except exec servertype from p;
+  a:exec distinct servertype from (.z.m.srvsel`getserverstable)[] where active;
+  if[count m:(exec servertype from todaypartitions[]) inter a except exec servertype from p;
     .z.m.log[`warn][`gateway;"left out of getdata as they advertise no partition: ",", " sv string m]];
   if[not all 14h=type each exec d from p;
     .z.m.log[`warn][`gateway;"advertised partitions are not all dates, so getdata routes rdb today, hdb before today"];
@@ -31,7 +33,7 @@ buildpartitions:{[]
   / a type starts after the earlier type ends, so a date held twice is read once
   p:update coverfrom:coverfrom|1+prev coverto from p;
   :update coverfrom:@[coverfrom;0;:;-0Wp],coverto:@[coverto;-1+count i;:;0Wp] from p;
-  }
+  };
 
 / resolve a client's servertype argument (symbol, symbol list or attribute dict) to a servertype symbol list
 resolvetypes:{[st]
@@ -48,15 +50,15 @@ registerbackends:{[]
     .z.m.log[`info][`gateway;"registered ",(string count ct)," backend server(s): ",", " sv string exec distinct proctype from ct]];
   }
 
-/ re-read each active backend's .proc.getattributes; a backend whose call fails keeps its attributes
 refreshattributes:{[]
+  / re-read each active backend's .proc.getattributes; a backend whose call fails keeps its attributes
   h:exec handle from (.z.m.srvsel`getserverstable)[] where active;
   a:@[;(`.proc.getattributes;`);{(::)}] each h;
   if[count f:h where (::)~/:a;.z.m.log[`warn][`gateway;"attribute refresh failed, attributes kept for handle(s): ",", " sv string f]];
   w:where not (::)~/:a;
   (.z.m.srvsel`setattributes)'[h w;a w];
   .z.m.log[`info][`gateway;"refreshed the attributes of ",(string count w)," backend server(s)"];
-  }
+  };
 
 / during eod, hold a getdata covering more than one partition or reading the rdb before today
 holdgetdata:{[dict]
@@ -64,9 +66,9 @@ holdgetdata:{[dict]
   :.z.m.eod and (1<count distinct types) or (`rdb in types) and dict[`starttime]<`timestamp$.z.d;
   };
 
-/ a getdata whose range meets no type's advertised dates is refused, unless it starts after them all (the new day
-/ before reloadend), which goes to the latest type; a dict missing its times is left for di.dataaccess's input checks
 outofrange:{[dict]
+  / a getdata whose range meets no type's advertised dates is refused, unless it starts after them all (the new day
+  / before reloadend), which goes to the latest type; a dict missing its times is left for di.dataaccess's input checks
   p:exec d from advertisedpartitions[];
   if[(not count p) or not all 14h=type each p;:0b];
   r:`date$dict`starttime`endtime;

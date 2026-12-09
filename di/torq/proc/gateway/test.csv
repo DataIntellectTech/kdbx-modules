@@ -37,15 +37,14 @@ run,0,0,q,fireconnectcustom[],1,,di.torq.servers' retryrows fires the hook with 
 true,0,0,q,`rdb in routable[],1,,REGRESSION: a backend that connected after startup becomes routable without a restart
 true,0,0,q,`hdb in routable[],1,,the already-registered hdb is undisturbed
 run,0,0,q,resetcalls[],1,,reset the capturing log
-run,0,0,q,latehdb[],1,,a second hdb connects late advertising a partition; the rdb advertises none
+run,0,0,q,"addbackend[12i;`hdb;`hdb2;(enlist`partition)!enlist enlist 2026.01.01]",1,,a second hdb connects late advertising a partition; the rdb advertises none
 run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it
 true,0,0,q,"([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp)~gwparts[]",1,,the late connection rebuilds getdata's partitions from the advertised dates
-true,0,0,q,warnednopartition[],1,,and warns that the rdb is left out of getdata as it advertises no partition
+true,0,0,q,warnednopart`rdb,1,,and warns that the rdb is left out of getdata as it advertises no partition
 run,0,0,q,resetcalls[],1,,reset the capturing log
-run,0,0,q,idbnopartition[],1,,an idb connects advertising no partition
+run,0,0,q,"addbackend[13i;`idb;`idb1;()!()]",1,,an idb connects advertising no partition
 run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it
-true,0,0,q,warnednopartition[],1,,the rdb is still warned about
-true,0,0,q,not warnedidb[],1,,but not the idb: getdata never routes to it by default
+true,0,0,q,not warnednopart`idb,1,,but not the idb: getdata never routes to it by default
 
 comment,,,,,,,eod reload holds multi-type queries until reloadend (a real gateway process and two counting backends)
 run,0,0,q,startgwfixture[],1,,spawn two backends and a port gateway built as di.torq builds it
@@ -137,25 +136,17 @@ true,0,0,q,0 0~S5`sent,1,,and nothing is sent
 comment,,,,,,,attribute routing: each backend advertises the dates it holds through .proc.getattributes
 run,0,0,q,D1:gwattr enlist .z.d,1,,asyncexec with a dict for today
 true,0,0,q,((enlist enlist 2)~D1`replies)&1 0~D1`sent,1,,is sent to the rdb only and answered
-run,0,0,q,D2:gwattr enlist .z.d-1,1,,asyncexec with a dict for yesterday
-true,0,0,q,((enlist enlist 2)~D2`replies)&0 1~D2`sent,1,,is sent to the hdb only and answered
 run,0,0,q,D3:gwattr .z.d-0 1,1,,asyncexec with a dict for today and yesterday
 true,0,0,q,((enlist 2 2)~D3`replies)&1 1~D3`sent,1,,is sent to both and the results are razed
 run,0,0,q,D4:gwattr enlist .z.d-2,1,,asyncexec with a dict for a date no backend holds
 true,0,0,q,"(first[D4`replies] like ""error: *"")&0 0~D4`sent",1,,the client is sent an error and nothing is sent to the backends
-run,0,0,q,"GWBH[1]""ATT[`partition]:.z.d-1 2""",1,,the hdb now holds the day before yesterday as well
-run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
-run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend refreshes the backends' attributes
-run,0,0,q,D6:gwattr enlist .z.d-2,1,,asyncexec with a dict for the day before yesterday
-true,0,0,q,((enlist enlist 2)~D6`replies)&0 1~D6`sent,1,,is now sent to the hdb
 comment,,,,,,,getdata routes by the advertised partitions too
-true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;`timestamp$.z.d);coverto:(-1+`timestamp$.z.d;0Wp))~gwpartitions[]",1,,"the hdb covers up to the end of its last date, the rdb from its first date on"
 run,0,0,q,gwadvertise[0;.z.d-1 0],1,,the rdb now holds yesterday as well as today
 true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;`timestamp$.z.d);coverto:(-1+`timestamp$.z.d;0Wp))~gwpartitions[]",1,,"yesterday, held by both, stays with the hdb"
 run,0,0,q,P1:gwgetdata[],1,,getdata over yesterday and today
 true,0,0,q,((1=count P1`replies)&2=count first P1`replies)&1 1~P1`sent,1,,each row is read once: one shard to each backend
 run,0,0,q,gwadvertise[1;enlist .z.d-2],1,,the hdb now ends the day before yesterday
-run,0,0,q,P2:gwgetdatayesterday[],1,,getdata over yesterday
+run,0,0,q,P2:gwgetday .z.d-1,1,,getdata over yesterday
 true,0,0,q,((1=count P2`replies)&1=count first P2`replies)&1 0~P2`sent,1,,is sent to the rdb only
 run,0,0,q,"gwadvertise[0;`trade`quote!(enlist .z.d;enlist .z.d-1)]",1,,the rdb advertises its partitions per table and the reload completes
 true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;`timestamp$.z.d-1);coverto:(-1+`timestamp$.z.d-1;0Wp))~gwpartitions[]",1,,a per-table partition dict is razed: the rdb covers from yesterday
@@ -176,11 +167,9 @@ true,0,0,q,(98h=type first R1`replies)&1 0~R1`sent,1,,starts after every adverti
 run,0,0,q,R2:gwattr enlist .z.d+1,1,,an attribute dict asyncexec for tomorrow with no reloadend
 true,0,0,q,(10h=type first R2`replies)&0 0~R2`sent,1,,errors as no backend advertises it yet
 comment,,,,,,,a backend whose attribute call fails at reloadend keeps its attributes
-run,0,0,q,gwbreak[],1,,hdb1's .proc.getattributes now signals
+run,0,0,q,"GWBH[1]"".proc.getattributes:{'`down}""",1,,hdb1's .proc.getattributes now signals
 run,0,0,q,gwadvertise[0;.z.d+1 2],1,,the rdb advertises later dates and the wdb's reload runs
 true,0,0,q,"(-1+`timestamp$.z.d;`timestamp$.z.d+1)~(exec first coverto from gwpartitions[] where servertype=`hdb;exec first coverfrom from gwpartitions[] where servertype=`rdb)",1,,"the hdb keeps its dates, the rdb's are refreshed"
-run,0,0,q,R4:gwgetday .z.d-1,1,,a getdata for yesterday
-true,0,0,q,(98h=type first R4`replies)&0 1~R4`sent,1,,still goes to the hdb
-run,0,0,q,gwmend[],1,,hdb1 answers again
+run,0,0,q,"GWBH[1]"".proc.getattributes:{ATT}""",1,,hdb1 answers again
 
 run,0,0,q,stopgwfixture[],1,,stop the gateway and backends

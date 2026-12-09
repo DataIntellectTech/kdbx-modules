@@ -40,12 +40,10 @@ routable:{[] exec distinct servertype from .m.di.0serverselect.servers where act
 / 1b once the gateway has replaced di.torq.servers' no-op .servers.connectcustom
 hookinstalled:{[] @[{100h=type value x};`.servers.connectcustom;{[e] 0b}]}
 
-/ a second hdb connects late and advertises a partition; the rdb advertises none, as an rdb older than the gateway
-latehdb:{[] setbackends BACKENDS,([]w:enlist 12i;proctype:enlist`hdb;procname:enlist`hdb2;hpup:enlist`:localhost:5306;attributes:enlist(enlist`partition)!enlist enlist 2026.01.01); }
-warnednopartition:{[] 0<count select from calls where lvl=`warn,msg like "*advertise no partition: rdb"}
-/ an idb connects advertising no partition, as TorqX's idb
-idbnopartition:{[] setbackends BACKENDS,([]w:enlist 13i;proctype:enlist`idb;procname:enlist`idb1;hpup:enlist`:localhost:5307;attributes:enlist()!()); }
-warnedidb:{[] 0<count select from calls where lvl=`warn,msg like "*advertise no partition*",0<count each msg ss\:"idb"}
+/ a backend connects late on handle w with attributes att
+addbackend:{[w;pt;pn;att] setbackends BACKENDS,([]w:enlist w;proctype:enlist pt;procname:enlist pn;hpup:enlist`:localhost:5306;attributes:enlist att); }
+/ whether the gateway warned that type t advertises no partition
+warnednopart:{[t] 0<count select from calls where lvl=`warn,msg like "*advertise no partition*",0<count each msg ss\:string t}
 
 / fire the hook exactly as di.torq.servers' retryrows does - with the connected rows
 fireconnectcustom:{[] (value `.servers.connectcustom) BACKENDS; }
@@ -65,14 +63,13 @@ gwspawn:{[script;name]
   gwwait hsym`$pf;
   if[()~key hsym`$pf;'"test: ",name," did not start (see ",GWDIR,"/",name,".log)"];
   "J"$first read0 hsym`$pf};
-/ a backend's .proc.getattributes, set from ATT so tests can change it: rdb1 holds today and hdb1 yesterday
-gwattline:{[name] "ATT:`partition`tables!(enlist .z.d-",$[name~"rdb1";"0";"1"],";enlist`trade); .proc.getattributes:{ATT};"};
 / the port and identity line each spawned q writes once it is listening
 gwportline:{[name] "(hsym`$\"",GWDIR,"/",name,".port\") 0: enlist string system\"p\"; GWNAME:`",name,";"};
-/ a backend's script: a trade table, a count of the async messages it is sent, its attributes and its port line
+/ a backend's script: a trade table, a count of the async messages it is sent, its port line, and its
+/ .proc.getattributes, set from ATT so tests can change it: rdb1 holds today and hdb1 yesterday
 gwbackend:{[name]
   ("trade:([]date:2#.z.d-1 0;time:`timestamp$.z.d-1 0;sym:`a`b;price:1 2f);";"SENT:0; .z.ps:{`SENT set SENT+1; value x};";
-    gwattline name;gwportline name)
+    "ATT:`partition`tables!(enlist .z.d-",$[name~"rdb1";"0";"1"],";enlist`trade); .proc.getattributes:{ATT};";gwportline name)
   };
 startgwfixture:{[]
   system "rm -rf ",GWDIR; system "mkdir -p ",GWDIR;
@@ -108,15 +105,10 @@ gwdict:{[st;et;o] (`tablename`starttime`endtime!(`trade;st;et)),o};
 gwget:{[d] gwask (`.gw.getdata;d)};
 / a getdata spanning yesterday and today (an rdb and an hdb shard)
 gwgetdata:{[] gwget gwdict[`timestamp$.z.d-1;.z.p;()!()]};
-/ a getdata over yesterday only
-gwgetdatayesterday:{[] gwget gwdict[`timestamp$.z.d-1;-1+`timestamp$.z.d;()!()]};
 / the partitions as built on the gateway
 gwpartitions:{[] GWH".m.di.0torq.0proc.0gateway.partitions"};
 / set a fixture backend's advertised partition, then run the wdb's eod reload so the gateway reads it again
 gwadvertise:{[b;d] GWBH[b]({ATT[`partition]::x};d); GWH".gw.reload[`reloadstart]"; GWH".gw.reload[`reloadend]";};
-/ hdb1's .proc.getattributes fails, then works again
-gwbreak:{[] GWBH[1]".proc.getattributes:{'`down}";};
-gwmend:{[] GWBH[1]".proc.getattributes:{ATT}";};
 / a getdata over the given day
 gwgetday:{[d] gwget gwdict[`timestamp$d;-1+`timestamp$d+1;()!()]};
 / a getdata over today only (the rdb partition alone)

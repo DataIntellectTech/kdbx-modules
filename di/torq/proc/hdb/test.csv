@@ -31,6 +31,6 @@ true,0,0,q,`widgets in tables[],1,,resolvedir normalized the string to a symbol 
 run,0,0,q,setuppartfixture[],1,,create a partitioned database with one date
 run,0,0,q,hdb.init[partdircfg[];mockdeps[]],1,,init on the partitioned database
 true,0,0,q,(enlist 2026.01.01)~(.proc.getattributes`)`partition,1,,.proc.getattributes advertises the loaded date
-run,0,0,q,teardownpartfixture[],1,,remove the partitioned database
+run,0,0,q,leavepartfixture[],1,,return to the start directory before the fixture is removed
 
 after,0,0,q,teardownfixture[],1,,remove the temp fixture directory

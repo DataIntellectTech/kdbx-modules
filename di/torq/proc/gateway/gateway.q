@@ -17,15 +17,18 @@ advertisedpartitions:{[]
 / di.dataaccess partition coverage from .z.d: rdb holds today, hdb holds earlier dates
 todaypartitions:{[] mid:`timestamp$.z.d; ([]servertype:`rdb`hdb;coverfrom:(mid;-0Wp);coverto:(0Wp;mid-1))}
 
-/ di.dataaccess partition coverage from the dates the backends advertise, as TorQ's partdict; the earliest type covers
+/ di.dataaccess partition coverage from the dates the backends advertise (a port of TorQ's partdict); the earliest type covers
 / all time before it and the latest all time after it. Without advertised dates, or with any that are not dates, todaypartitions
 buildpartitions:{[]
   if[not count p:advertisedpartitions[];:todaypartitions[]];
+  / a routed type with an active server but no partition is left out of getdata, as from an rdb or hdb older than this gateway
+  if[count m:(.z.m.backendtypes inter exec distinct servertype from (.z.m.srvsel`getserverstable)[] where active) except exec servertype from p;
+    .z.m.log[`warn][`gateway;"left out of getdata as they advertise no partition: ",", " sv string m]];
   if[not all 14h=type each exec d from p;
     .z.m.log[`warn][`gateway;"advertised partitions are not all dates, so getdata routes rdb today, hdb before today"];
     :todaypartitions[]];
   p:`coverfrom xasc select servertype,coverfrom:`timestamp$min each d,coverto:-1+`timestamp$1+max each d from p;
-  / as TorQ, a type starts after the earlier type ends, so a date held twice is read once
+  / a type starts after the earlier type ends, so a date held twice is read once
   p:update coverfrom:coverfrom|1+prev coverto from p;
   :update coverfrom:@[coverfrom;0;:;-0Wp],coverto:@[coverto;-1+count i;:;0Wp] from p;
   }
@@ -45,11 +48,13 @@ registerbackends:{[]
     .z.m.log[`info][`gateway;"registered ",(string count ct)," backend server(s): ",", " sv string exec distinct proctype from ct]];
   }
 
-/ re-read each active backend's .proc.getattributes, as TorQ's reloadend; ()!() from a backend without it
+/ re-read each active backend's .proc.getattributes; a backend whose call fails keeps its attributes
 refreshattributes:{[]
   h:exec handle from (.z.m.srvsel`getserverstable)[] where active;
-  (.z.m.srvsel`setattributes)'[h;@[;(`.proc.getattributes;`);()!()] each h];
-  .z.m.log[`info][`gateway;"refreshed the attributes of ",(string count h)," backend server(s)"];
+  a:@[;(`.proc.getattributes;`);{(::)}] each h;
+  if[count f:h where (::)~/:a;.z.m.log[`warn][`gateway;"attribute refresh failed, attributes kept for handle(s): ",", " sv string f]];
+  (.z.m.srvsel`setattributes)'[h w;a w:where not (::)~/:a];
+  .z.m.log[`info][`gateway;"refreshed the attributes of ",(string count w)," backend server(s)"];
   }
 
 / during eod, hold a getdata covering more than one partition or reading the rdb before today
@@ -58,14 +63,14 @@ holdgetdata:{[dict]
   :.z.m.eod and (1<count distinct types) or (`rdb in types) and dict[`starttime]<`timestamp$.z.d;
   };
 
-/ as TorQ's attributesrouting: a getdata whose range meets no type's advertised dates is refused; a dict missing its
-/ times is left for di.dataaccess's input checks
+/ a getdata whose range meets no type's advertised dates is refused, unless it starts after them all (the new day
+/ before reloadend), which goes to the latest type; a dict missing its times is left for di.dataaccess's input checks
 outofrange:{[dict]
   p:exec d from advertisedpartitions[];
   if[(not count p) or not all 14h=type each p;:0b];
   r:`date$dict`starttime`endtime;
   if[any null r;:0b];
-  :not any {[r;x] (r[0]<=max x) and r[1]>=min x}[r] each p;
+  :not (r[0]>max raze p) or any {[r;x] (r[0]<=max x) and r[1]>=min x}[r] each p;
   };
 
 / client entry point .gw.getdata: di.dataaccess's getdata, held through eod by holdgetdata (a malformed dict never is);

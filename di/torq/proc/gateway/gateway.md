@@ -81,30 +81,35 @@ neg[h](`.gw.asyncexec;"select from trade where date=2026.12.05";`partition`table
 
 Backends advertise a dict through `.proc.getattributes[]`: di.torq.proc.rdb and di.torq.proc.hdb publish
 `` `partition`tables ``, and app code may replace it with other keys. di.torq.servers reads it on connect, and
-`reloadend` reads it again from every backend (as TorQ's `reloadend`). A backend without it reports `()!()` and only
-matches a dict with no attribute keys.
+`reloadend` reads it again from every backend; a backend whose call fails keeps the attributes it had. A backend
+without `.proc.getattributes` reports `()!()` and only matches a dict with no attribute keys.
 
-`getdata` routes by the same attributes, as TorQ's `partdict`: each type covers its advertised dates, a date held by
-two types is read from the earlier one, and the earliest and latest types cover all time before and after. With no
-`partition` advertised, or with any that are not dates, it falls back to the rdb from today and the hdb before; a
-per-table `partition` dict is razed. Once any type advertises `partition`, a type that advertises none is left out of
-getdata, as TorQ. A getdata that meets no type's advertised dates errors, as TorQ, so one wholly inside the new day
-between midnight and the tickerplant's end of day does too. TorQ's per-table `tables` check and its int-partition handling are not ported.
+`getdata` routes by the same attributes: each type covers its advertised dates, a date held by two types is read from
+the earlier one, and the earliest and latest types cover all time before and after. A getdata that ends before every
+advertised date, or falls between types, errors; one after them goes to the latest type. With no `partition`
+advertised, or with any that are not dates, it falls back to the rdb from today and the hdb before; a per-table
+`partition` dict is razed. Once any type advertises `partition`, a type that advertises none is left out of getdata,
+and the gateway logs a warning naming it. So the rdb, hdb and gateway are upgraded together: getdata needs
+di.torq.proc.rdb 0.7.0 and di.torq.proc.hdb 0.3.0 or later once either advertises.
 
 Differences from TorQ:
 
+- a dict query goes to the matched server types, one server each, where TorQ sends it to the matched servers;
 - getdata uses the active servers of each type, with their dates joined, where TorQ uses the first server of each type;
+- getdata has no per-table `tables` check and no int-partition handling;
+- a getdata after every advertised date goes to the latest type, where TorQ errors;
+- the rdb's attributes are read at `reloadend`, not pushed by the rdb at end of day;
 - a dict that matches no server gets di.serverselect's error message, not TorQ's;
 - the rdb's partition starts at the tickerplant's date (`.u.d`), else `.z.d` (UTC), where TorQ uses `parvaluesrc` and
   `pardefault` (`.z.D`).
 
 Limits:
 
-- one server per type: a dict picks server types and each type goes to one server, so servers of the same type
-  holding different (sharded) data are not routed correctly. Routing to the matched servers is future work;
-- from midnight to `reloadend` the gateway keeps the rdb's previous dates, so a dict for the new day errors;
+- one server per type: servers of the same type holding different (sharded) data are not routed correctly. Routing
+  to the matched servers is future work;
+- from midnight to `reloadend` an attribute-dict query for the new day errors (getdata is unaffected);
 - without a wdb sending `.gw.reload`, attributes are only read on connect;
-- the refresh is a sync call to each backend, as TorQ's.
+- the refresh is a sync call to each backend.
 
 ## How it wires together (init)
 

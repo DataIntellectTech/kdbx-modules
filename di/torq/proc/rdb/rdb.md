@@ -66,7 +66,7 @@ di.subscriptions defines the tables at root from what the TP returns.
   loses `` `g# `` etc.), garbage-collects, and clears the snapshot. Harmless if never called
   (standalone rdbs simply never receive it).
 - **Gateway attributes** (`.proc.getattributes[]`, published at root, not exported):
-  `` `partition`tables!(dates held;tables`.) ``, as TorQ. The dates start as the tickerplant's date (today until
+  `` `partition`tables!(dates held;tables`.) ``. The dates start as the tickerplant's date (today until
   subscribed). End of day adds `date+1`, and drops `date` once the day leaves the rdb: after the standalone clear,
   or at the wdb's `reload[date]`, so a wdb-fronted rdb advertises both days in between.
 

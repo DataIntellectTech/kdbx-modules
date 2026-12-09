@@ -36,6 +36,11 @@ run,0,0,q,hdbandrdb[],1,,the rdb connects after startup - di.torq.servers' retry
 run,0,0,q,fireconnectcustom[],1,,di.torq.servers' retryrows fires the hook with the connected rows
 true,0,0,q,`rdb in routable[],1,,REGRESSION: a backend that connected after startup becomes routable without a restart
 true,0,0,q,`hdb in routable[],1,,the already-registered hdb is undisturbed
+run,0,0,q,resetcalls[],1,,reset the capturing log
+run,0,0,q,latehdb[],1,,a second hdb connects late advertising a partition; the rdb advertises none
+run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it
+true,0,0,q,"([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp)~gwparts[]",1,,the late connection rebuilds getdata's partitions from the advertised dates
+true,0,0,q,warnednopartition[],1,,and warns that the rdb is left out of getdata as it advertises no partition
 
 comment,,,,,,,eod reload holds multi-type queries until reloadend (a real gateway process and two counting backends)
 run,0,0,q,startgwfixture[],1,,spawn two backends and a port gateway built as di.torq builds it
@@ -159,5 +164,18 @@ run,0,0,q,"O2:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-10;-1+`timestamp$.z.d-9
 true,0,0,q,"((`err;""error: no info found for that time range: it is outside the dates the backends hold"")~O2`res)&0 0~O2`sent",1,,the caller is given the error and nothing is sent
 run,0,0,q,O3:gwget gwdict[`timestamp$.z.d-10;.z.p;()!()],1,,a getdata that starts before every advertised date and ends now
 true,0,0,q,(1=count O3`replies)&98h=type first O3`replies,1,,is answered because it meets the advertised dates
+
+comment,,,,,,,the new day before reloadend: the rdb still advertises yesterday's dates
+run,0,0,q,R1:gwgetday .z.d+1,1,,a getdata for tomorrow with no reloadend
+true,0,0,q,(98h=type first R1`replies)&1 0~R1`sent,1,,starts after every advertised date so goes to the latest type (the rdb)
+run,0,0,q,R2:gwattr enlist .z.d+1,1,,an attribute dict asyncexec for tomorrow with no reloadend
+true,0,0,q,(10h=type first R2`replies)&0 0~R2`sent,1,,errors as no backend advertises it yet
+comment,,,,,,,a backend whose attribute call fails at reloadend keeps its attributes
+run,0,0,q,gwbreak[],1,,hdb1's .proc.getattributes now signals
+run,0,0,q,gwadvertise[0;.z.d+1 2],1,,the rdb advertises later dates and the wdb's reload runs
+true,0,0,q,"(-1+`timestamp$.z.d;`timestamp$.z.d+1)~(exec first coverto from gwpartitions[] where servertype=`hdb;exec first coverfrom from gwpartitions[] where servertype=`rdb)",1,,"the hdb keeps its dates, the rdb's are refreshed"
+run,0,0,q,R4:gwgetday .z.d-1,1,,a getdata for yesterday
+true,0,0,q,(98h=type first R4`replies)&0 1~R4`sent,1,,still goes to the hdb
+run,0,0,q,gwmend[],1,,hdb1 answers again
 
 run,0,0,q,stopgwfixture[],1,,stop the gateway and backends

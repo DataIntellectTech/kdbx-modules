@@ -40,6 +40,10 @@ routable:{[] exec distinct servertype from .m.di.0serverselect.servers where act
 / 1b once the gateway has replaced di.torq.servers' no-op .servers.connectcustom
 hookinstalled:{[] @[{100h=type value x};`.servers.connectcustom;{[e] 0b}]}
 
+/ a second hdb connects late and advertises a partition; the rdb advertises none, as an rdb older than the gateway
+latehdb:{[] setbackends BACKENDS,([]w:enlist 12i;proctype:enlist`hdb;procname:enlist`hdb2;hpup:enlist`:localhost:5306;attributes:enlist(enlist`partition)!enlist enlist 2026.01.01); }
+warnednopartition:{[] 0<count select from calls where lvl=`warn,msg like "*advertise no partition: rdb"}
+
 / fire the hook exactly as di.torq.servers' retryrows does - with the connected rows
 fireconnectcustom:{[] (value `.servers.connectcustom) BACKENDS; }
 
@@ -107,6 +111,11 @@ gwgetdatayesterday:{[] gwget gwdict[`timestamp$.z.d-1;-1+`timestamp$.z.d;()!()]}
 gwpartitions:{[] GWH".m.di.0torq.0proc.0gateway.partitions"};
 / set a fixture backend's advertised partition, then run the wdb's eod reload so the gateway reads it again
 gwadvertise:{[b;d] GWBH[b]({ATT[`partition]::x};d); GWH".gw.reload[`reloadstart]"; GWH".gw.reload[`reloadend]";};
+/ hdb1's .proc.getattributes fails, then works again
+gwbreak:{[] GWBH[1]".proc.getattributes:{'`down}";};
+gwmend:{[] GWBH[1]".proc.getattributes:{ATT}";};
+/ a getdata over the given day
+gwgetday:{[d] gwget gwdict[`timestamp$d;-1+`timestamp$d+1;()!()]};
 / a getdata over today only (the rdb partition alone)
 gwgetdatatoday:{[] gwget gwdict[`timestamp$.z.d;.z.p;()!()]};
 / asyncexec to the given server types

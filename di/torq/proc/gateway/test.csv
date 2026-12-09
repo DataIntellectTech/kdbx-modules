@@ -36,22 +36,23 @@ run,0,0,q,fireconnectcustom[],1,,di.torq.servers' retryrows fires the hook with 
 true,0,0,q,`rdb in routable[],1,,REGRESSION: a backend that connected after startup becomes routable without a restart
 true,0,0,q,`hdb in routable[],1,,the already-registered hdb is undisturbed
 
-comment,,,,,,,reload gate covers getdata (a real gateway process and two counting backends)
+comment,,,,,,,eod reload holds multi-type queries until reloadend (a real gateway process and two counting backends)
 run,0,0,q,startgwfixture[],1,,spawn two backends and a port gateway built as di.torq builds it
 run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
 run,0,0,q,G1:gwgetdata[],1,,getdata over yesterday..now during the reload
-true,0,0,q,"(enlist""error: gateway in eod reload - retry shortly"")~G1`replies",1,,getdata is rejected during the reload with the same reply as asyncexec
-true,0,0,q,0 0~G1`sent,1,,and nothing is sent to the rdb or the hdb
+true,0,0,q,(()~G1`replies)&0 0~G1`sent,1,,getdata is held: no reply and nothing sent to the rdb or the hdb
 run,0,0,q,G3:gwasync[`hdb],1,,asyncexec to the hdb alone during the reload
 true,0,0,q,(enlist enlist 2)~G3`replies,1,,a single-type query runs during the reload and is answered
 true,0,0,q,0 1~G3`sent,1,,and is sent to the hdb only
 run,0,0,q,G4:gwasync[`rdb`hdb],1,,asyncexec to the rdb and the hdb during the reload
-true,0,0,q,"(enlist""error: gateway in eod reload - retry shortly"")~G4`replies",1,,a multi-type query is rejected during the reload
-true,0,0,q,0 0~G4`sent,1,,and nothing is sent
+true,0,0,q,(()~G4`replies)&0 0~G4`sent,1,,a multi-type query is held: no reply and nothing sent
 run,0,0,q,G5:gwgetdatatoday[],1,,getdata over today only (the rdb partition alone) during the reload
 true,0,0,q,(1=count G5`replies)&98h=type first G5`replies,1,,a getdata covering one partition runs during the reload
 true,0,0,q,1 0~G5`sent,1,,and is sent to the rdb only
-run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+run,0,0,q,GR:gwask(`.gw.reload;`reloadend),1,,the wdb's reloadend
+true,0,0,q,(2=count GR`replies)&any (2 2)~/:GR`replies,1,,the held asyncexec is answered
+true,0,0,q,any {(98h=type x) and 2=count x} each GR`replies,1,,the held getdata is answered with both rows
+true,0,0,q,2 2~GR`sent,1,,both were sent to each backend after the reload
 run,0,0,q,G2:gwgetdata[],1,,getdata again after the reload
 true,0,0,q,(1=count G2`replies)&2=count first G2`replies,1,,getdata works again: one reply with both rows
 true,0,0,q,1 1~G2`sent,1,,one shard sent to each backend
@@ -65,22 +66,36 @@ comment,,,,,,,a bad dict is answered with an error instead of leaving the client
 run,0,0,q,G8:gwget `tablename`starttime!(`trade;.z.p),1,,a dict with no endtime
 true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G8`replies",1,,the client is told what is missing
 true,0,0,q,0 0~G8`sent,1,,and nothing is sent to the backends
-comment,,,,,,,during the reload a spanning dict is still rejected and a malformed dict still gets its input error
+comment,,,,,,,during the reload a spanning dict with options is held and a malformed dict still gets its input error
 run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart again
 run,0,0,q,G10:gwget gwdict[`timestamp$.z.d-1;.z.p;`columns`filters!(`sym;(enlist`sym)!enlist enlist(in;`a))],1,,a spanning dict with options during the reload
-true,0,0,q,"(enlist""error: gateway in eod reload - retry shortly"")~G10`replies",1,,still rejected
+true,0,0,q,(()~G10`replies)&0 0~G10`sent,1,,held
 run,0,0,q,G11:gwget `tablename`starttime!(`trade;.z.p),1,,a malformed dict during the reload
-true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G11`replies",1,,still gets its input error
-run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G11`replies",1,,still gets its input error at once
+run,0,0,q,GR2:gwask(`.gw.reload;`reloadend),1,,the wdb's reloadend
+true,0,0,q,(1=count GR2`replies)&((enlist`sym)~cols first GR2`replies)&(enlist`a)~(first GR2`replies)`sym,1,,the held dict is answered with its options applied
+comment,,,,,,,a held getdata whose client has gone is dropped
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,gwgetclose gwdict[`timestamp$.z.d-1;.z.p;()!()],1,,a second client sends a spanning getdata and disconnects while it is held
+run,0,0,q,GR3:gwask(`.gw.reload;`reloadend),1,,the wdb's reloadend
+true,0,0,q,0 0~GR3`sent,1,,nothing is sent for it
+comment,,,,,,,"just after midnight the rdb still holds yesterday: a getdata reading it is held though it covers one partition"
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,gwaftermidnight[],1,,the rdb's partition starts at yesterday's midnight
+run,0,0,q,G12:gwget gwdict[`timestamp$.z.d-1;-1+`timestamp$.z.d;()!()],1,,a getdata over yesterday alone (the rdb partition alone)
+true,0,0,q,(()~G12`replies)&0 0~G12`sent,1,,held
+run,0,0,q,GR4:gwask(`.gw.reload;`reloadend),1,,the wdb's reloadend rebuilds the partitions
+true,0,0,q,(1=count GR4`replies)&(1=count first GR4`replies)&0 1~GR4`sent,1,,answered from the hdb: yesterday's row
 comment,,,,,,,"a sync caller of getdata gets a deferred reply, and its rejections come back as errors"
 run,0,0,q,S6:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata across the rdb and hdb
 true,0,0,q,(98h=type S6`res)&(2=count S6`res)&1 1~S6`sent,1,,the table comes back as the reply to the call, one shard sent to each backend
 run,0,0,q,S7:gwsync(`.gw.getdata;`tablename`starttime!(`trade;.z.p)),1,,a sync getdata with no endtime
 true,0,0,q,"((`err;""error: Required parameters missing:endtime"")~S7`res)&0 0~S7`sent",1,,the caller is given the input error instead of being left waiting, and nothing is sent
 run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
-run,0,0,q,S8:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata spanning both partitions during the reload
-true,0,0,q,"((`err;""error: gateway in eod reload - retry shortly"")~S8`res)&0 0~S8`sent",1,,rejected with the same message as an async caller, and nothing is sent
+run,0,0,q,"gwsyncbg[""s8"";(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()])]",1,,a sync getdata spanning both partitions during the reload
+true,0,0,q,"()~key hsym`$GWDIR,""/s8.res""",1,,the caller is held
 run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+true,0,0,q,"{(98h=type x)&2=count x} gwbgresult""s8""",1,,the held caller gets the table as its reply
 run,0,0,q,"GWH"".m.di.0dataaccess.synccallsallowed:0b""",1,,turn synchronous calls off in di.dataaccess
 run,0,0,q,S10:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata with synchronous calls not allowed
 true,0,0,q,"((`err;""error: di.dataaccess: getdata: synchronous calls are not allowed"")~S10`res)&0 0~S10`sent",1,,the caller is refused instead of being left waiting, and nothing is sent
@@ -92,13 +107,13 @@ true,0,0,q,1 1~S1`sent,1,,one query is sent to each backend
 run,0,0,q,S2:gwsync(`.gw.syncexecj;"count trade";`rdb`hdb;{sum x}),1,,syncexecj with a join function
 true,0,0,q,4~S2`res,1,,syncexecj applies the supplied join to the per-backend results
 run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
-run,0,0,q,S3:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec to the rdb and the hdb during the reload
-true,0,0,q,"(`err;""error: gateway in eod reload - retry shortly"")~S3`res",1,,a multi-type syncexec is rejected with the same message as asyncexec
-true,0,0,q,0 0~S3`sent,1,,and nothing is sent
+run,0,0,q,"gwsyncbg[""s3"";(`.gw.syncexec;""count trade"";`rdb`hdb)]",1,,syncexec to the rdb and the hdb during the reload
+true,0,0,q,"()~key hsym`$GWDIR,""/s3.res""",1,,a multi-type syncexec is held
 run,0,0,q,S4:gwsync(`.gw.syncexec;"count trade";`hdb),1,,syncexec to the hdb alone during the reload
 true,0,0,q,(enlist 2)~S4`res,1,,a single-type syncexec runs during the reload
 true,0,0,q,0 1~S4`sent,1,,and is sent to the hdb only
 run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+true,0,0,q,"2 2~gwbgresult""s3""",1,,the held syncexec is answered after the reload
 run,0,0,q,"A1:gwask(`.gw.syncexec;""count trade"";`rdb`hdb)",1,,syncexec called as an async message
 true,0,0,q,"(enlist""error: Incorrect function used: syncexec"")~A1`replies",1,,the async caller is told so, not left waiting
 true,0,0,q,0 0~A1`sent,1,,and nothing is sent to the backends

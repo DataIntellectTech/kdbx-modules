@@ -23,7 +23,7 @@ before,0,0,q,autostub:.m.di.0dataaccess.submitshards,1,,the auto-delivering subm
 before,0,0,q,"two:{[o;r1;r2] .m.di.0dataaccess.submitshards:{[reqid;shards;timeout]pendreqid::reqid}; (da`getdata) dq,o; (da`shardresult)[pendreqid;""q"";r1]; (da`shardresult)[pendreqid;""q"";r2]; sent}",1,,"getdata over two shards, one result delivered from each; returns what the client is sent"
 
 comment,,,,,,,exports - both entry points plus the shared lifecycle
-true,0,0,q,`init`getdata`getdatafull`execquery`setpartitions`shardresult`sharderror`removerequests`version~key da,1,,module exports its api
+true,0,0,q,`init`getdata`getdatafull`getdatato`execquery`setpartitions`erroropen`shardresult`sharderror`removerequests`version~key da,1,,module exports its api
 true,0,0,q,0<count da`version,1,,version string present
 true,0,0,q,all `shardresult`sharderror in key `.dataaccess,1,,init published the local-postback entry points at root
 
@@ -133,7 +133,7 @@ run,0,0,q,".m.di.0dataaccess.partitions:([]servertype:enlist`hdb;coverfrom:enlis
 run,0,0,q,".m.di.0dataaccess.submitshards:{[reqid;shards;timeout](da`shardresult)[reqid;first shards`shardquery;2]}",1,,restore the auto-delivering stub (the graft block left the capturing one in place)
 
 comment,,,,,,,"getdata input checks - a bad request is answered with the error (captured here), never signalled"
-run,0,0,q,".m.di.0dataaccess.replyerror:{[pb;sy;msg]errs::errs,enlist msg}",1,,capture the error replies
+run,0,0,q,".m.di.0dataaccess.replyerror:{[h;pb;sy;msg]errs::errs,enlist msg}",1,,capture the error replies
 run,0,0,q,.m.di.0dataaccess.submitshards:{[reqid;shards;timeout]pendreqid::reqid},1,,hold the dispatch so a valid request is not run
 true,0,0,q,()~chk dq,1,,a valid request raises no error
 true,0,0,q,"""Input must be a dictionary""~chk 5",1,,1: input is a dict
@@ -166,9 +166,9 @@ true,0,0,q,"1=count (.m.di.0dataaccess.checkinputs dq,enlist[`filters]!enlist(en
 true,0,0,q,"1=count (.m.di.0dataaccess.checkinputs dq,enlist[`ordering]!enlist(`desc;`p))`ordering",1,,a single ordering pair becomes a list of pairs
 comment,,,,,,,"the real error reply: an async caller is answered, a sync caller gets a deferred error response"
 run,0,0,q,.m.di.0dataaccess.replyerror:origreply;logged:(),1,,restore the real error reply and clear the log buffer
-true,0,0,q,"not `signalled~@[.m.di.0dataaccess.replyerror[();0b;];""bad"";{`signalled}]",1,,an async caller is not signalled
+true,0,0,q,"not `signalled~@[.m.di.0dataaccess.replyerror[0i;();0b;];""bad"";{`signalled}]",1,,an async caller is not signalled
 true,0,0,q,any `error=logged[;0],1,,the rejection was logged through the injected logger
-true,0,0,q,"not `signalled~@[.m.di.0dataaccess.replyerror[();1b;];""bad"";{`signalled}]",1,,a sync caller is answered with a deferred response, not signalled (no client handle here)
+true,0,0,q,"not `signalled~@[.m.di.0dataaccess.replyerror[0i;();1b;];""bad"";{`signalled}]",1,,a sync caller is answered with a deferred response, not signalled (no client handle here)
 comment,,,,,,,ordering and sublist apply once to the merged result of two stubbed shards
 run,0,0,q,.m.di.0dataaccess.sendreply:{[reqid;result;status]sent::result},1,,capture what the client is sent
 run,0,0,q,.m.di.0dataaccess.partitions:([]servertype:`hdb`rdb;coverfrom:2#-0Wp;coverto:2#0Wp),1,,two shards cover the range
@@ -185,6 +185,14 @@ true,0,0,q,98h=type r:two[()!();hs;rs],1,,the merge is a table rather than a lis
 true,0,0,q,(2000.01.01 2000.01.01 2000.01.02;`a`b`c)~(r`date;r`sym),1,,the rdb rows get date from their time column
 true,0,0,q,30 20 10~(two[enlist[`ordering]!enlist(`desc;`p);hs;rs])`p,1,,and ordering sorts across both
 true,0,0,q,(cols hs)~cols two[()!();rs;hs],1,,"with the rdb shard arriving first, date is still first and the hdb's column order wins"
+comment,,,,,,,getdatato answers the given handle; erroropen errors open requests with more than one shard (an eod reload)
+run,0,0,q,"(da`getdatato)[42i;dq;();0Wn;0b];two0:pendreqid",1,,getdatato for client handle 42 over the two shards
+true,0,0,q,42i~reqs[][two0;`clienth],1,,the request is recorded against the given handle
+run,0,0,q,".m.di.0dataaccess.partitions:1#.m.di.0dataaccess.partitions;(da`getdata)dq;one0:pendreqid",1,,a request over one shard
+run,0,0,q,"(da`erroropen)[""eod""]",1,,error the open requests
+true,0,0,q,"(""error: eod""~sent)&(not null reqs[][two0;`returntime])&null reqs[][one0;`returntime]",1,,the two-shard request is answered with the error and finished; the one-shard request is left open
+run,0,0,q,"(da`shardresult)[two0;""q"";2]",1,,a late shard for the errored request
+true,0,0,q,0=count sr[]two0,1,,is dropped
 run,0,0,q,.m.di.0dataaccess.sendreply:origsend;.m.di.0dataaccess.submitshards:autostub,1,,restore sendreply and the auto-delivering stub
 run,0,0,q,.m.di.0dataaccess.partitions:([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp),1,,restore full coverage
 

@@ -13,7 +13,7 @@ on a real-time subscriber.
 | eod | 5017 | the end-of-day writer: one RDB writes at a time, then the HDB reloads |
 | hdb | 5012 | earlier days of all five, and `coverage` |
 | reference | 5018 | `code/reference.q`: `instruments`, `clients`, `venues`, `algos`, small and in memory |
-| gw | 5013 | `gwOld.q`: `getData` routed by date; `(`query;proc;q)` passed to rdb1, rdb2 or hdb |
+| gw | 5013 | the ticker's gateway: `getData` routed by date; `` (`query;proc;q) `` passed to rdb1, rdb2 or hdb |
 | tca | 5014 | `blotter[]`, `isReport[]`, `spreadAnalysis[]`, `fillRates[]`, `markouts[]` over today |
 | feed | 5015 | simulated market data and an agency execution engine |
 
@@ -24,7 +24,7 @@ on a real-time subscriber.
 | `policy/` | the qsp policy: logical tables, roles, terms, tests |
 | `catalogue.csv` | where each logical table's rows live: which process, which days, which executor |
 | `compiler.q` | the compile service: qsp with the policy and catalogue, no data, plan keys per executor |
-| `gw-exec.q` | the ticker's `gwOld.q` with qsp's `estate/exec.q` loaded, so the ticker repository is left as it is |
+| `gw-exec.q` | the ticker's gateway with qsp's `estate/exec.q` loaded, so the ticker repository is left as it is |
 
 ## The demo, in one go
 
@@ -41,7 +41,7 @@ di/qsp/examples/ticker/demo.sh            # the compiler (5020) and the gateway 
 ```q
 h:hopen `:localhost:5020:gateway:demo
 h(`.qsp.api;`estate)                       / what each process holds
-h(`.qsp.execasr;"select n:count sym by sym from trade where date=.z.D";`trader1)
+h(`.qsp.execasr;"select n:count sym by sym from trade where date=",string .z.D;`trader1)   / qsp refuses .z.D in a query: give the date
 ```
 
 | file | for |
@@ -115,7 +115,7 @@ h(`.qsp.api;`estate)    / table, source, rows, via, earliest, latest, dates, rea
 ```
 
 Port 5023 runs beside the ticker's own gateway on 5013. To use 5013 itself, stop it and start
-`gw-exec.q` there, or add `\l .../exec.q` as the last line of `gwOld.q`. Every query then goes:
+`gw-exec.q` there, or add `\l .../exec.q` as the last line of the gateway's own script. Every query then goes:
 
 1. A client sends the compiler `(`.qsp.execasr;query;user;ctx)` as a gateway login. The compiler
    rewrites the query as the user, runs the filters' lookups (`clientsof` from `defs.q`), and

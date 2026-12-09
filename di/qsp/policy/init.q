@@ -578,11 +578,14 @@ fold:{[cs;x]
   :data r 1;
   };
 / value v as a constant in a parse tree, in the form parse gives its text where that is exact - an
-/ empty list is `symbol$(), and a list of one enlist `C3 - so what runs can be shown as q-SQL
+/ empty list is `symbol$(), and a list of one enlist `C3 - so what runs can be shown as q-SQL. An
+/ atom is itself, as parse leaves 256 in price>256, except a symbol, which a tree would read as a
+/ name: enlist `a reads back as `a. Enlisted, any other atom would be a list of one - price>,256
+/ compares price with a list, and as a list it is not one value the constraint can be moved by
 enlistfn:first parse "enlist 1";
 data:{[v]
   if[1<count v;:enlist v];
-  if[0>type v;:enlist v];
+  if[0>type v;:$[-11h=type v;enlist v;v]];
   c:$[1=count v;(enlistfn;tree.lit first v);@[{parse -3!x};v;{(::)}]];
   :$[(@[eval;c;{(::)}])~v;c;enlist v];
   };

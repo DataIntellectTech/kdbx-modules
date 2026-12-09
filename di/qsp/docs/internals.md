@@ -31,6 +31,7 @@ same behaviour from the user's side. This page names the functions behind it.
 | `api/init.q` | What a gateway or a query generator asks a policed process: `limits`, `memstats`, `users`, `functions`, `rules` (for an LLM agent: each rule with its reason, examples either way, and the text of its refusal), `primer` (`api/primer.md`, read on each call: how to write q that qsp accepts, as markdown for an agent's context), `access`, `describe` (one user's view of the policy, with the rules). Each takes a format last, `` `q `` or `` `json ``, which changes the encoding and never the content. `init.q` adds `version`, `validate` and `explain`, exports the lot as `qsp.api`, and serves the same calls over IPC as `` (`.qsp.api;name;...) ``. |
 | `api/primer.md` | The primer `qsp.api.primer` serves: how to write q that qsp accepts, for an LLM agent's context. Its q examples are single-line ```` ```q ```` blocks over the equities example's tables, and `examples/equities/hdb.q` runs every one as `compliance1`, so a change to what qsp accepts that breaks one fails CI. |
 | `admin/init.q` | The admin UI (`qsp.adminui`): its JSON API over `.z.pp` and the page from `admin/ui/` over `.z.ph`, the state of the policy it is editing (none, does not load, loads), and opening, creating (scaffold), previewing and saving one. It runs queries only through the functions `init.q` lends it. |
+| `admin/defscheck.q` | Run by the admin UI, never by hand: checks a policy whose `defs.q` was edited in a q of its own, given empty copies of the admin process's tables and its functions that `defs.q` doesn't define, and writes the problems (with the line of `defs.q` that fails) and the names `defs.q` defines. |
 | `admin/ui/` | The admin UI's page: `index.html`, `style.css`, `app.js` (routing and state), `model.js` (the policy as the page reasons about it), `drawer.js`, `lib.js`, and a module per view in `views/`. Plain ES modules, no build. |
 | `VERSION` | The module version (semver), read into `qsp.version`. |
 | `CHANGELOG.md` | What changed in each version. A change to what a policy permits is marked **behaviour**. |
@@ -134,6 +135,7 @@ A policy is a value, passed in. The only globals the module keeps are:
 | `Q` | `admin/init.q` | the pipeline functions `adminui` lent it |
 | `dir`, `P`, `P0`, `PR`, `edited` | `admin/init.q` | the admin UI's policy: its directory, the policy (`(::)` while it does not load, with `PR` the problems), the policy as the files have it, and whether an edit has been applied to the session |
 | `T`, `TP` | `admin/init.q` | the policy's tests, and the problems with `tests.csv` |
+| `editq` | `admin/init.q` | whether the page may edit `defs.q` |
 | `access`, `running`, `opened`, `before` | `admin/init.q` | whether the page answers `` `local `` or `` `public ``, whether its handlers are installed, whether it opened the port, and `.z.ph` and `.z.pp` as they were before, for `` adminui`stop `` |
 
 Nothing is set per query. The walker passes its state down as arguments.

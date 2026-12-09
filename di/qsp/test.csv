@@ -184,6 +184,9 @@ true,0,0,q,"not qsp.explain[P;`carol;""select from trade""] like ""*allowedsyms*
 run,0,0,q,"onesym:{[u] enlist `aaa}; PO:qsp.member[qsp.grant[P;`one;`trade;`date`sym;enlist (in;`sym;(`onesym;qsp.USER))];`una;`one]",1,,
 true,0,0,q,".t.eq[qsp.explain[PO;`una;""select from trade""];""select date, sym from trade where sym in (enlist `aaa)""]",1,,"...a lookup's one value is written as q writes it, so what ran reads back as q-SQL"
 true,0,0,q,".t.eq[exec distinct sym from qsp.run[PO;`una;""select from trade""];enlist`aaa]",1,,
+run,0,0,q,"minsize:{[u] 30}; PS:qsp.member[qsp.grant[P;`big;`trade;`date`sym`size;enlist (>;`size;(`minsize;qsp.USER))];`ula;`big]",1,,
+true,0,0,q,".t.eq[qsp.explain[PS;`ula;""select from trade""];""select date, sym, size from trade where size>30""]",1,,"...a lookup's one number is the number, as parse leaves it: enlisted it was price>,30, a list"
+true,0,0,q,".t.eq[qsp.run[PS;`ula;""select from trade""];select date,sym,size from trade where size>30]",1,,"...which compared each row with a list of one: 'length"
 run,0,0,q,"nolookup:{[u] exec sym from nosuchtable where user=u}",1,,
 run,0,0,q,"PN:qsp.member[qsp.grant[P;`nl;`trade;`date`sym;enlist (in;`sym;(`nolookup;qsp.USER))];`dora;`nl]",1,,
 true,0,0,q,"qsp.explain[PN;`dora;""select from trade""] like ""*nolookup?`dora?*""",1,,"a lookup that cannot run here stays a call, evaluated where the query runs..."

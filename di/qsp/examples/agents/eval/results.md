@@ -73,6 +73,7 @@ Graded by `judge.py --openai-model gpt-5.4` against `conversations-surveillance.
 | agenticq (2 Dec): `agenticq-gate-gpt54` | gpt-5.4, no reasoning (chat completions) | 20/22 | 17/20 | 37/42 | 22 | ~$2 |
 | agenticq (2 Dec): `agenticq-responses-gpt54` | gpt-5.4, medium reasoning (Responses API) | 18/22 *(17 as scored: row counts cut from the record)* | 19/20 | 37/42 | 16 | ~$3.50 |
 | agenticq (2 Dec): `agenticq-low-gpt54` | gpt-5.4, low reasoning (Responses API) | **21/22** *(19 as scored: the stack ran before the record fix)* | **19/20** | **40/42** | 15 | ~$2-3, 12 min |
+| agenticq (3 Dec): `agenticq-gpt55-low-current` | gpt-5.5, low reasoning (Responses API) | **21/22** | **20/20** | **41/42** | 15 | $5.08, 11 min |
 
 agenticq with gpt-5.6-terra (`eval/run_openai.py` in agenticq, against `serve.q -large`): ~12 s and
 ~41k input tokens per single-shot question; 875 of 887 numbers traced to a receipt. Misses: `h-6`,
@@ -99,3 +100,9 @@ row count within the record's 4,000 characters, in the compact JSON the scorer's
 `query` is the one the answer's figures trace to. Low reasoning scored best at a third of medium's
 time. Its misses: `h-2` (a right table; the scorer replays the sanity check the model ran last) and
 `complex` turn 4 (a drawdown from a slightly different mid join).
+
+## agenticq, 3 December
+
+GPT-5.5 on the current agenticq (`agenticq-gpt55-low-current`, low reasoning): 41/42, $5.08, ~15 s and
+~90k input tokens a question, 843 of 863 numbers traced to receipts. Its one miss, `h-5`, averaged the
+book walk over time (0.0316) where the truth takes a plain average (0.0314).

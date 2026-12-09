@@ -24,6 +24,19 @@ enforces the policy. Each is general, and an existing client sees no difference.
   **`estate/exec.q`** (from agenticq's ticker example): the executor's handler. The gateway and
   ticker examples, the estate design (`docs/estate.md`, `docs/gateway.md`) and the agenticq eval
   scorers (`examples/agents/eval/agenticq/`) came with them.
+- **A lookup that returns one number works.** Its answer went into the query enlisted, as a
+  symbol's must be, so `price>custom.floor[]` ran as `price>,240`: a comparison with a list of one,
+  `'length` on any table of more than one row - and, not being one value, it pinned the row filter
+  ahead of the user's `date` constraint, so a partitioned table was refused as a full scan.
+- **The admin UI edits the policy as typed editors**, not raw csv: grants as a grid with a column
+  picker and q-highlighted filters, groups as a board, settings as switches and limits beside
+  their defaults, the function whitelist beside its rules. Each change is checked as it is made
+  (the `check` call) and marked on its row; the files are written back a changed line at a time.
+- **...and `defs.q`**, the q the filters call, beside what calls each name. Loading it runs it, so
+  an edit is checked first in a q of its own (`admin/defscheck.q`: a failing line, a filter still
+  calling a deleted function, a script that hangs or exits) and loaded here only once that q
+  answers; a preview puts back what it replaced. `qsp.adminui`'s `editq` allows it: on for
+  `` `local ``, off for `` `public `` unless asked for.
 - **`bin/test.q` runs every suite**, each in its own process: di.qsp, and cache, locate and estate,
   which keep their own `test.csv`.
 - **`xrank` is permitted** (**behaviour**), and pure: quantile buckets, `4 xrank x` by a group.

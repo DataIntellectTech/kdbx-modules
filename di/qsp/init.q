@@ -787,7 +787,20 @@ largeread:20000000;
 / the policy's largeread, or the default for a policy configured before it existed
 readlimit:{[p] :$[`largeread in key p`config;p[`config;`largeread];largeread];};
 
-limitsnow:{[p] :`maxrows`maxsize`timeout_s`memory_cap_bytes!(p[`config;`maxrows];p[`config;`maxsize];`long$system"T";.Q.w[]`wmax);};
+/ the timeout (-T, seconds) and memory cap (-w, bytes) a query runs under, 0 for none: this
+/ process's own - or, on a planner, which holds no data and runs no query, the strictest any of
+/ its sources last reported (sources[]), since each source stops its own part of a query. A planner
+/ none has reported to yet gives its own
+querylimits:{[]
+  r:`timeout_s`memory_cap_bytes!(`long$system"T";.Q.w[]`wmax);
+  if[(::)~planner;:r];
+  s:sources[]; s:select from s where not null reported;
+  if[0=count s;:r];
+  t:s`timeout; t:t where 0<t;
+  w:s`wmax; w:w where 0<w;
+  :`timeout_s`memory_cap_bytes!($[count t;min t;0];$[count w;min w;0]);
+  };
+limitsnow:{[p] :(`maxrows`maxsize!(p[`config;`maxrows];p[`config;`maxsize])),querylimits[];};
 
 estimate:{[p;u;q] :estimatex[eval;p;u;q];};
 / ev counts the rows: eval in process, or the handler that was there before serve, so a process
@@ -1288,6 +1301,7 @@ apiversion:{[f] :api.encode[f;version];};
 apibrief:{[p;u;f]
   d:api.describe[p;u;`q];
   d:(`rules`functions`calls)_d;
+  d[`limits],:querylimits[];
   d[`shape]:shape[p;u];
   d[`rulesversion]:raze string md5 `char$-8!api.rules[p;`q];
   d[`functionsversion]:raze string md5 `char$-8!(asc key p`fns;asc p`calls);
@@ -1301,7 +1315,9 @@ history:{[u;n]
   };
 apihistory:{[p;u;n;f] tree.chk[(-7h=type n)or -6h=type n;"history takes how many decisions, as a number"]; :api.encode[f;history[u;`long$n]];};
 / describe, with the shape of the data the user can see (shape, above)
-apidescribe:{[p;u;f] d:api.describe[p;u;`q]; d[`shape]:shape[p;u]; :api.encode[f;d];};
+apidescribe:{[p;u;f] d:api.describe[p;u;`q]; d[`limits],:querylimits[]; d[`shape]:shape[p;u]; :api.encode[f;d];};
+/ the process's limits, with the timeout and memory cap a query runs under (querylimits)
+apilimits:{[p;f] d:api.limits[p;`q]; d,:querylimits[]; :api.encode[f;d];};
 / the rule whose refusal text a message contains (qsp.api.rules), or ` - so a caller goes straight
 / from a refusal to the rule that explains it, and to that rule's good examples
 ruleof:{[p;m]
@@ -1364,7 +1380,7 @@ apiestimate:{[p;u;q;f]
   :api.encode[f;e];
   };
 apis:``version`limits`memstats`users`functions`rules`primer`access`describe`validate`explain`estimate`brief`history`verify`receipt`locate!(::;
-  apiversion;api.limits;api.memstats;api.users;api.functions;api.rules;api.primer;api.access;apidescribe;
+  apiversion;apilimits;api.memstats;api.users;api.functions;api.rules;api.primer;api.access;apidescribe;
   apivalidate;apiexplain;apiestimate;apibrief;apihistory;apiverify;apireceipt;apilocate);
 
 / ------------------------------------------------------------------ the api over IPC
@@ -1382,7 +1398,7 @@ apiuser:`access`describe`validate`explain`estimate`brief`history`term`plan`locat
 apinargs:apinames!0 0 0 0 0 0 0 0 0 1 1 1 0 1 1 1 0 0 2 2 2 2 0 0 1;
 / and what it does, as [policy;user;arguments;format]
 apifns:apinames!(
-  {[p;u;a;f] apiversion f};{[p;u;a;f] api.limits[p;f]};{[p;u;a;f] api.memstats f};
+  {[p;u;a;f] apiversion f};{[p;u;a;f] apilimits[p;f]};{[p;u;a;f] api.memstats f};
   {[p;u;a;f] api.users[p;f]};{[p;u;a;f] api.functions[p;f]};{[p;u;a;f] api.rules[p;f]};
   {[p;u;a;f] api.primer f};
   {[p;u;a;f] api.access[p;u;f]};{[p;u;a;f] apidescribe[p;u;f]};

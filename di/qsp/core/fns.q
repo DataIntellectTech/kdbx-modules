@@ -221,5 +221,5 @@ defaults:catalog (`$("=";"<>";"<";">";"<=";">=";"~";"&";"|";"+";"-";"*";"%";
   `lj`ij`uj`pj`ej`aj`aj0`wj`wj1`cross`meta;
 if[not (::)~compose;defaults[`compose]:compose];
 
-export:([resolve;never;name;compose;catalog;defaults;
+export:([resolve;never;nevernames;name;compose;catalog;defaults;
   ispure;isiter;rules;impure;nosym;fnarg;castarg;castnames;accessors;castop;fbyarg;wjagg;findop;scalar;pair;pattern]);

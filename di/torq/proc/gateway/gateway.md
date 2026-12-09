@@ -99,6 +99,8 @@ Differences from TorQ:
 - getdata has no per-table `tables` check and no int-partition handling;
 - a getdata after every advertised date goes to the latest type, where TorQ errors;
 - the rdb's attributes are read at `reloadend`, not pushed by the rdb at end of day;
+- the idb advertises no partition, where TorQ's advertises its current partition and loses today to the rdb by
+  connection order;
 - a dict that matches no server gets di.serverselect's error message, not TorQ's;
 - the rdb's partition starts at the tickerplant's date (`.u.d`), else `.z.d` (UTC), where TorQ uses `parvaluesrc` and
   `pardefault` (`.z.D`).

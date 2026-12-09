@@ -104,9 +104,8 @@ init:{[config;deps]
 
   / publish the root upd before subscribing (replay drives it too)
   @[`.;`upd;:;updfn];
-  / the dates held, today until the tickerplant gives its date, and the gateway attributes built from them
+  / the dates held, today until the tickerplant gives its date
   .z.m.partition:enlist .z.d;
-  set[`.proc.getattributes;getattributes];
 
   / connect to the tickerplant and hdbs via the injected di.torq.servers
   .z.m.svc:deps`servers;
@@ -121,6 +120,8 @@ init:{[config;deps]
   (.z.m.subs`init)[config;deps];
   sd:.sub.subscribe[subscribeto;subscribesyms;1b;replaylog;first .sub.getsubscriptionhandles[tpt;`;()!()]];
   if[count sd;.z.m.partition:enlist $[-14h=type sd`d;sd`d;.z.d];.z.m.log[`info][`rdb;"subscribed, partition date ",string sd`d]];
+  / the gateway attributes, published once the partition holds the tickerplant's date
+  set[`.proc.getattributes;getattributes];
 
   / publish the end-of-day entry points and reload[date] at root
   set[`.u.end;endofday];

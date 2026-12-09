@@ -112,11 +112,11 @@ reloadenabled:{[]
 partition:{[] .m.di.0torq.0proc.0rdb.partition};
 setpartition:{[d] set[`.m.di.0torq.0proc.0rdb.partition;enlist d];};
 
-/ init holds today and publishes .proc.getattributes; a standalone end of day moves the partition on
+/ init holds today and getattributes reports it; a standalone end of day moves the partition on
 attributes:{[]
   freshrdb ()!();
   p:partition[];
-  a:.proc.getattributes`;
+  a:.m.di.0torq.0proc.0rdb.getattributes[];
   setpartition D;
   rdb.endofday D;
   chk `today`attrs`moved!(p~enlist .z.d;(`partition`tables!(enlist .z.d;tables`.))~a;partition[]~enlist D+1)

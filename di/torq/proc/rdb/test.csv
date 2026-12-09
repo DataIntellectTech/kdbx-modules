@@ -17,7 +17,7 @@ true,0,0,q,failedpostreplay[],1,,a failing postreplay propagates out of end of d
 true,0,0,q,reloadenabled[],1,,with reloadenabled end of day escapes before postreplay
 
 comment,,,,,,,gateway attributes: the dates held and the root tables
-true,0,0,q,attributes[],1,,init holds today and publishes .proc.getattributes; a standalone end of day moves the partition on a day
+true,0,0,q,attributes[],1,,init holds today and getattributes reports it; a standalone end of day moves the partition on a day
 true,0,0,q,reloadpartition[],1,,with reloadenabled end of day holds both days and reload drops the old one
 
 comment,,,,,,,upd: appends to the root table

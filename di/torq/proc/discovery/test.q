@@ -15,7 +15,7 @@ argsof:{[f] exec arg from calls where fn=f};
 stubservers:{[]
   .servers.SERVERS::([]procname:`symbol$();proctype:`symbol$();hpup:`symbol$();w:`int$();attributes:());
   .servers.nontorqprocesstab::([]hpup:`symbol$());
-  .servers.startup::{rec[`startup;x]};
+  .servers.startup::{rec[`startup;x]; rec[`startupsockettype;.servers.SOCKETTYPE]};
   .servers.cleanup::{rec[`cleanup;::]};
   .servers.addw::{rec[`addw;x];x};
   .servers.removerows::{rec[`removerows;x]; delete from `.servers.SERVERS where i in x};

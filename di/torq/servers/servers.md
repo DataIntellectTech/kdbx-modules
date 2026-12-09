@@ -246,7 +246,10 @@ In a `.q` settings file: ``sockettype:`rdb`hdb!`unix`tcps``.
   process file and discovery.
 - An unknown type stops init: `setting sockettype: unknown socket type: udp`.
 - A later settings tier's `[sockettype]` replaces the whole section; entries are not merged.
-- Credentials are appended as for tcp: `:unix://5304:user:pass`.
+- Credentials are appended as for tcp: `:unix://5304:user:pass`. A `passwords` entry must be keyed on
+  the address for the socket type in use, e.g. `` `:unix://5304!`user:pass `` or
+  `` `:tcps://host:5304!`user:pass ``. An entry keyed on `:host:5304` no longer matches once that proctype
+  is set to `unix` or `tcps`.
 
 **Two differences from TorQ**, so that discovery only hands out `:host:port`, which each client then
 formats with its own `sockettype`:

@@ -10,7 +10,8 @@ astoklist:cfg`astoklist;
 
 advertisedpartitions:{[]
   / the partitions each active backend type advertises, for the types that advertise any; a per-table dict is razed
-  t:select servertype,d:{$[`partition in key x;raze x`partition;`date$()]} each attributes from (.z.m.srvsel`getserverstable)[] where active;
+  pd:{$[99h<>type x;`date$();`partition in key x;raze x`partition;`date$()]};
+  t:select servertype,d:pd each attributes from (.z.m.srvsel`getserverstable)[] where active;
   :select from (select d:raze d by servertype from t) where 0<count each d;
   };
 
@@ -51,11 +52,12 @@ registerbackends:{[]
   }
 
 refreshattributes:{[]
-  / re-read each active backend's .proc.getattributes; a backend whose call fails keeps its attributes
+  / re-read each active backend's .proc.getattributes; a backend whose call fails or doesn't return a dict keeps its attributes
   h:exec handle from (.z.m.srvsel`getserverstable)[] where active;
   a:@[;(`.proc.getattributes;`);{(::)}] each h;
-  if[count f:h where (::)~/:a;.z.m.log[`warn][`gateway;"attribute refresh failed, attributes kept for handle(s): ",", " sv string f]];
-  w:where not (::)~/:a;
+  if[count f:h where not 99h=type each a;
+    .z.m.log[`warn][`gateway;"attribute refresh failed or not a dict, attributes kept for handle(s): ",", " sv string f]];
+  w:where 99h=type each a;
   (.z.m.srvsel`setattributes)'[h w;a w];
   .z.m.log[`info][`gateway;"refreshed the attributes of ",(string count w)," backend server(s)"];
   };

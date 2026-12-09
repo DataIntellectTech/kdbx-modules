@@ -45,6 +45,9 @@ run,0,0,q,resetcalls[],1,,reset the capturing log
 run,0,0,q,"addbackend[13i;`idb;`idb1;()!()]",1,,an idb connects advertising no partition
 run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it
 true,0,0,q,not warnednopart`idb,1,,but not the idb: getdata never routes to it by default
+run,0,0,q,"addbackend[14i;`hdb;`hdb3;(::)]",1,,a backend connects whose attributes are not a dict
+run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it: building the partitions does not fail
+true,0,0,q,"([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp)~gwparts[]",1,,the partitions are unchanged: attributes that are not a dict advertise nothing
 
 comment,,,,,,,eod reload holds multi-type queries until reloadend (a real gateway process and two counting backends)
 run,0,0,q,startgwfixture[],1,,spawn two backends and a port gateway built as di.torq builds it

@@ -10,7 +10,7 @@ stripcomment:{[l] (firstunquoted["#";l])#l};
 
 parsekey:{[raw]
   / a bare (A-Za-z0-9_-) or "quoted" key or section name as a symbol; signals if invalid
-  if[0=count raw;'"di.util.toml: empty key or section name"];
+  if[null `$unquotekey raw;'"di.util.toml: empty key or section name"];
   if[not isquoted raw;
     if["." in raw;'"di.util.toml: dotted keys/sections are not supported (quote the name if the . is literal): ",raw];
     if[not all raw in keychars;'"di.util.toml: invalid bare name (only A-Za-z0-9_- allowed; quote otherwise): ",raw]];
@@ -91,8 +91,9 @@ parsetoml:{[text]
   / parse TOML text to a dict
   if[not 10h=abs type text;'"di.util.toml: parsetoml expects a char string; got type ",string type text];
   lines:trimstr each stripcomment each "\n" vs $[10h=type text;text;enlist text];
-  acc:addline/[(()!();`;()!());lines where 0<count each lines];
-  $[null acc 1;acc 0;addkv[acc 0;acc 1;acc 2]]};
+  / a (::) entry keeps the values a general list, so a leading section can't make them a table
+  acc:addline/[((enlist`)!enlist(::);`;()!());lines where 0<count each lines];
+  ` _ $[null acc 1;acc 0;addkv[acc 0;acc 1;acc 2]]};
 
 parsefile:{[path]
   / read and parse a .toml file; signals if missing

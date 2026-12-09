@@ -28,6 +28,8 @@ true,0,0,q,1j~rsec`top,1,1,a key before any section stays at the top level
 true,0,0,q,99h=type rsec`sec,1,1,a section becomes a sub-dict
 true,0,0,q,10j~rsec[`sec]`k,1,1,a section key is parsed
 true,0,0,q,"""rdb""~rsec[`sec]`name",1,1,a section string value is a q string
+true,0,0,q,`a`b~key tml.parsetoml fsecfirst,1,1,a file starting with a section parses a later section with different keys
+true,0,0,q,"(enlist[`y]!enlist enlist""s"")~(tml.parsetoml fsecfirst)`b",1,1,that later section keeps its own keys
 comment,,,,,,,arrays
 true,0,0,q,1 2 3~rarr`nums,1,1,an integer array parses to a long vector
 true,0,0,q,"(""xx"";""yy"")~rarr`strs",1,1,a string array parses to a list of strings
@@ -61,6 +63,10 @@ fail,0,0,q,"tml.parsetoml ""[]\nk = 1""",1,1,an empty section name is rejected
 fail,0,0,q,"tml.parsetoml ""export FOO=5""",1,1,a non-TOML line with = and a valid value still fails (invalid bare key - has a space)
 fail,0,0,q,"tml.parsetoml ""x:a=5""",1,1,another non-TOML-with-= line fails (bare key has a colon)
 fail,0,0,q,"tml.parsetoml ""= 5""",1,1,an empty key is rejected
+true,0,0,q,"@[tml.parsetoml;""\""\"" = 1"";{x}]~""di.util.toml: empty key or section name""",1,1,a quoted empty key gets the empty-key error
+true,0,0,q,"@[tml.parsetoml;""[\""\""]\nk = 1"";{x}]~""di.util.toml: empty key or section name""",1,1,a quoted empty section name gets the empty-key error
+true,0,0,q,"@[tml.parsetoml;""\"" \"" = 1"";{x}]~""di.util.toml: empty key or section name""",1,1,a quoted key of spaces gets the empty-key error
+true,0,0,q,"@[tml.parsetoml;""[\"" \""]\nk = 1"";{x}]~""di.util.toml: empty key or section name""",1,1,a quoted section name of spaces gets the empty-key error
 fail,0,0,q,"tml.parsetoml ""a = 1\na = 2""",1,1,a duplicate key is rejected (TOML error - not silent last-wins)
 fail,0,0,q,"tml.parsetoml ""[s]\nx = 1\n[s]\ny = 2""",1,1,a duplicate section is rejected
 true,0,0,q,"1j~(tml.parsetoml ""my-key_2 = 1"")(`$""my-key_2"")",1,1,a bare key with - and _ is valid (TOML allows them)

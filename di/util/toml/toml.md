@@ -70,7 +70,7 @@ wrong data:
   (this is what makes most *non-TOML* lines that happen to contain `=` — a shell `export FOO=5`, a q
   `x:a=5` — fail loud instead of parsing to a bogus symbol key). Keys and section names are held to
   the *same* rule (a shared `parsekey`)
-- an **empty key or section name** (`= 5`, `[]`)
+- an **empty key or section name** (`= 5`, `[]`, and quoted `""`, `[""]`, or only spaces or tabs such as `" "`)
 - a **dotted key or section** (`a.b`, `[a.b]` — nesting) — but a *quoted* `"a.b"` (key or section) is
   a legitimate literal name and is kept, unquoted
 - a **duplicate key / section** (or a key/section-name clash) — a TOML error, not silent last-wins
@@ -98,7 +98,7 @@ k4unit.moduletest`di.util.toml
 ```
 
 `test.csv` (+ `test.q` fixtures) covers scalars and their types, policy-free strings, quoted keys,
-quote-aware comments, one-level sections, arrays (int/string/empty), the `\n`/`\t`/`\"` escapes,
+quote-aware comments, one-level sections (including a file that starts with one), arrays (int/string/empty), the `\n`/`\t`/`\"` escapes,
 blank/comment-only input, a missing `=` signalling, `parsefile` (present + missing file), and
 `getapimeta`. TOML text lives in `test.q` as q string literals (cleaner than CSV-escaping the quotes
 inline). Runs from the repo root (`test.q` is loaded relative).

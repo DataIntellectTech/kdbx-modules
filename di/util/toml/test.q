@@ -4,6 +4,7 @@ fflat:"a = 1\nb = 2.5\nc = true\nd = false\ns = \"hello\"";
 fqkey:"\"my key\" = 42";
 fcomments:"# whole line\na = 1  # trailing\ns = \"a # b\"  # real comment";
 fsection:"top = 1\n[sec]\nk = 10\nname = \"rdb\"";
+fsecfirst:"[a]\nx = 1\n[b]\ny = \"s\"";          / TOML  starting with a section, then one with different keys
 farrays:"nums = [1, 2, 3]\nstrs = [\"xx\", \"yy\"]\nempty = []";
 fescapes:"s = \"a\\nb\\tc\\\"d\"";
 fblank:"\n  \n# only a comment\n";

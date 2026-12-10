@@ -59,8 +59,13 @@ A missing `savedir` at startup is logged as an error by `loadidb`, as legacy, an
 `setparametersfromwdb` connects to a `wdbtypes` process, waits for it, and reads:
 
 ```q
-(each;value;`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)
+({value each x};`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)
 ```
+
+TorQ sends `(each;value;...)`. A permissioned wdb evaluates that as a parse tree and no grant can
+authorise it; the lambda is evaluated as q does and needs only read access on the four variables,
+which `di/torq/permissions/default.q` grants to `systemuser` (see `permissions.md`, "List-form IPC
+messages and `eval`").
 
 The idb takes `savedir` and `hdbdir` from the wdb, never from its own config. Failing to reach a
 wdb within `connecttimeoutms` fails `init`.

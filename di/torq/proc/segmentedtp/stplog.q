@@ -215,7 +215,8 @@ value"loghandles::exec tbl!handle from currlog";
  };
 
 .stplg.init:{[dbname]
-  .stplg.t:tables[`.]except `currlog;
+  / the tables generateschemas publishes, so a framework table such as heartbeat gets no log
+  .stplg.t:tables[`.]except `currlog`heartbeat`logmsg`svrstoload;
   .stplg.msgcount:.stplg.rowcount:.stplg.t!count[.stplg.t]#0;
   .stplg.tmpmsgcount:.stplg.tmprowcount:(`symbol$())!`long$();
   .stplg.logtabs:$[.stplg.multilog~`custom;key .stplg.custommode;.stplg.t];

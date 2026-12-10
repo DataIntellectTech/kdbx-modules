@@ -90,11 +90,13 @@ true,0,0,q,"(1;0;2)~hm""(count trade;.stplg.msgcount`trade;.stplg.rowcount`trade
 run,0,0,q,"mn:hm""currlog[`trade;`logname]""; hm""tick[]""",1,,timer
 true,0,0,q,"(0b;enlist`c;`a`b;3)~(mn~mt;logsyms mn;logsyms mt;hm"".stplg.rowcount`trade"")",1,,the trigger lands in the new log only
 run,0,0,q,"hm(`.u.upd;`trade;trd`d`e); md:hm""currlog[`trade;`logname]""; dm:`$(string hm"".stplg.dldir""),""/stpmeta""",1,,buffer trades for the day roll
+run,0,0,q,"hm""heartbeat:([]time:`timestamp$();sym:`symbol$())""",1,,a root heartbeat table as di.torq.heartbeat adds after init
 run,0,0,q,"hm""(use`di.eodtime)[`setnextroll] .z.p-0D00:00:10; .stplg.getnextendUTC[]""; hm(`.u.upd;`trade;trd enlist`f)",1,,an update past the roll rolls the day
 true,0,0,q,"(`c`d`e;2;(.z.d+1))~(logsyms md;metacount[dm] md;hm""(use`di.eodtime)[`getd][]"")",1,,the closed day's log holds the earlier trigger and every buffered row and its count
 true,0,0,q,"`a`b`c`d`e~gotsyms`trade",1,,buffered rows published once at the day roll
 run,0,0,q,"hm""tick[]""",1,,timer
 true,0,0,q,"(enlist`f;1b)~(logsyms hm""currlog[`trade;`logname]"";(string hm""currlog[`trade;`logname]"") like ""*/stp4_"",(string .z.d+1),""/*"")",1,,the trigger lands in the new day's log
+true,0,0,q,"(0b;0b)~hm""(`heartbeat in .stplg.logtabs;any (string key .stplg.dldir) like \""*heartbeat*\"")""",1,,the day roll opens no log for a table it does not publish
 
 comment,,,,,,,chained
 true,0,0,q,"(`quote`trade;1)~hs""(.stpps.t;count select from .sub.SUBSCRIPTIONS where table=`trade,active)""",1,,subscribed to the upstream

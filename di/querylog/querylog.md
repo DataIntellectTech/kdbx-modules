@@ -99,6 +99,7 @@ handlers and initiates the in memory logs/ on disk logs if enabled.
 ## :memo: Log File Output
 
 - Log files are created as: `querylog_{logname}_{timestamp}.log`
+- `rolllog[]` closes the current file and opens one named with the current date; call it daily to roll
 - Format: pipe-delimited strings with same columns as `querylog`
 
 Use `readlog` to parse logs from disk:

@@ -106,6 +106,7 @@ true,0,0,q,not .m.di.0torq.querylogwired,1,,still nothing wired
 true,0,0,q,"(`upd;`.u.upd;""upd"";"".u.upd"")~.m.di.0torq.qlignore (""upd"";"".u.upd"")",1,,toml ignorelist strings expand to both the symbol-head and string-head message shapes
 run,0,0,q,.m.di.0torq.initquerylog[qlcfg 1b;r4`deps],1,,enable with defaults - memory and disk logs plus the flush timer job
 true,0,0,q,qldiskfile[],1,,a section without logtodisk writes a disk log under TORQXAPPHOME/logs
+true,0,0,q,(1h;`timestamp$1+.z.d)~exec first each (mode;nextstart) from (r4[`deps][`timer][`getactivejobs])[] where id=`querylogroll,1,,and a job rolls it daily from the next UTC midnight
 true,0,0,q,.m.di.0torq.querylogwired,1,,the wired flag is set
 true,0,0,q,`querylogflush in exec id from (r4[`deps][`timer][`getactivejobs])[],1,,the in-memory flush job was scheduled on the injected timer
 true,0,0,q,3h=exec first mode from (r4[`deps][`timer][`getactivejobs])[] where id=`querylogflush,1,,the flush job reschedules from the end of the previous run (mode 3)

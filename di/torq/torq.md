@@ -246,12 +246,11 @@ flushinterval = 1800      # seconds between flushes (a job on the injected timer
 - **Wiring happens once per process.** `di.querylog`'s own `init` isn't idempotent (a second call
   wraps its own wrappers and every query logs twice), so if `di.torq.init` runs again in the same
   process it logs a message and skips wiring.
-- **The disk log is opened once and not rolled daily**, because `di.querylog` doesn't export its roll
-  function. In-memory rows are trimmed by the flush job.
+- **The disk log rolls daily**: a timer job calls `di.querylog`'s `rolllog` at midnight (UTC, or local
+  time with `localtime = true`, as the file names are dated). In-memory rows are trimmed by the flush job.
 - **Reading it:** inside the process run `` (use`di.querylog)[`getusage][] ``, or send that
   expression over IPC as a query string.
-- **Differences from TorQ's `.usage`:** no `proctype`/`procname` columns, `.z.pi` not logged, and no
-  daily disk-log roll.
+- **Differences from TorQ's `.usage`:** no `proctype`/`procname` columns, and `.z.pi` not logged.
 
 ### Slow-subscriber cutoff
 

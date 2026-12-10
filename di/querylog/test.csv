@@ -69,6 +69,13 @@ run,0,0,q,.z.pg "1+1",1,1,
 run,0,0,q,.z.pg (avg;1 2 3),1,1,
 run,0,0,q,.z.pc 1i,1,1,
 true,0,0,q,querylog.getusage[] ~ querylog.readlog first system"ls querylog_test_*",1,1,
+run,0,0,q,.test.defaultlogtimestamp:.m.di.0querylog.logtimestamp,1,1,
+run,0,0,q,.m.di.0querylog.logtimestamp:{[local] 2030.01.01},1,1,the next day
+run,0,0,q,querylog.rolllog[],1,1,roll the disk log
+run,0,0,q,.z.pg "2+2",1,1,
+true,0,0,q,"(enlist""querylog_test_2030.01.01.log"")~system""ls querylog_test_2030*""",1,1,rolllog opens a file named with the new date
+true,0,0,q,"""2+2""~first exec cmd from querylog.readlog[""querylog_test_2030.01.01.log""] where zcmd=`pg",1,1,and later queries are written to it
+run,0,0,q,.m.di.0querylog.logtimestamp:.test.defaultlogtimestamp,1,1,
 run,0,0,q,system"rm querylog_test_*",1,1,remove usage log file
 run,0,0,q,.test.resethandlers[],1,1,restore default handles
 run,0,0,q,.test.clearusage[],1,1,clear usage table

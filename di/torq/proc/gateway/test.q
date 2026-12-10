@@ -28,6 +28,12 @@ mockservers:{[] `startup`getservers`gethandlebytype`waitfortype!({[c]};mockgetse
 
 mockdeps:{[] `log`timer`handlers`servers!(mocklog[];mocktimer[];mockhandlers[];mockservers[])}
 
+/ --- kxdash: a handlers mock that records each registration as (event;phase;name) ---
+hregs:([]event:`symbol$();phase:`symbol$();name:`symbol$())
+rechandlers:{[] `register`remove`list!({[e;p;n;pri;f] `hregs insert (e;p;n);};{[e;p;n]};{[e]([]phase:`symbol$())})}
+recdeps:{[] `log`timer`handlers`servers!(mocklog[];mocktimer[];rechandlers[];mockservers[])}
+zpsregs:{[] select from hregs where event=`.z.ps}
+
 cfg:{[] (enlist`backendtypes)!enlist `rdb`hdb}
 
 / the gateway's getdata partitions, and what they are when no backend advertises a partition: rdb today, hdb before
@@ -89,7 +95,7 @@ startgwfixture:{[]
     "td:`addjob`deletejobs`enablejobs`disablejobs`getactivejobs!(tm.addjob.custom;tm.deletejobs;tm.enablejobs;tm.disablejobs;tm.getactivejobs);";
     "hz:use`di.torq.handlers; hz.init enlist[`log]!enlist lg; hd:`register`remove`list!(hz.register;hz.remove;hz.list);";
     "svc:use`di.torq.servers; svc.init[`log`timer`handlers`proctype`procname`processcsv`connections`discoveryregister`connectionsfromdiscovery!(lg;td;hd;`gateway;`gateway1;\"",GWDIR,"/process.csv\";`rdb`hdb;0b;0b)];";
-    "gw:use`di.torq.proc.gateway; gw.init[`backendtypes`synccallsallowed!(`rdb`hdb;1b);`log`timer`handlers`servers!(lg;td;hd;svc)];";
+    "gw:use`di.torq.proc.gateway; gw.init[`backendtypes`synccallsallowed`kxdash!(`rdb`hdb;1b;1b);`log`timer`handlers`servers!(lg;td;hd;svc)];";
     gwportline "gw");
   gp:gwspawn["gw.q";"gw"];
   `GWPORT set gp;
@@ -146,6 +152,17 @@ gwgetclose:{[d] h:hopen GWPORT; neg[h](`.gw.getdata;d); h""; hclose h; system "s
 gwaftermidnight:{[]
   GWH".m.di.0torq.0proc.0gateway.partitions:([]servertype:`rdb`hdb;coverfrom:(`timestamp$.z.d-1;-0Wp);coverto:(0Wp;-1+`timestamp$.z.d-1))";
   };
+/ --- KX Dashboards through the fixture gateway (kxdash is on there) ---
+dashfn:{[f;w;r;x;u]
+  / the dashboard's own function: replies to the caller with its query's result, or the error; self-contained, as it is sent
+  neg[.z.w] @[{[f;w;r;x] (`.dash.rcv_msg;w;last value f;r;value x 1)}[f;w;r];x;{[w;r;e] (`.dash.snd_err;w;r;e)}[w;r]];
+  };
+/ a message in the KX Dashboards format: (fn;f;w;r;(limit;query);user), where last value f is the o id `o1
+dashmsg:{[w;r;limit;qstr] (dashfn;{[a;b]}[`o1];w;r;(limit;qstr);`user)};
+/ a .kxdash.dashexec query string for query q, servertypes s and the join written as a string j
+dq:{[q;s;j] ".kxdash.dashexec[",(-3!q),";",(-3!s),";",j,"]"};
+/ send query string q to the gateway as a dashboard with ids w=5i, r=7i and row limit 100
+gwdash:{[q] gwask dashmsg[5i;7i;100;q]};
 stopgwfixture:{[]
   {@[{neg[x]"exit 0";neg[x][]};x;()]} each GWH,GWBH;
   system "sleep 0.3"; system "rm -rf ",GWDIR;

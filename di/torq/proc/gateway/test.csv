@@ -62,6 +62,14 @@ true,0,0,q,(oor[f+0D01:00;f+0D02:00])&(not oor[f+0D04:00;f+0D05:00])&(oor[.z.d-6
 run,0,0,q,gw[`init][cfg[];mockdeps[]],1,,init without roll settings
 true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;r);coverto:(-1+r:`timestamp$.z.d-2;0Wp))~gwparts[]",1,,partitions are calendar days as before
 
+comment,,,,,,,"kxdash: off by default; on under di.torq, di.kxdash's init waits in the deferred init list"
+run,0,0,q,gw[`init][cfg[];recdeps[]],1,,init without the kxdash setting
+true,0,0,q,(0=count zpsregs[])&not `kxdash in key `.,1,,nothing is registered on .z.ps and .kxdash.dashexec is not published
+run,0,0,q,".proc.initlist:(); .proc.addinitlist:{[x] .proc.initlist,:enlist x}; gw[`init][cfg[],(enlist`kxdash)!enlist 1b;recdeps[]]",1,,init with kxdash on under di.torq's deferred init list
+true,0,0,q,(0=count zpsregs[])&1=count .proc.initlist,1,,di.kxdash's init is deferred: nothing registered yet
+run,0,0,q,"value each .proc.initlist; delete initlist,addinitlist from `.proc",1,,di.torq runs the deferred init list after initpermissions
+true,0,0,q,(([]event:`.z.ps`.z.ps;phase:`exec`pre;name:`kxdashdefault`kxdash)~zpsregs[])&100h=type .kxdash.dashexec,1,,the default exec owner and the kxdash pre are registered and .kxdash.dashexec is published
+
 comment,,,,,,,eod reload holds multi-type queries until reloadend (a real gateway process and two counting backends)
 run,0,0,q,startgwfixture[],1,,spawn two backends and a port gateway built as di.torq builds it
 run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
@@ -192,5 +200,15 @@ run,0,0,q,"GWBH[1]""delete getattributes from `.proc""",1,,hdb1 no longer define
 run,0,0,q,"GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,the wdb's reload runs
 true,0,0,q,"(()!())~GWH""exec first attributes from .m.di.0serverselect.servers where servertype=`hdb""",1,,"the hdb's attributes are ()!(), not kept as on a failed call"
 run,0,0,q,"GWBH[1]"".proc.getattributes:{ATT}""; GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,hdb1 defines it again
+
+comment,,,,,,,"KX Dashboards (kxdash is on in the fixture gateway, wired at once as there is no di.torq)"
+run,0,0,q,"K1:gwdash[dq[""count trade"";`rdb`hdb;""{sum x}""]]",1,,a dashexec count over the rdb and the hdb joined with sum
+true,0,0,q,((enlist(`.dash.rcv_msg;5i;`o1;7i;4))~K1`replies)&1 1~K1`sent,1,,the dashboard is sent rcv_msg with its ids and the joined result
+run,0,0,q,"K2:gwdash[dq[""select from nosuch"";`rdb;""raze""]]",1,,a dashexec on a table the backend does not have
+true,0,0,q,"(1=count K2`replies)&((`.dash.snd_err;5i;7i)~3#first K2`replies)&(last first K2`replies) like ""error: *nosuch""",1,,the backend error is sent as snd_err
+run,0,0,q,"K3:gwdash[""1+1""]",1,,the Dashboards connection test
+true,0,0,q,((enlist(`.dash.rcv_msg;5i;`o1;7i;2))~K3`replies)&0 0~K3`sent,1,,the dashboard's own function runs and replies; nothing is sent to the backends
+run,0,0,q,"neg[GWH]""kxprobe:1""",1,,an async string assignment through the .z.ps dispatcher
+true,0,0,q,"1~GWH""kxprobe""",1,,"lands at root on the gateway (the sync call runs after it, on the same handle)"
 
 run,0,0,q,stopgwfixture[],1,,stop the gateway and backends

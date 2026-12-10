@@ -1,0 +1,41 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+comment,,,,,,,setup - load module and test helpers
+before,0,0,q,kx:use`di.kxdash,1,,load module
+before,0,0,q,"system ""l di/kxdash/test.q""",1,,load test helpers
+comment,,,,,,,module metadata
+true,0,0,q,(`init`version~key kx)&kx.version~first read0`:di/kxdash/VERSION,1,,exports only init and version; version matches the VERSION file
+comment,,,,,,,init - dependency validation
+fail,0,0,q,kx.init (::),1,,init rejects a non-dict deps
+true,0,0,q,"""di.kxdash: missing dependencies: log, setformatresponse""~@[kx.init;`log`setformatresponse _ mockdeps[];{x}]",1,,init names the missing deps
+fail,0,0,q,kx.init @[mockdeps[];`log;`info`warn#],1,,init rejects a log without error
+fail,0,0,q,kx.init @[mockdeps[];`handlers;`register`remove#],1,,init rejects handlers without list
+fail,0,0,q,kx.init @[mockdeps[];`asyncexecjpt;:;42],1,,init rejects an asyncexecjpt that is not a function
+comment,,,,,,,init - wires once; registers a default exec owner only when .z.ps has none
+run,0,0,q,kx.init mockdeps[],1,,init with no .z.ps owner
+true,0,0,q,regs~([]event:`.z.ps`.z.ps;phase:`exec`pre;name:`kxdashdefault`kxdash),1,,exec kxdashdefault then pre kxdash
+true,0,0,q,(fmt~priv[]`formatreply)&(100h=type .kxdash.dashexec)&()~.api.getFunctions[],1,,"formatter installed; .kxdash.dashexec and .api.getFunctions published"
+run,0,0,q,delete from `regs; kx.init mockdeps[],1,,init again
+true,0,0,q,0=count regs,1,,a second init registers nothing
+run,0,0,q,".m.di.0kxdash.registered:0b; ownerlist:([]phase:enlist`exec;name:enlist`permissions;priority:enlist 0j); .api.getFunctions:{`mine}",1,,"allow wiring again, with an exec owner and an existing .api.getFunctions"
+run,0,0,q,kx.init mockdeps[],1,,init
+true,0,0,q,(regs~([]event:enlist`.z.ps;phase:enlist`pre;name:enlist`kxdash))&`mine~.api.getFunctions[],1,,only pre kxdash is registered and .api.getFunctions is kept
+comment,,,,,,,pre - a dashexec query becomes its query string; anything else passes unchanged and clears the ids
+true,0,0,q,((`h`o`w`r`limit!(0i;`o1;5i;7i;100))~priv[]`params)&dashq~priv[][`pre] qmsg[],1,,"pre returns the query string and keeps the ids, with the console handle 0i"
+run,0,0,q,c:connmsg[],1,,the connection test message
+true,0,0,q,(()~priv[]`params)&c~priv[][`pre] c,1,,the connection test passes unchanged and leaves no ids
+true,0,0,q,others[]~priv[][`pre] each others[],1,,"backend results, strings, () and near misses pass unchanged without signalling"
+comment,,,,,,,dashexec - dispatches through asyncexecjpt with the tagged postback; only from a dashboard query
+run,0,0,q,priv[][`pre] qmsg[]; rundash[],1,,a dashexec query runs dashexec
+true,0,0,q,"sent~(""select from trade"";`rdb`hdb;raze;(`.kxdash.tag;ids);0Wn)",1,,asyncexecjpt gets the query and the tagged ids
+true,0,0,q,"""di.kxdash: dashexec only runs from a dashboard query""~@[rundash;::;{x}]",1,,dashexec has taken the ids: a second call signals
+run,0,0,q,.m.di.0kxdash.params:`h`o`w`r`limit!(99i;`o1;5i;7i;100),1,,ids for another handle
+fail,0,0,q,rundash[],1,,dashexec from another handle signals
+run,0,0,q,priv[][`pre] qmsg[]; priv[][`pre] first others[],1,,a dashexec query then a message that does not reach dashexec
+fail,0,0,q,rundash[],1,,ids are not left over for a later direct dashexec
+comment,,,,,,,formatreply - tagged replies become Dashboards messages; anything else as asyncdispatch's default
+run,0,0,q,f:priv[]`formatreply,1,,the formatter
+true,0,0,q,"((`.dash.rcv_msg;5i;`o1;7i;1#trades)~f[1b;0b;tagged[1;trades]])&((`.dash.rcv_msg;5i;`o1;7i;trades)~f[1b;0b;tagged[0N;trades]])&(`.dash.rcv_msg;5i;`o1;7i;42)~f[1b;0b;tagged[1;42]]",1,,"a success is cut to the row limit; a null limit or an atom result is sent whole"
+true,0,0,q,(`.dash.snd_err;5i;7i;err)~f[0b;0b;tagged[1;err]],1,,an error becomes snd_err
+true,0,0,q,"b~f[1b;0b;b:(`.kxdash.tag;42;""q"";trades)]",1,,a tagged reply that cannot be formatted is unchanged
+true,0,0,q,((`a;1)~f[1b;0b;(`a;1)])&(err~f[0b;0b;err])&(`a;1)~f[1b;1b;(`a;1)],1,,untagged replies are unchanged
+fail,0,0,q,f[0b;1b;err],1,,a sync error signals

@@ -53,16 +53,35 @@ getrouting:{[starttime;endtime]
 
 / --- per-backend functional query building (the date-normalisation seam) ---
 
-/ a by-column's per-servertype expression: `date is derived as `date$time on the rdb
-byexpr:{[servertype;tc;pc;c] $[c=pc; $[servertype=`hdb; pc; ($;enlist`date;tc)]; c]};
+/ partitions as calendar days, the default for the roll
+calendar:`getpartition`getpartitionstart!({[t] `date$t};{[d] `timestamp$d});
+
+/ the roll: di.eodtime's getpartition and getpartitionstart, or calendar; set by init
+eodtime:calendar;
+
+/ whether a timestamp is finite: an open end keeps `date$
+finite:{[t] (t>-0Wp) and t<0Wp};
+
+/ the partition of a time, as the tickerplant rolls
+partof:{[t] $[finite t;.z.m.eodtime[`getpartition] t;`date$t]};
+
+/ the time expression the rdb derives `date from in a shard from rs to re: the time column, shifted by the roll
+datesrc:{[tc;rs;re]
+  / the shift takes a time in the shard to its partition's date: that date less the time the partition starts
+  d:.z.m.eodtime[`getpartition] $[finite rs;rs;finite re;re;.z.p];
+  :$[0D=s:(`timestamp$d)-.z.m.eodtime[`getpartitionstart] d;tc;(+;tc;s)];
+  };
+
+/ a by-column's per-servertype expression: `date is derived as `date$time on the rdb, ts the time expression from datesrc
+byexpr:{[servertype;ts;pc;c] $[c=pc; $[servertype=`hdb; pc; ($;enlist`date;ts)]; c]};
 
 buildshardquery:{[servertype;tab;by;aggd;rs;re;tc;pc]
   / where: time within the shard range, plus the date partition on the hdb
   wc:enlist (within;tc;(rs;re));
-  if[(servertype=`hdb) and not tc~pc; wc:wc,enlist (within;pc;(`date$rs;`date$re))];
+  if[(servertype=`hdb) and not tc~pc; wc:wc,enlist (within;pc;partof each (rs;re))];
   / no aggs -> plain row select (all cols), grouping ignored
   if[0=count aggd; :(?;tab;wc;0b;())];
-  b:$[0=count by;0b;(by)!byexpr[servertype;tc;pc] each by];
+  b:$[0=count by;0b;(by)!byexpr[servertype;datesrc[tc;rs;re];pc] each by];
   / expand each output col into its shard COMPONENT columns (compname!shardexpr), merge across cols
   a:(,/){[o;spec] cs:(aggspecs spec 0)0; (compname[o;]each cs[;0])!{[b;ic] b ic}[;spec 1]each cs[;1]}'[key aggd;value aggd];
   (?;tab;wc;b;a)
@@ -77,12 +96,12 @@ filtertree:{[ce;cond]
   :$[n;(not;t);t];
   };
 
-addoptions:{[servertype;tc;pc;colnames;filters;tree]
+addoptions:{[servertype;ts;pc;colnames;filters;tree]
   / add getdata's filters and columns to a shard query from buildshardquery:
   /   select <colnames> from tab where <time>, <partition>, <filters>  (colnames only on a plain row select)
-  / every condition on a filter column; a date column follows byexpr
-  tree[2],:raze {[s;tc;pc;col;conds] filtertree[byexpr[s;tc;pc;col];] each conds}[servertype;tc;pc]'[key filters;value filters];
-  if[(()~tree 4) and 0<count colnames;tree[4]:colnames!byexpr[servertype;tc;pc;] each colnames];
+  / every condition on a filter column; a date column follows byexpr, ts the time expression from datesrc
+  tree[2],:raze {[s;ts;pc;col;conds] filtertree[byexpr[s;ts;pc;col];] each conds}[servertype;ts;pc]'[key filters;value filters];
+  if[(()~tree 4) and 0<count colnames;tree[4]:colnames!byexpr[servertype;ts;pc;] each colnames];
   :tree;
   };
 
@@ -118,8 +137,9 @@ sharderror:{[reqid;err]
 
 addpc:{[t]
   / give a shard result the partition column first, derived from the time column, if it has none (the rdb):
-  /  `date xcols update date:`date$time from t
-  $[.z.m.partitioncolumn in cols t;t;.z.m.partitioncolumn xcols ![t;();0b;(enlist .z.m.partitioncolumn)!enlist($;enlist`date;.z.m.timecolumn)]]
+  /  `date xcols update date:`date$time from t, or each row's partition as the tickerplant rolls
+  e:(.z.m.eodtime`getpartition;.z.m.timecolumn);
+  $[.z.m.partitioncolumn in cols t;t;.z.m.partitioncolumn xcols ![t;();0b;(enlist .z.m.partitioncolumn)!enlist e]]
   };
 
 mergeshards:{[ts]
@@ -321,7 +341,8 @@ getdatato:{[clienth;dict;postback;timeout;sync]
   shards:getrouting[d`starttime;d`endtime];
   if[0=count shards; :replyempty[clienth;postback;sync;()]];            / nothing covers the range -> empty
   qs:buildshardquery[;d`tablename;by;aggd;;;.z.m.timecolumn;.z.m.partitioncolumn]'[shards`servertype;shards`rangestart;shards`rangeend];
-  qs:addoptions[;.z.m.timecolumn;.z.m.partitioncolumn;d`columns;d`filters;]'[shards`servertype;qs];
+  ts:datesrc[.z.m.timecolumn]'[shards`rangestart;shards`rangeend];
+  qs:addoptions[;;.z.m.partitioncolumn;d`columns;d`filters;]'[shards`servertype;ts;qs];
   shards:shards,'flip(enlist`shardquery)!enlist qs;
   reqid:.z.m.requestid;
   / upsert as an enlisted dict
@@ -391,6 +412,10 @@ init:{[deps]
   if[not all `info`warn`error in key deps`log;'"di.dataaccess: log dict needs `info`warn`error"];
   if[not `timer in key deps;'"di.dataaccess: timer dependency is required"];
   if[`partitions in key deps;checkpartitions deps`partitions];
+  if[`eodtime in key deps;
+    e:deps`eodtime;
+    if[not $[99h=type e;all `getpartition`getpartitionstart in key e;0b];
+      '"di.dataaccess: eodtime must be a dict with getpartition and getpartitionstart"]];
   .z.m.log:normlog deps`log;
   .z.m.timer:deps`timer;
   .z.m.asyncdispatch:asyncdispatch;
@@ -402,6 +427,7 @@ init:{[deps]
   .z.m.partitions:getopt[deps;`partitions;defaultpartitions];
   .z.m.timecolumn:getopt[deps;`timecolumn;`time];
   .z.m.partitioncolumn:getopt[deps;`partitioncolumn;`date];
+  .z.m.eodtime:getopt[deps;`eodtime;calendar];
   .z.m.requests:requestschema;
   .z.m.shardresults:()!();
   .z.m.requestid:0;

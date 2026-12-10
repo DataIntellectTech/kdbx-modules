@@ -7,6 +7,23 @@ cfg:use`di.util.cfg;
 aslist:cfg`aslist;
 assym:cfg`assym;
 astoklist:cfg`astoklist;
+named:cfg`named;
+astimespan:cfg`astimespan;
+
+/ di.eodtime init dict from the tickerplants' roll settings, parsed as they parse them (di.torq.proc.segmentedtp)
+rolldeps:{[config;logdep]
+  d:()!();
+  if[`rolltimezone in key config;d:d,enlist[`rolltimezone]!enlist assym config`rolltimezone];
+  if[`datatimezone in key config;d:d,enlist[`datatimezone]!enlist assym config`datatimezone];
+  if[`rolltimeoffset in key config;d:d,enlist[`rolltimeoffset]!enlist named[`rolltimeoffset;astimespan[`second];config`rolltimeoffset]];
+  :(enlist[`log]!enlist logdep),d;
+  };
+
+/ partitions as the tickerplant rolls them, through di.eodtime: the partition of a data-clock time, the time a
+/ partition starts, and the start of the current one
+partof:{[t] (.z.m.roll`getpartition) t};
+partstart:{[d] (.z.m.roll`getpartitionstart) d};
+daystart:{[] partstart partof .z.p+(.z.m.roll`getdailyadjustment)[]};
 
 advertisedpartitions:{[]
   / the partitions each active backend type advertises, for the types that advertise any; a per-table dict is razed
@@ -15,8 +32,8 @@ advertisedpartitions:{[]
   :select from (select d:raze d by servertype from t) where 0<count each d;
   };
 
-/ di.dataaccess partition coverage from .z.d: rdb holds today, hdb holds earlier dates
-todaypartitions:{[] mid:`timestamp$.z.d; ([]servertype:`rdb`hdb;coverfrom:(mid;-0Wp);coverto:(0Wp;mid-1))}
+/ di.dataaccess partition coverage from the clock: rdb holds the current partition, hdb earlier ones
+todaypartitions:{[] mid:daystart[]; ([]servertype:`rdb`hdb;coverfrom:(mid;-0Wp);coverto:(0Wp;mid-1))}
 
 buildpartitions:{[]
   / di.dataaccess partition coverage from the dates the backends advertise (a port of TorQ's partdict); the earliest
@@ -30,7 +47,9 @@ buildpartitions:{[]
   if[not all 14h=type each exec d from p;
     .z.m.log[`warn][`gateway;"advertised partitions are not all dates, so getdata routes rdb today, hdb before today"];
     :todaypartitions[]];
-  p:`coverfrom xasc select servertype,coverfrom:`timestamp$min each d,coverto:-1+`timestamp$1+max each d from p;
+  / module functions are called outside qsql, which resolves names at root
+  p:0!p;
+  p:`coverfrom xasc ([]servertype:p`servertype;coverfrom:partstart min each p`d;coverto:-1+partstart 1+max each p`d);
   / a type starts after the earlier type ends, so a date held twice is read once
   p:update coverfrom:coverfrom|1+prev coverto from p;
   :update coverfrom:@[coverfrom;0;:;-0Wp],coverto:@[coverto;-1+count i;:;0Wp] from p;
@@ -63,18 +82,26 @@ refreshattributes:{[]
   .z.m.log[`info][`gateway;"refreshed the attributes of ",(string count w)," backend server(s)"];
   };
 
-/ during eod, hold a getdata covering more than one partition or reading the rdb before today
+/ a date is a calendar day, as di.dataaccess's normtime and TorQ: a date start is its start, a date end its last nanosecond
+daybound:{[isend;t] $[-12h=type t;t;isend;-1+`timestamp$t+1;`timestamp$t]};
+
 holdgetdata:{[dict]
-  types:exec servertype from .z.m.partitions where coverfrom<=dict`endtime,coverto>=dict`starttime;
-  :.z.m.eod and (1<count distinct types) or (`rdb in types) and dict[`starttime]<`timestamp$.z.d;
+  / during eod, hold a getdata covering more than one partition or reading the rdb before the current partition
+  / (just after the roll the rdb still holds the one being moved)
+  st:daybound[0b;dict`starttime];
+  et:daybound[1b;dict`endtime];
+  types:exec servertype from .z.m.partitions where coverfrom<=et,coverto>=st;
+  :.z.m.eod and (1<count distinct types) or (`rdb in types) and st<daystart[];
   };
 
 outofrange:{[dict]
   / a getdata whose range meets no type's advertised dates is refused, unless it starts after them all (the new day
-  / before reloadend), which goes to the latest type; a dict missing its times is left for di.dataaccess's input checks
+  / before reloadend), which goes to the latest type; a dict missing its times is left for di.dataaccess's input checks;
+  / a date is a calendar day, and a time is in the partition the tickerplant rolls it into
   p:exec d from advertisedpartitions[];
   if[(not count p) or not all 14h=type each p;:0b];
-  r:`date$dict`starttime`endtime;
+  t:{[b;x] $[-14h=type x;daybound[b;x];x]}'[01b;dict`starttime`endtime];
+  r:{$[-12h<>type x;0Nd;(x>-0Wp) and x<0Wp;partof x;`date$x]} each t;
   if[any null r;:0b];
   :not (r[0]>max raze p) or any {[r;x] (r[0]<=max x) and r[1]>=min x}[r] each p;
   };
@@ -187,6 +214,9 @@ init:{[config;deps]
   / calling user. Independent of di.permissions' own `enabled`, as TorQ's .gw.permissioned is
   / independent of .pm.enabled - a gateway may be permissioned while a backend is not.
   .z.m.permissioned:$[`permissioned in key config;`boolean$config`permissioned;0b];
+  / the tickerplants' roll, so getdata's partitions line up with theirs
+  .z.m.roll:use`di.eodtime;
+  (.z.m.roll`init)[rolldeps[config;deps`log]];
   .z.m.eod:0b;
   / getdata requests held through an eod reload, as (clienth;sync;dict)
   .z.m.held:();
@@ -219,7 +249,8 @@ init:{[config;deps]
 
   / di.dataaccess on the same asyncdispatch, with partitions refreshed at reloadend
   .z.m.da:use`di.dataaccess;
-  (.z.m.da`init)[(`log`timer`partitions!(deps`log;deps`timer;.z.m.partitions:buildpartitions[])),adcfg];
+  da:`log`timer`partitions`eodtime!(deps`log;deps`timer;.z.m.partitions:buildpartitions[];`getpartition`getpartitionstart#.z.m.roll);
+  (.z.m.da`init)[da,adcfg];
 
   / track client connects; on close clean up the handle as a backend and as a client
   hl:deps`handlers;

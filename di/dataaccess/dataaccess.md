@@ -19,7 +19,7 @@ map-reduce vs a bare `raze`).
   the gateway's already-registered servers and callbacks.
 - **Injected** (`init` deps dict): `log`, `timer` (required) + optional `partitions`,
   `timecolumn` (default `` `time ``), `partitioncolumn` (default `` `date ``), `cp`,
-  `requestkeeptime`, `resultcallback`.
+  `requestkeeptime`, `resultcallback`, `eodtime` (see The roll).
 
 ## `getdata[dict]` and `getdatafull[dict; postback; timeout; sync]`
 
@@ -29,8 +29,8 @@ map-reduce vs a bare `raze`).
 | key | required | type | meaning |
 |---|---|---|---|
 | `tablename` | yes | symbol | |
-| `starttime`, `endtime` | yes | timestamp or date | the time range, `starttime<=endtime`. A date start is the start of that day, a date end the end of that day |
-| `grouping` | no | symbol or list | grouping columns. `` `date `` is **normalised per backend**: the HDB uses its native `date` column; the RDB derives `` `date$<timecolumn> ``. Ignored without `aggregations` |
+| `starttime`, `endtime` | yes | timestamp or date | the time range, `starttime<=endtime`. A date start is the start of that day, a date end its last nanosecond, as TorQ |
+| `grouping` | no | symbol or list | grouping columns. `` `date `` is **normalised per backend**: the HDB uses its native `date` column; the RDB derives it from `<timecolumn>` (see The roll). Ignored without `aggregations` |
 | `aggregations` | no | `(out;fn;incol)` triple or list | e.g. `` ((`cnt;`count;`i);(`vol;`sum;`size)) `` (not TorQ's dict format). `fn` in `` `count`sum`min`max`avg`wavg`vwap ``; for `wavg`/`vwap` the `incol` is a `(weight;value)` pair, e.g. `` (`vw;`vwap;`size`price) `` |
 | `columns` | no | symbol or list | columns to return, in that order; all if absent. Not with `aggregations`. A requested `` `date `` is derived on the RDB |
 | `filters` | no | dict | `` `col!conditions ``: see below |
@@ -79,6 +79,23 @@ or a slice is double-counted. di.torq.proc.gateway builds this from `.z.d` at in
 hdb = before today) and **refreshes it at rollover** by calling `setpartitions[parts]` from its EOD
 `reloadend` handler — after the wdb has moved the just-ended day's partition into the hdb, `.z.d`
 has advanced, so the rolled day now correctly routes to the hdb instead of the rdb (which dropped it).
+
+## The roll
+
+By default a partition is a calendar day: partition D holds D 00:00 up to D+1 00:00. Given `eodtime`, a dict of
+di.eodtime's `getpartition` and `getpartitionstart` (di.torq.proc.gateway passes it), partitions follow
+the tickerplant's roll, its `rolltimezone`, `datatimezone` and `rolltimeoffset`, as TorQ's dataaccess does with
+`.eodtime.getday` and `.tz`:
+
+- the hdb reads the partitions `getpartition` gives the shard's start and end, as TorQ's `partitionrange`;
+- the rdb derives `date` as `` `date$time+s `` in the query, `s` the shard's partition date less the time it starts
+  (the tree is unchanged when `s` is `0D`), and a shard result's `date` is `getpartition` of each row;
+- a date `starttime` or `endtime` is a calendar day, as TorQ, whatever the roll: with a 03:12 roll, date D reads
+  partitions D-1 and D.
+
+Times, `starttime` and `endtime` included, are on the data clock (local in `datatimezone`, as the tickerplant stamps
+them). Open ends (`-0Wp`/`0Wp`) keep `` `date$ ``. One roll applies to every table, where TorQ reads it per table from
+`tableproperties.csv`.
 
 ## `getdatato[clienth; dict; postback; timeout; sync]` and `erroropen[msg]`
 

@@ -45,6 +45,13 @@ addbackend:{[w;pt;pn;att] setbackends BACKENDS,([]w:enlist w;proctype:enlist pt;
 / whether the gateway warned that type t advertises no partition
 warnednopart:{[t] 0<count select from calls where lvl=`warn,msg like "*advertise no partition*",0<count each msg ss\:string t}
 
+/ the registered hdb (handle 7) and rdb (10) advertise partitions hd and rd; the other backends are gone
+rollbackends:{[hd;rd]
+  setbackends select from BACKENDS where w in 7 10i;
+  {.m.di.0serverselect.setserveractive[x;0b]} each 12 13 14i;
+  .m.di.0serverselect.setattributes'[7 10i;{(enlist`partition)!enlist x} each (hd;rd)];
+  }
+
 / fire the hook exactly as di.torq.servers' retryrows does - with the connected rows
 fireconnectcustom:{[] (value `.servers.connectcustom) BACKENDS; }
 

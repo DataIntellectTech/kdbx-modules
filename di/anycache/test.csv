@@ -1,0 +1,29 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+before,0,0,q,ac:use`di.anycache,1,,load module
+before,0,0,q,"system ""l di/anycache/test.q""",1,,load mock deps and fixture helpers
+comment,0,0,q,,1,,exports and version
+true,0,0,q,`init`version~key ac,1,,export holds init and version only
+true,0,0,q,(first read0 `:di/anycache/VERSION)~ac`version,1,,version is read from VERSION
+comment,0,0,q,,1,,init rejects bad deps
+true,0,0,q,"initerr[basecfg[];();""*deps must be a dict*""]",1,,init with deps that are not a dict says so
+true,0,0,q,"initerr[basecfg[];without`log;""*log dependency is required*""]",1,,init without a log dependency says so
+true,0,0,q,"initerr[basecfg[];(enlist`log)!enlist 5;""*log must be a dict*""]",1,,init with a log that is not a dict says so
+true,0,0,q,"initerr[basecfg[];`log`x!(`info`warn!({[c;m]};{[c;m]});0);""*log dict must have*""]",1,,init with a log dict missing error says so
+comment,0,0,q,,1,,init rejects bad config
+true,0,0,q,"initerr[();mockdeps[];""*config must be a dict*""]",1,,init with config that is not a dict says so
+true,0,0,q,"initerr[(enlist`procname)!enlist`getter1;mockdeps[];""*must have an anycache section*""]",1,,init without an anycache section says so
+true,0,0,q,"initerr[withsection 5;mockdeps[];""*anycache section must be a dict*""]",1,,init with an anycache section that is not a dict says so
+true,0,0,q,"all missingerr each `cachename`asyncprocessname`cacherootdir`componentcaches",1,,init names each missing section key
+true,0,0,q,"initerr[withsection @[SECTION;`componentcaches;:;5];mockdeps[];""*componentcaches must be a dict*""]",1,,init with componentcaches that is not a dict says so
+true,0,0,q,"initerr[withsection @[SECTION;`cachename;:;5];mockdeps[];""*type*""]",1,,init with a cachename it cannot convert fails with a type error
+true,0,0,q,"@[{mpriv x;0b};`cachename;{[e] 1b}]",1,,a failed init stores nothing
+comment,0,0,q,,1,,init stores the config
+run,0,0,q,"ac[`init][basecfg[];mockdeps[]]",1,,init with the fixture config
+true,0,0,q,`myfirstcache~mpriv`cachename,1,,cachename is stored as a symbol
+true,0,0,q,"""asynccache""~mpriv`asyncprocessname",1,,asyncprocessname is stored as a string
+true,0,0,q,(`$CACHEROOT)~mpriv`cacherootdir,1,,an absolute cacherootdir is stored unchanged as a symbol
+true,0,0,q,`cache1`cache2~mpriv`components,1,,the component cache names are stored
+true,0,0,q,99h=type mpriv`log,1,,the log dict is stored
+run,0,0,q,"ac[`init][withsection @[@[SECTION;`cachename;:;`symname];`asyncprocessname;:;`symasync];mockdeps[]]",1,,init with symbol cachename and asyncprocessname
+true,0,0,q,"(`symname;""symasync"")~(mpriv`cachename;mpriv`asyncprocessname)",1,,a symbol cachename stays a symbol and a symbol asyncprocessname becomes a string
+true,0,0,q,"@[{ac[`init][basecfg[];x];1b};(use`di.util.log)`logdict;{[e] 0b}]",1,,init accepts di.util.log's own logdict

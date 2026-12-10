@@ -17,6 +17,8 @@ are the two vendored modules, so di.torq.proc.gateway itself is small.
 
 - **Injected** (from di.torq): `log`, `timer`, `handlers`.
 - **Hard** (`use`-imported): `di.torq.servers`, `di.serverselect`, `di.asyncdispatch`.
+- **When `kxdash` is set** (`use`-imported then): `di.kxdash`, for KX Dashboards; see di/kxdash/kxdash.md. It is not
+  in deps.toml: di.torq.depcheck fails a process whose declared dependencies aren't all loaded.
 
 Both vendored modules take the **binary `{[c;m]}`** log dep — the same contract di.torq injects —
 so di.torq.proc.gateway passes the injected `log` straight through (no adapter, unlike di.dbwrite).
@@ -27,6 +29,7 @@ so di.torq.proc.gateway passes the injected `log` straight through (no adapter, 
 backendtypes = "rdb hdb"   # proctype(s) to connect to and route queries across (default `rdb`hdb)
 synccallsallowed = false   # allow syncexec/syncexecj and a sync getdata (passed to di.asyncdispatch and di.dataaccess)
 errorprefix = "error: "    # prefix on error strings returned to clients
+kxdash = false             # load di.kxdash so KX Dashboards can query the gateway (TorQ's .kxdash.enabled)
 rolltimezone = "GMT"       # the tickerplants' roll (default GMT, GMT, 0D), for getdata's partitions
 datatimezone = "GMT"
 rolltimeoffset = "0D00:00:00"
@@ -147,7 +150,11 @@ Limits:
 5. register `.z.po`/`.z.pc` callbacks via the handlers dep (client tracking; backend/client
    disconnect cleanup + serverselect deactivate). `.z.ps` `exec` defaults to `value`, so client
    async calls and backend async replies dispatch without extra wiring.
-6. publish `.gw.*` entry points; schedule asyncdispatch housekeeping (`checktimeout`,
+6. with `kxdash` set, load di.kxdash and pass it the log and handlers deps, `asyncexecjpt` and asyncdispatch's
+   `setformatresponse`. Under di.torq its `init` is deferred through `.proc.addinitlist`, so it runs after
+   `initpermissions` and before the `.z.ps` wrappers; it registers a `.z.ps` `pre` hook, and a default `value`
+   exec owner if `.z.ps` has none.
+7. publish `.gw.*` entry points; schedule asyncdispatch housekeeping (`checktimeout`,
    `removequeries`, `removeinactive`, `removeclients`) on the injected timer.
 
 ## Not included (v1) / notes
@@ -160,13 +167,15 @@ Limits:
   in-use state that is the same backend even while it is busy. With hdb1 and hdb2, every hdb query goes
   to hdb1 while it is up; hdb2 answers only when hdb1 is unavailable. TorQ's gateway also picks the first
   server of the type, though only among those not already running a query (`gateway.q:494-497`).
-- **Deferred:** permissions, kxdash. **Removed:** finspace.
+- **Removed:** finspace.
 
 ## Testing
 
 `test.csv` (k4unit) covers the dependency contract (init errors without log/timer/handlers) and the
 export surface, and drives a real gateway with two backends for the EOD reload gate and the
-`syncexec`/`syncexecj` replies. The full client → gateway → scatter-gather → rdb+hdb → join → reply flow (and the
+`syncexec`/`syncexecj` replies. The fixture gateway has `kxdash` on, so it also runs KX Dashboards queries,
+and every other row checks that ordinary clients are unaffected.
+The full client → gateway → scatter-gather → rdb+hdb → join → reply flow (and the
 EOD reload gate with the wdb) is proven in the **TorqX-POC end-to-end**
 (`torqx.sh start tickerplant1 hdb feed1 rdb1 wdb1 gateway1`).
 

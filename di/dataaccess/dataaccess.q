@@ -54,7 +54,7 @@ getrouting:{[starttime;endtime]
 / --- per-backend functional query building (the date-normalisation seam) ---
 
 / partitions as calendar days, the default for the roll
-calendar:`getpartition`getpartitionstart!({[t] `date$t};{[d] `timestamp$d});
+calendar:`getpartition`getpartitionstart!({`date$x};{`timestamp$x});
 
 / the roll: di.eodtime's getpartition and getpartitionstart, or calendar; set by init
 eodtime:calendar;

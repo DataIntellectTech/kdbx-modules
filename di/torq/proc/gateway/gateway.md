@@ -97,13 +97,12 @@ about, and only matches a dict with no attribute keys.
 
 `getdata` routes by the same attributes: each type covers its advertised dates, a date held by two types is read from
 the earlier one, and the earliest and latest types cover all time before and after. A getdata that ends before every
-advertised date, or falls between types, errors; one after them goes to the latest type. With no `partition`
-advertised, or with any that are not dates, it falls back to the rdb from the current partition and the hdb before; a
-per-table `partition` dict is razed. Once any type advertises `partition`, a type that advertises none is left out of
-getdata, and the gateway logs a warning naming it. Each date covers its partition as the tickerplant rolls it; a date `starttime` or `endtime` is a calendar
-day, as TorQ. So the
-rdb, hdb and gateway are upgraded together: getdata needs di.torq.proc.rdb 0.7.0 and di.torq.proc.hdb 0.3.0 or later
-once either advertises.
+advertised date, or falls between types, errors; one after them goes to the latest type. With no `partition` advertised,
+or with any that are not dates, it falls back to the rdb from the current partition and the hdb before; a per-table
+`partition` dict is razed. Once any type advertises `partition`, a type that advertises none is left out of getdata, and
+the gateway logs a warning naming it. Each date covers its partition as the tickerplant rolls it; a date `starttime` or
+`endtime` is a calendar day, as TorQ. So the rdb, hdb and gateway are upgraded together: getdata needs di.torq.proc.rdb
+0.7.0 and di.torq.proc.hdb 0.3.0 or later once either advertises.
 
 Differences from TorQ:
 

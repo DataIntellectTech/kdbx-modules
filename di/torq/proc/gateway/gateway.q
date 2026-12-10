@@ -12,6 +12,7 @@ astimespan:cfg`astimespan;
 
 / di.eodtime init dict from the tickerplants' roll settings, parsed as they parse them (di.torq.proc.segmentedtp)
 rolldeps:{[config;logdep]
+  / only the keys present, so di.eodtime keeps its defaults for the rest
   d:()!();
   if[`rolltimezone in key config;d:d,enlist[`rolltimezone]!enlist assym config`rolltimezone];
   if[`datatimezone in key config;d:d,enlist[`datatimezone]!enlist assym config`datatimezone];
@@ -33,7 +34,7 @@ advertisedpartitions:{[]
   };
 
 / di.dataaccess partition coverage from the clock: rdb holds the current partition, hdb earlier ones
-todaypartitions:{[] mid:daystart[]; ([]servertype:`rdb`hdb;coverfrom:(mid;-0Wp);coverto:(0Wp;mid-1))}
+todaypartitions:{[] mid:daystart[]; ([]servertype:`rdb`hdb;coverfrom:(mid;-0Wp);coverto:(0Wp;mid-1))};
 
 buildpartitions:{[]
   / di.dataaccess partition coverage from the dates the backends advertise (a port of TorQ's partdict); the earliest
@@ -83,7 +84,7 @@ refreshattributes:{[]
   };
 
 / a date is a calendar day, as di.dataaccess's normtime and TorQ: a date start is its start, a date end its last nanosecond
-daybound:{[isend;t] $[-12h=type t;t;isend;-1+`timestamp$t+1;`timestamp$t]};
+daybound:{[isend;t] $[-14h<>type t;t;isend;-1+`timestamp$t+1;`timestamp$t]};
 
 holdgetdata:{[dict]
   / during eod, hold a getdata covering more than one partition or reading the rdb before the current partition
@@ -100,8 +101,7 @@ outofrange:{[dict]
   / a date is a calendar day, and a time is in the partition the tickerplant rolls it into
   p:exec d from advertisedpartitions[];
   if[(not count p) or not all 14h=type each p;:0b];
-  t:{[b;x] $[-14h=type x;daybound[b;x];x]}'[01b;dict`starttime`endtime];
-  r:{$[-12h<>type x;0Nd;(x>-0Wp) and x<0Wp;partof x;`date$x]} each t;
+  r:{$[-12h<>type x;0Nd;(x>-0Wp) and x<0Wp;partof x;`date$x]} each daybound'[01b;dict`starttime`endtime];
   if[any null r;:0b];
   :not (r[0]>max raze p) or any {[r;x] (r[0]<=max x) and r[1]>=min x}[r] each p;
   };

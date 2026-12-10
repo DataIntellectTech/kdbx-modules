@@ -27,6 +27,9 @@ else
   exit 1
 fi
 
+# the q command, defaulting to q as TorQ's torq.sh does
+export QCMD="${QCMD:-q}"
+
 # torqx_init.q's directory: $TORQXHOME/di/torq/bin if set, else this script's own directory
 TORQXBIN="${TORQXHOME:+$TORQXHOME/di/torq/bin}"
 : "${TORQXBIN:=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
@@ -171,7 +174,7 @@ start_one_tmux() {
   local extra=""
   if [ $# -gt 0 ]; then extra=$(printf '%q ' "$@"); fi
   tmux new-session -d -s "$sess" -c "$PWD" \
-    "bash -c 'source \"$SETENV\" && exec env $uflags QINIT=\"$TORQXBIN/torqx_init.q\" $aflags \$QCMD -torqxstackid \"\$TORQXSTACKID\" -proctype \"$PROCTYPE\" -procname \"$procname\" $portarg $extra'"
+    "bash -c 'source \"$SETENV\" && exec env $uflags QINIT=\"$TORQXBIN/torqx_init.q\" $aflags \${QCMD:-q} -torqxstackid \"\$TORQXSTACKID\" -proctype \"$PROCTYPE\" -procname \"$procname\" $portarg $extra'"
   # keep a crashed process's pane (and its stack trace) visible instead of the session vanishing
   tmux set-option -t "$sess" remain-on-exit on >/dev/null
   # tee the pane to the usual logfile so logs still exist in tmux mode

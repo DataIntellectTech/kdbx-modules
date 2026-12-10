@@ -52,9 +52,10 @@ registerbackends:{[]
   }
 
 refreshattributes:{[]
-  / re-read each active backend's .proc.getattributes; a backend whose call fails or doesn't return a dict keeps its attributes
+  / re-read each active backend's .proc.getattributes; one without it reports ()!(), as on connect, and one whose call
+  / fails or doesn't return a dict keeps its attributes
   h:exec handle from (.z.m.srvsel`getserverstable)[] where active;
-  a:@[;(`.proc.getattributes;`);{(::)}] each h;
+  a:@[;({$[`getattributes in key`.proc;.proc.getattributes[];()!()]};`);{(::)}] each h;
   if[count f:h where not 99h=type each a;
     .z.m.log[`warn][`gateway;"attribute refresh failed or not a dict, attributes kept for handle(s): ",", " sv string f]];
   w:where 99h=type each a;

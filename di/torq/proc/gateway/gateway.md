@@ -82,7 +82,8 @@ neg[h](`.gw.asyncexec;"select from trade where date=2026.12.05";`partition`table
 Backends advertise a dict through `.proc.getattributes[]`: di.torq.proc.rdb and di.torq.proc.hdb publish
 `` `partition`tables ``, and app code may replace it with other keys. di.torq.servers reads it on connect, and
 `reloadend` reads it again from every backend; a backend whose call fails keeps the attributes it had. A backend
-without `.proc.getattributes` reports `()!()` and only matches a dict with no attribute keys.
+without `.proc.getattributes` (the idb) reports `()!()`, on connect and at `reloadend` alike, so it isn't warned
+about, and only matches a dict with no attribute keys.
 
 `getdata` routes by the same attributes: each type covers its advertised dates, a date held by two types is read from
 the earlier one, and the earliest and latest types cover all time before and after. A getdata that ends before every

@@ -174,5 +174,10 @@ run,0,0,q,"GWBH[1]"".proc.getattributes:{'`down}""",1,,hdb1's .proc.getattribute
 run,0,0,q,gwadvertise[0;.z.d+1 2],1,,the rdb advertises later dates and the wdb's reload runs
 true,0,0,q,"(-1+`timestamp$.z.d;`timestamp$.z.d+1)~(exec first coverto from gwpartitions[] where servertype=`hdb;exec first coverfrom from gwpartitions[] where servertype=`rdb)",1,,"the hdb keeps its dates, the rdb's are refreshed"
 run,0,0,q,"GWBH[1]"".proc.getattributes:{ATT}""",1,,hdb1 answers again
+comment,,,,,,,a backend without .proc.getattributes at reloadend reports ()!() as on connect
+run,0,0,q,"GWBH[1]""delete getattributes from `.proc""",1,,hdb1 no longer defines .proc.getattributes
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,the wdb's reload runs
+true,0,0,q,"(()!())~GWH""exec first attributes from .m.di.0serverselect.servers where servertype=`hdb""",1,,"the hdb's attributes are ()!(), not kept as on a failed call"
+run,0,0,q,"GWBH[1]"".proc.getattributes:{ATT}""; GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,hdb1 defines it again
 
 run,0,0,q,stopgwfixture[],1,,stop the gateway and backends

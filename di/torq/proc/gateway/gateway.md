@@ -36,7 +36,7 @@ Set the roll settings in the default tier (TorqX `appconfig/settings/default.tom
 gateway share them. The gateway initialises di.eodtime with them and passes it to di.dataaccess, so getdata routing,
 the EOD hold and the out-of-range check use the tickerplant's partitions: with a 17:00 America/New_York roll, partition
 D starts at 17:00 New York time on D, 22:00 GMT in winter and 21:00 in summer. Times, a getdata's `starttime` and
-`endtime` included, are on the data clock: local in `datatimezone`, as the tickerplant stamps them.
+`endtime` included, are on the data clock (see di.eodtime).
 
 ## Client API (published at root `.gw.*`)
 
@@ -128,8 +128,8 @@ Limits:
 - from the roll to `reloadend` an attribute-dict query for the new day errors (getdata is unaffected);
 - without a wdb sending `.gw.reload`, attributes are only read on connect;
 - the refresh is a sync call to each backend;
-- on a day the clocks change in `datatimezone`, the tickerplant stamps with the old offset until its roll, so a row
-  within an hour of the roll can be read from the neighbouring partition (TorQ has the same edge);
+- on a day the clocks change, a row near the roll can be read from the neighbouring partition (see di.eodtime; TorQ
+  has the same edge);
 - times a feed stamps itself are taken to be in `datatimezone`, and one roll and data timezone apply to every table.
 
 ## How it wires together (init)

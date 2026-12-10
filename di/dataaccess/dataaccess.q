@@ -56,9 +56,6 @@ getrouting:{[starttime;endtime]
 / partitions as calendar days, the default for the roll
 calendar:`getpartition`getpartitionstart!({`date$x};{`timestamp$x});
 
-/ the roll: di.eodtime's getpartition and getpartitionstart, or calendar; set by init
-eodtime:calendar;
-
 / whether a timestamp is finite: an open end keeps `date$
 finite:{[t] (t>-0Wp) and t<0Wp};
 

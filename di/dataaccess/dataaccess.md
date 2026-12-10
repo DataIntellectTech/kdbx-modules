@@ -93,8 +93,7 @@ the tickerplant's roll, its `rolltimezone`, `datatimezone` and `rolltimeoffset`,
 - a date `starttime` or `endtime` is a calendar day, as TorQ, whatever the roll: with a 03:12 roll, date D reads
   partitions D-1 and D.
 
-Times, `starttime` and `endtime` included, are on the data clock (local in `datatimezone`, as the tickerplant stamps
-them). Open ends (`-0Wp`/`0Wp`) keep `` `date$ ``. One roll applies to every table, where TorQ reads it per table from
+Times, `starttime` and `endtime` included, are on the data clock (see di.eodtime). Open ends (`-0Wp`/`0Wp`) keep `` `date$ ``. One roll applies to every table, where TorQ reads it per table from
 `tableproperties.csv`.
 
 ## `getdatato[clienth; dict; postback; timeout; sync]` and `erroropen[msg]`

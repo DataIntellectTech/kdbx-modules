@@ -13,9 +13,7 @@ astimespan:cfg`astimespan;
 / di.eodtime init dict from the tickerplants' roll settings, parsed as they parse them (di.torq.proc.segmentedtp)
 rolldeps:{[config;logdep]
   / only the keys present, so di.eodtime keeps its defaults for the rest
-  d:()!();
-  if[`rolltimezone in key config;d:d,enlist[`rolltimezone]!enlist assym config`rolltimezone];
-  if[`datatimezone in key config;d:d,enlist[`datatimezone]!enlist assym config`datatimezone];
+  d:assym each (`rolltimezone`datatimezone inter key config)#config;
   if[`rolltimeoffset in key config;d:d,enlist[`rolltimeoffset]!enlist named[`rolltimeoffset;astimespan[`second];config`rolltimeoffset]];
   :(enlist[`log]!enlist logdep),d;
   };

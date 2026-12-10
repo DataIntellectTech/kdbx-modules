@@ -39,3 +39,19 @@ init:{[config;deps]
   .z.m.cacherootdir:rd;
   .z.m.components:cc;
   };
+
+loadcaches:{[]
+  / load each component cache of the newest static build into root .anycache.cache.<component>
+  / reads through the <cachename> symlink the setter keeps on the newest build, so static mode only
+  root:` sv (hsym cacherootdir),cachename,cachename;
+  paths:{[r;c] ` sv r,c,`data}[root] each components;
+  names:` sv' `.anycache.cache,/:components;
+  names set' get each paths;
+  };
+
+requestnewcache:{[args]
+  / write a request, one query per component cache, as the args file of a new <asyncprocessname>_<timestamp> folder
+  / returns the path of the args file
+  maincache:` sv (hsym cacherootdir),cachename,`$asyncprocessname,"_",string .z.P;
+  :(` sv maincache,`args) set args;
+  };

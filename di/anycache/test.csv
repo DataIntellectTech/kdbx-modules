@@ -1,8 +1,9 @@
 action,ms,bytes,lang,code,repeat,minver,comment
 before,0,0,q,ac:use`di.anycache,1,,load module
 before,0,0,q,"system ""l di/anycache/test.q""",1,,load mock deps and fixture helpers
+before,0,0,q,buildfixture[],1,,write a static cache build and its cachename symlink
 comment,0,0,q,,1,,exports and version
-true,0,0,q,`init`version~key ac,1,,export holds init and version only
+true,0,0,q,`init`loadcaches`requestnewcache`version~key ac,1,,export holds init and the two getter functions and version only
 true,0,0,q,(first read0 `:di/anycache/VERSION)~ac`version,1,,version is read from VERSION
 comment,0,0,q,,1,,init rejects bad deps
 true,0,0,q,"initerr[basecfg[];();""*deps must be a dict*""]",1,,init with deps that are not a dict says so
@@ -27,3 +28,18 @@ true,0,0,q,99h=type mpriv`log,1,,the log dict is stored
 run,0,0,q,"ac[`init][withsection @[@[SECTION;`cachename;:;`symname];`asyncprocessname;:;`symasync];mockdeps[]]",1,,init with symbol cachename and asyncprocessname
 true,0,0,q,"(`symname;""symasync"")~(mpriv`cachename;mpriv`asyncprocessname)",1,,a symbol cachename stays a symbol and a symbol asyncprocessname becomes a string
 true,0,0,q,"@[{ac[`init][basecfg[];x];1b};(use`di.util.log)`logdict;{[e] 0b}]",1,,init accepts di.util.log's own logdict
+comment,0,0,q,,1,,loadcaches
+run,0,0,q,"ac[`init][basecfg[];mockdeps[]]",1,,init with the fixture config again
+run,0,0,q,"ac[`loadcaches][]",1,,load the static build through the cachename symlink
+true,0,0,q,"`cache1`cache2~asc(key `.anycache.cache)except enlist`",1,,every component cache is set at root under .anycache.cache (a namespace key lists a null symbol first)
+true,0,0,q,TRADE~.anycache.cache.cache1,1,,cache1 holds the data written for it
+true,0,0,q,QUOTE~.anycache.cache.cache2,1,,cache2 holds the data written for it
+run,0,0,q,"ac[`init][withsection @[SECTION;`cachename;:;`nosuchcache];mockdeps[]]",1,,init for a cache that has no build
+fail,0,0,q,"ac[`loadcaches][]",1,,loadcaches signals when there is no build behind the cachename symlink
+run,0,0,q,"ac[`init][basecfg[];mockdeps[]]",1,,init with the fixture config again
+comment,0,0,q,,1,,requestnewcache
+run,0,0,q,"p:ac[`requestnewcache][ARGS]",1,,write a request
+true,0,0,q,-11h=type p,1,,it returns a symbol
+true,0,0,q,"(string p) like "":"",CACHEROOT,""/myfirstcache/asynccache_*/args""",1,,the path is the args file of a new asyncprocessname_timestamp folder under the cachename folder
+true,0,0,q,ARGS~get p,1,,the request reads back as written
+after,0,0,q,teardown[],1,,remove the fixture files

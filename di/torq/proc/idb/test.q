@@ -46,16 +46,18 @@ askedforvars:{[] (100h=type first LASTQ) and (1_LASTQ)~enlist`.wdb.savedir`.wdb.
 / the repo root, captured at load as the fixtures change directory
 REPODIR:system "cd";
 
-/ a permissioned wdb under the framework rules: what a systemuser gets for message m
-asksystemuser:{[m]
+/ load the framework permission rules into di.permissions with a systemuser k4usys
+systemsetup:{[]
   p:use`di.permissions;
   p[`init][(enlist`enabled)!enlist 1b;`log`handlers!(`info`warn`error!3#{[c;m]};`register`remove`list!({[e;ph;n;p;f]};{[e;n]};{[e]()}))];
   system "l ",REPODIR,"/di/torq/permissions/default.q";
   p[`adduser][`k4usys;`local;`md5;md5"pw"];
   p[`assignrole][`k4usys;`systemuser];
   p[`addtogroup][`k4usys;`systemuser];
-  .[p`requ;(`k4usys;m);{"'",x}]
   }
+
+/ what a systemuser gets for message m from a permissioned wdb
+asksystemuser:{[m] .[(use`di.permissions)`requ;(`k4usys;m);{"'",x}]}
 systemreadswdb:{[] (value each `.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)~asksystemuser LASTQ}
 torqformrefused:{[] (asksystemuser (each;value;`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)) like "'pm: *"}
 resetservercalls:{[] `scalls set ([]fn:`symbol$();arg:()); `WAITOK set 1b; `LASTQ set ();}

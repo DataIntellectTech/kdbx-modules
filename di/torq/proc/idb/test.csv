@@ -107,6 +107,7 @@ run,0,0,q,idb[`init][cfg[];mockdeps[]],1,,init must ask the wdb for the dirs
 true,0,0,q,askedwdb[],1,,it waited for a wdb and queried it
 true,0,0,q,askedforvars[],1,,and asked for exactly .wdb.savedir/.wdb.hdbdir/.wdb.currentpartition/.wdb.writedownmode
 true,0,0,q,TESTDATE~recordedpartition[],1,,and recorded the wdb's current partition
+run,0,0,q,systemsetup[],1,,the framework permission rules loaded with a systemuser
 true,0,0,q,systemreadswdb[],1,,a permissioned wdb returns the four values to a systemuser
 true,0,0,q,torqformrefused[],1,,where TorQ's (each;value;...) form is refused
 true,0,0,q,`widgets in tables[],1,,and mounted the directory the wdb reported

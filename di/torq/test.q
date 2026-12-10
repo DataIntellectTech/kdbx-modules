@@ -39,9 +39,10 @@ setupfixture:{[]
   writelines[APPBASE,"/settings/hdb.q";enlist "dir:`:",HDBDIR];
   writelines[APPBASE,"/settings/",string[TESTPROCNAME],".q";enlist "widget:1"];
 
+  setenv[`K4TORQBASEPORT;"28500"];
   writelines[APPBASE,"/process.csv";
     ("host,port,proctype,procname";
-     "localhost,28580,hdb,hdb";
+     "localhost,{K4TORQBASEPORT}+80,hdb,hdb";
      "localhost,0,",(string TESTPROCNAME),",testinst")];
 
   / a custom process type that records its init args and counts calls to its run hook

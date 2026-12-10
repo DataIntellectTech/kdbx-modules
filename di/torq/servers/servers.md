@@ -65,6 +65,7 @@ h "1+1"
 | `getservers` | `getservers[proctype]` | Live (`w` non-null) `SERVERS` rows for a proctype. |
 | `gethandlebytype` | `gethandlebytype[proctype;selection]` | One live handle via `` `any``/`roundrobin`/`last``; `0Ni` if none. Bumps usage stats. |
 | `waitfortype` | `waitfortype[proctype;timeoutms;pollms]` | Poll `startup` then `retry` every `pollms` until a live connection exists (`1b`) or `timeoutms` passes (`0b`). |
+| `readprocesscsv` | `readprocesscsv[path]` | Read `process.csv` as `host`, `port`, `proctype`, `procname`. A port may be an expression, as in TorQ: `{VAR}` expands from the environment and the result is evaluated, e.g. `{KDBBASEPORT}+20`. A port that doesn't evaluate to an integer is null. di.torq uses it to find its own row. |
 | `getapimeta` | `getapimeta[]` | This module's api metadata, one row per **callable** API function (`init`/`getapimeta` plumbing omitted), for `di.torq` to register with `di.api`. |
 
 ## The `SERVERS` table
@@ -137,7 +138,7 @@ peers. Peers call discovery's root `register` (as `` `..register ``) and `getser
 - `.timer.repeat` becomes `timer[`addjob]`, mode 3 (next run from finish), period as a timespan.
 - `.proc.cp[]` becomes `.z.p`.
 - `.proc.procname`/`proctype` in `getdetails` become init's identity.
-- `.proc.readprocs` becomes `readprocesscsv`.
+- `.proc.readprocs` becomes `readprocesscsv`; it resolves `{VAR}` in the port column only, not in host, proctype or procname.
 - `.proc.getconfigfile` becomes `nontorqprocessfile`.
 - In `startupdepcyclestypename`, `.servers.startup[]` becomes `.servers.startup ()!()` (the stored
   globals), `.proc.procname` becomes init's identity, and `.os.sleep` becomes `system "sleep "`.

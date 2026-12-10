@@ -9,6 +9,9 @@ fail,0,0,q,svc.init[enlist[`log]!enlist mocklog],1,1,init missing timer/handlers
 fail,0,0,q,"svc.init[`log`timer`handlers`proctype`procname!(42;mocktimer;mockhandlers;`selfproc;`selfinst)]",1,1,init rejects a non-dict log value
 fail,0,0,q,"svc.init[`log`timer`handlers`proctype`procname!((enlist`info)!enlist{[c;m]};mocktimer;mockhandlers;`selfproc;`selfinst)]",1,1,init rejects a log dict missing warn/error
 fail,0,0,q,"svc.init[`log`timer`handlers!(mocklog;mocktimer;mockhandlers)]",1,1,init rejects deps without proctype/procname identity
+comment,,,,,,,readprocesscsv - port expressions as TorQ's process.csv
+run,0,0,q,"setenv[`SVRTESTBASE;""6000""]; (`$"":"",FIXDIR,""/exprs.csv"") 0: (""host,port,proctype,procname"";""localhost,{SVRTESTBASE}+20,a,a1"";""localhost,{SVRTESTBASE},b,b1"";""localhost,,c,c1"";""localhost,{SVRTESTUNSET}+1,d,d1"";""localhost,abc,e,e1"")",1,1,write a process.csv with port expressions
+true,0,0,q,"6020 6000 0N 0N 0Ni~exec port from svc.readprocesscsv FIXDIR,""/exprs.csv""",1,1,"{VAR}+N and {VAR} resolve; blank, unset and bad ports are null, as TorQ"
 comment,,,,,,,init - wiring and idempotency
 run,0,0,q,svc.init[svrdeps[`otherproc`deadproc]],1,1,init with mock deps + config (dial otherproc and deadproc)
 true,0,0,q,"1=count select from handlercalls where event=`.z.pc,name=`servers",1,1,init registered its .z.pc observer via the handlers dep

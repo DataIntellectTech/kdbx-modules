@@ -350,6 +350,11 @@ An unquoted `${VAR}` holding a space splits into two words, so quote one that mi
 They come before any arguments given to `torqx.sh` itself, so don't give the same flag in both, and
 `export-systemd` writes them into the unit.
 
+A port can be set from a base port, as in TorQ's `process.csv`: `{KDBBASEPORT}+20` adds 20 to the
+`KDBBASEPORT` environment variable. `torqx.sh` accepts a number, `{VAR}`, `{VAR}+N` or `{VAR}-N`, and
+refuses anything else or an unset variable before starting the process. Export the variable in `setenv.sh`,
+since each process reads `process.csv` too, to find its own row and its connections.
+
 An init error is logged with its stack trace and the process exits 3. To stop at the error instead, with a
 `q))` prompt at the failing line, run the launcher as a script with `-stoponerror`:
 

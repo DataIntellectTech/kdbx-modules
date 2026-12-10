@@ -50,7 +50,7 @@ autodetect:{[]
   path:reqenv[`TORQXAPPCONFIG],"/process.csv";
   fsym:`$":",path;
   if[0=count key fsym;'"di.torq: cannot auto-detect identity - process.csv not found at ",path];
-  procs:("SISS";enlist",") 0: fsym;
+  procs:((use`di.torq.servers)`readprocesscsv) path;
   procs:select from procs where not null host;
   myport:system "p";
   cands:$[myport=0i;procs;select from procs where abs[port]=abs myport];

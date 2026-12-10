@@ -128,11 +128,19 @@ opencon:{[hpup]
   };
 
 readprocesscsv:{[path]
-  / internal - read the process.csv (host,port,proctype,procname) at the given path
+  / read the process.csv (host,port,proctype,procname) at the given path
   fsym:`$":",path;
   if[0=count key fsym;raiseerror[`readprocesscsv;"process.csv not found at ",path]];
-  ("SISS";enlist",") 0: fsym
+  t:("S*SS";enlist",") 0: fsym;
+  t[`port]:"i"$portvalue each t`port;
+  t
   };
+
+/ internal - a port as TorQ reads it: {VAR} expands from the environment and the result is evaluated, e.g. {KDBBASEPORT}+20
+portvalue:{[p] @[{"I"$string value x};expandenv p;0Ni]};
+
+/ internal - expand {VAR} placeholders; an unset variable expands to empty, an unmatched { is kept
+expandenv:{[s] c:"{" vs s; first[c],raze {i:x?"}";$[i=count x;"{",x;getenv[`$i#x],(i+1)_x]} each 1_c};
 
 cleanup:{if[count w0:exec w from`.servers.SERVERS where not .dotz.livehn w;
     update endp:.z.p,lastp:.z.p,w:0Ni from`.servers.SERVERS where w in w0];
@@ -381,7 +389,8 @@ getapimeta:{[]
     (`startup;         1b; "open connections to the config's proctypes from process.csv (config carries connections + processcsv)"; "[dict: config with `connections + `processcsv]"; "null");
     (`getservers;      1b; "live SERVERS rows for a proctype";                                      "[symbol: proctype]";                              "table: live server rows");
     (`gethandlebytype; 1b; "one live handle for a proctype via any/roundrobin/last selection";      "[symbol: proctype; symbol: selection]";           "int: handle, 0Ni if none");
-    (`waitfortype;     1b; "block until a proctype connects or timeout elapses";                    "[symbol: proctype; long: timeoutms; long: pollms]"; "boolean: 1b connected, 0b timed out"));
+    (`waitfortype;     1b; "block until a proctype connects or timeout elapses";                    "[symbol: proctype; long: timeoutms; long: pollms]"; "boolean: 1b connected, 0b timed out");
+    (`readprocesscsv;  1b; "read process.csv, resolving {VAR} port expressions as TorQ";             "[string: path]";                                  "table: host, port, proctype, procname"));
   };
 
 / match required attributes against advertised ones

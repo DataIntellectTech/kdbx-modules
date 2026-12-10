@@ -235,7 +235,7 @@ initquerylog:{[config;deps]
   opt:{[s;k;d] $[k in key s;s k;d]}[sect];
   cfg:`logtomemory`logtodisk`level`localtime`ignore`ignorelist!(
     `boolean$opt[`logtomemory;1b];
-    `boolean$opt[`logtodisk;0b];
+    `boolean$opt[`logtodisk;1b];
     "j"$opt[`level;3];
     `boolean$opt[`localtime;0b];
     1b;

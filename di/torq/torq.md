@@ -216,15 +216,18 @@ an extra call after `init` that hdb processes don't. Skipped entirely if
 > and to attach to an event nobody owns. That is an open design question for `di.torq.handlers`,
 > not something implemented here.
 
-Off by default. A process opts in with a `[querylog]` section in its `.toml` settings. A flat `.q`
-settings file can express a section too, as a dict value, as `[logroll]` does in `settings/default.q`.
+On by default, as TorQ's `.usage` is: `settings/default.q` declares a `querylog` section with the
+values below, and the tickerplant, chainedtp, segmentedtp and compression settings turn it off, as
+TorQ's do. Because the section is declared, the command line can change it (`-querylog.enabled 0`). A
+process or app overrides it with a `[querylog]` section in its `.toml` or `.q` settings; the section
+replaces the default one, so keys it leaves out take the defaults below.
 
 ```toml
 [querylog]
-enabled = true            # default false; a missing section or enabled=false is a silent no-op
+enabled = true            # enabled=false, or a section without enabled, is a silent no-op
 level = 3                 # 0 none, 1 errors, 2 + completions/opens/closes, 3 + a "before" row per query
 logtomemory = true        # in-memory table: (use`di.querylog)[`getusage][]
-logtodisk = false         # pipe-delimited querylog_<procname>_<date>.log
+logtodisk = true          # pipe-delimited querylog_<procname>_<date>.log
 dir = "logs"              # disk-log dir, relative to TORQXAPPHOME or absolute
 localtime = false         # UTC (.z.p), matching the tickerplant's time stamping
 ignorelist = ["upd", ".u.upd"]   # async (.z.ps) message heads that are NOT logged
@@ -247,8 +250,8 @@ flushinterval = 1800      # seconds between flushes (a job on the injected timer
   function. In-memory rows are trimmed by the flush job.
 - **Reading it:** inside the process run `` (use`di.querylog)[`getusage][] ``, or send that
   expression over IPC as a query string.
-- **Differences from TorQ's `.usage`:** off by default (TorQ turns it on), no
-  `proctype`/`procname` columns, `.z.pi` not logged, and no daily disk-log roll.
+- **Differences from TorQ's `.usage`:** no `proctype`/`procname` columns, `.z.pi` not logged, and no
+  daily disk-log roll.
 
 ### Slow-subscriber cutoff
 

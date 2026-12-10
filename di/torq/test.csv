@@ -104,7 +104,8 @@ true,0,0,q,not .m.di.0torq.querylogwired,1,,nothing was wired while disabled
 run,0,0,q,.m.di.0torq.initquerylog[enlist[`procname]!enlist`qltest;r4`deps],1,,no [querylog] section at all is also a no-op
 true,0,0,q,not .m.di.0torq.querylogwired,1,,still nothing wired
 true,0,0,q,"(`upd;`.u.upd;""upd"";"".u.upd"")~.m.di.0torq.qlignore (""upd"";"".u.upd"")",1,,toml ignorelist strings expand to both the symbol-head and string-head message shapes
-run,0,0,q,.m.di.0torq.initquerylog[qlcfg 1b;r4`deps],1,,enable with defaults - memory-only log plus the flush timer job
+run,0,0,q,.m.di.0torq.initquerylog[qlcfg 1b;r4`deps],1,,enable with defaults - memory and disk logs plus the flush timer job
+true,0,0,q,qldiskfile[],1,,a section without logtodisk writes a disk log under TORQXAPPHOME/logs
 true,0,0,q,.m.di.0torq.querylogwired,1,,the wired flag is set
 true,0,0,q,`querylogflush in exec id from (r4[`deps][`timer][`getactivejobs])[],1,,the in-memory flush job was scheduled on the injected timer
 true,0,0,q,3h=exec first mode from (r4[`deps][`timer][`getactivejobs])[] where id=`querylogflush,1,,the flush job reschedules from the end of the previous run (mode 3)
@@ -121,6 +122,9 @@ run,0,0,q,qlsync[],1,,one more sync query
 true,0,0,q,1=(qlcompleted`pg)-n2,1,,re-init is guarded - still one row per query (di.querylog alone would double-wrap)
 run,0,0,q,.m.di.0torq.flushquerylog[],1,,the flush job body runs cleanly
 true,0,0,q,0<qlcompleted`pg,1,,rows younger than flushtime survive a flush
+true,0,0,q,(1b;1b;1b;`upd`.u.upd)~qlsection[`rdb]`enabled`logtomemory`logtodisk`ignorelist,1,,the framework settings turn query logging on by default
+true,0,0,q,not any {qlsection[x]`enabled} each `tickerplant`chainedtp`segmentedtp`compression,1,,and off for the tickerplants and compression as TorQ does
+true,0,0,q,"0b~(qloverride enlist[`querylog.enabled]!enlist enlist""0"")[`querylog;`enabled]",1,,the command line can turn it off (it was an unknown setting)
 
 true,0,0,q,()~sdrun[1b;()!()],1,,startupdeps omitted: no wait
 true,0,0,q,()~sdrun[1b;enlist[`startupdeps]!enlist `symbol$()],1,,an empty startupdeps: no wait

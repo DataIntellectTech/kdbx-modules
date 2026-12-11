@@ -137,23 +137,13 @@ partitions on a schedule the gateway doesn't drive.
 
 ### Limits
 
-- **No column or type checks.** The gateway has no schemas, so TorQ's column checks, its timebar column type check and
-  its free-form column checks are not made; a bad column comes back as the backend's error. Follow-up: the rdb and hdb
-  advertise each table's columns and types in `.proc.getattributes`, the gateway passes them to di.dataaccess as it
-  does `setpartitions`, and TorQ's checks run at the input checks.
-- **Free-form function allowlist**, an addition to TorQ. TorQ checks only the column names in the strings (in
-  `freeformwhere`, only the column each condition tests), so a value such as `price>system"ls"` passes TorQ's checks.
-  Here each parsed string may call only `= ~ <> < > <= >= in within like not`, the q functions among TorQ's
-  aggregations (`avg cor count cov dev distinct first last max med min prd sum var wavg wsum`), `+ - * % neg abs xbar $`
-  and `enlist`. Anything else is refused: `"Parameter:<key> uses <function>, which is not allowed. Allowed: ..."`.
-- **Free-form strings name only columns**, also an addition to TorQ. A name starting with `.` is a global on the
-  backend, not a column, so it is refused, other than `.z.d` and `.z.p`: `"Parameter:<key> reads <name>, which is not
-  allowed. Only columns, .z.d and .z.p can be named"`. The `columns` and `filters` keys are not checked this way.
-- **Free-form results are not recombined**, as TorQ. With `freeformby` or `freeformcolumn` and no `aggregations`, the
-  shards are razed, so a group in both the RDB and the HDB comes back twice.
-- **A one-item `instruments` list uses `in`**, where TorQ's `=` signals `'length`.
-- **`xbarfunc` is sent to the backends** inside the shard query. TorQ sends the request dict, and each backend builds
-  its own tree with its own `xbarfunc`.
+- No column or type checks: the gateway has no schemas, so a bad column comes back as the backend's error.
+  Follow-up: backends advertise their schemas in `.proc.getattributes`.
+- Free-form strings may only call TorQ's operators and aggregations, arithmetic, `xbar`, `$` and `enlist`, and may
+  name no global other than `.z.d` and `.z.p` (additions to TorQ). `columns` and `filters` are not checked this way.
+- Free-form results without `aggregations` are razed, as TorQ: a group in both the RDB and HDB comes back twice.
+- A one-item `instruments` list uses `in` (TorQ's `=` signals `'length`).
+- `xbarfunc` is sent to the backends inside the query; TorQ builds it on each backend.
 
 `avg` uses a non-null count denominator to match q's null-ignoring `avg`; `wavg`/`vwap` follow the
 `sum(w*c)%sum(w)` definition (nulls drop consistently across numerator and denominator).

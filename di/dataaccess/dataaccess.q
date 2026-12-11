@@ -109,10 +109,8 @@ byentry:{[e;ff;req;k]
 filterconds:{[ce;conds] filtertree[ce] each conds};
 
 addoptions:{[servertype;ts;pc;req;tree]
-  / add getdata's options to a shard query from buildshardquery:
-  /   select <columns>,<freeformcolumn> by <by> from tab where <partition>, <time>, <filters>, <freeformwhere>
-  / conditions on the instrument column go straight after the partition filter, as TorQ's reorderbyattr, so the hdb's p#sym is used
-  / a date column follows byexpr, ts the time expression from datesrc; on the hdb rdbdate leaves a free-form date as it is
+  / add getdata's options to a buildshardquery tree, in TorQ's order (instrument column first, for the hdb's p#sym):
+  /   select <columns>,<freeformcolumn> by <by> from tab where <partition>, <instrument column>, <time>, <rest>
   e:byexpr[servertype;ts;pc;];
   ff:rdbdate[pc;e pc];
   w:raze filterconds'[e each key req`filters;value req`filters];

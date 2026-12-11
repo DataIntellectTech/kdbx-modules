@@ -248,6 +248,9 @@ flushinterval = 1800      # seconds between flushes (a job on the injected timer
   process it logs a message and skips wiring.
 - **The disk log rolls daily**: a timer job calls `di.querylog`'s `rolllog` at midnight (UTC, or local
   time with `localtime = true`, as the file names are dated). In-memory rows are trimmed by the flush job.
+- **Old disk logs are not deleted.** Each process writes a file a day, so add a rule to the app's
+  `appconfig/housekeeping.csv`, e.g. `rm,{TORQXAPPHOME}/logs/,querylog_*.log,,10,0,0` to remove them after 10
+  days (TorQ's default housekeeping removes every `*.log` in its log folder after 10 days).
 - **Reading it:** inside the process run `` (use`di.querylog)[`getusage][] ``, or send that
   expression over IPC as a query string.
 - **Differences from TorQ's `.usage`:** no `proctype`/`procname` columns, and `.z.pi` not logged.

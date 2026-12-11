@@ -53,7 +53,7 @@ flushusage:{[flushtime] delete from .z.M.querylog where time<.z.m.currenttime[.z
 createlog:{[logdir;logname;timestamp]
   basename:"querylog_",logname,"_",string[timestamp],".log";
   / close the current log handle if there is one
-  @[hclose;logh;()];
+  if[logh;@[hclose;logh;()]];
   / open the file
   .z.m.logh:hopen hsym`$logdir,"/",basename;
   };

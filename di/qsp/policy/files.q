@@ -478,8 +478,12 @@ writefile:{[d;n;t] path[d;n] 0: csv 0: t;};
 sample:{[t;n]
   v:get t;
   if[not 1b~.Q.qp v;:n sublist v];
+  / from the last partition with rows: .Q.chk gives every table every partition, so this table's
+  / last may be empty - and .Q.ind of no rows is an empty list, not a table
   c:.Q.cn v;
-  :.Q.ind[v;(sum -1_c)+til n&last c];
+  if[not any c;:?[v;enlist(=;.Q.pf;first .Q.pv);0b;()]];
+  i:last where c>0;
+  :.Q.ind[v;(sum i#c)+til n&c i];
   };
 
 / column -> bytes per row, to 0.1, for table t loaded here: from up to n rows. 0n for every

@@ -1354,6 +1354,15 @@ run,0,0,q,"o:.t.tmp,""/primercheck.out"";c:first system""(q "",.t.mod,""examples
 true,0,0,q,".t.eq[c;enlist""0""]",1,,"examples/primer/check.q builds the made-up schema as a partitioned HDB and exits 0: every primer example runs through qsp, with requirepartition on"
 true,0,0,q,"""every example ran""~last r",1,,...and says so
 true,0,0,q,"not any (qsp.api.primer`q) like/: (""*`trades*"";""*`quotes*"";""*orderID*"";""*bsize*"";""*`NVDA*"")",1,,"...and none names the example equities database's tables, its hidden columns, or its symbols"
+comment,0,0,q,,1,,"measure on a partitioned table whose last partition is empty: .Q.chk gives every table every partition"
+run,0,0,q,".t.edir:""/tmp/qspempty"",string .z.i",1,,
+run,0,0,q,".t.mkpart[.t.edir;0b] each 2020.01.01 2020.01.02",1,,
+run,0,0,q,".Q.dd[hsym`$.t.edir,""/2020.01.03"";`ticks`] set 0#get hsym`$.t.edir,""/2020.01.01/ticks/""",1,,
+run,0,0,q,"{.Q.dd[hsym`$.t.edir,""/"",string x;`none`] set .Q.en[hsym`$.t.edir] ([]sym:0#`;v:0#0f)} each 2020.01.01 2020.01.02 2020.01.03",1,,
+run,0,0,q,"system""l "",.t.edir",1,,
+true,0,0,q,".t.eq[(qsp.measure[`ticks;100])`size;8f]",1,,"measure samples the last partition with rows, not an empty last one"
+true,0,0,q,"all null qsp.measure[`none;100]",1,,...and a table with no rows in any partition measures 0n
+run,0,0,q,"system""rm -rf "",.t.edir",1,,
 run,0,0,q,"system""cd "",.t.cwd",1,,
 run,0,0,q,"system""rm -rf "",.t.tmp",1,,
 run,0,0,q,"system""rm -rf /tmp/qspsuite"",string .z.i",1,,

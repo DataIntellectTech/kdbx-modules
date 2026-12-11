@@ -504,6 +504,8 @@ savefiles:{[a]
 
 / update schema.csv from the tables loaded in this process
 syncschema:{[a]
+ .mk.fn:.z.s;
+ .mk.p:a;
   tree.chk[hasdir[];"no policy directory - open or create one in Setup"];
   ts:distinct $[ok[];key P`tabs;raze (csvrows["tables.csv";1])`k];
   loaded:ts where {1b~@[{.Q.qt get x};x;0b]} each ts;

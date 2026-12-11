@@ -154,3 +154,15 @@ sdfail:{[]
   r~"cannot connect"
   }
 
+
+/ load the framework permission rules into di.permissions with a systemuser k4usys
+systemsetup:{[]
+  p:use`di.permissions;
+  p[`init][(enlist`enabled)!enlist 1b;`log`handlers!(`info`warn`error!3#{[c;m]};`register`remove`list!({[e;ph;n;p;f]};{[e;n]};{[e]()}))];
+  system "l ",REPO,"/di/torq/permissions/default.q";
+  p[`adduser][`k4usys;`local;`md5;md5"pw"];
+  p[`assignrole][`k4usys;`systemuser];
+  }
+
+/ check a systemuser's list-form message
+systemallowed:{[msg] (use`di.permissions)[`allowed][`k4usys;msg]}

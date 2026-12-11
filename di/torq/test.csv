@@ -158,4 +158,11 @@ run,0,0,q,bqinit:launchbroken[`qinit;" -stoponerror"],1,,QINIT launch with -stop
 true,0,0,q,"any (bqinit 1) like ""*-stoponerror ignored under QINIT*""",1,,under QINIT the flag warns with the script command to use
 true,0,0,q,3=bqinit 0,1,,under QINIT the trap is kept: exit 3
 
+comment,0,0,q,,1,,--- framework permission rules: the eod callbacks a systemuser makes ---
+run,0,0,q,"set[`.wdb.handler;{[x]}];set[`.hdb.reload;{[x]}];set[`.wdb.notgranted;{[x]}]",1,,the eod functions at root as on the receiving processes
+run,0,0,q,systemsetup[],1,,the framework permission rules loaded with a systemuser
+true,0,0,q,"systemallowed (`.wdb.handler;(`hdb;1b;`$""reloaded successfully""))",1,,an hdb may call .wdb.handler back after a reload
+true,0,0,q,"systemallowed (`.hdb.reload;::)",1,,and the wdb may still call .hdb.reload
+true,0,0,q,"not systemallowed (`.wdb.notgranted;::)",1,,an ungranted function is still refused
+
 after,0,0,q,teardownfixture[],1,,remove the temp app fixture and the temp custom-proctype file

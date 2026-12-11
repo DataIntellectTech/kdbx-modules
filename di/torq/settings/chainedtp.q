@@ -27,3 +27,5 @@ connections:`tickerplant
 startup:1b
 / no heartbeats
 heartbeatenabled:0b
+/ no query logging
+querylog:(enlist`enabled)!enlist 0b

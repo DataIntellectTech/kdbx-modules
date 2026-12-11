@@ -21,3 +21,5 @@ sctpsubscribesyms:`
 sctpreplay:0b
 sctpschema:1b
 createlogs:1b
+/ no query logging
+querylog:(enlist`enabled)!enlist 0b

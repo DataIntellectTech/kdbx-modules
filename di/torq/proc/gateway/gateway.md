@@ -152,6 +152,11 @@ Limits:
 - **No per-backend query serialisation.** With the server source pointed at di.serverselect (which
   has no `inuse` state), asyncdispatch doesn't hold one-query-per-backend. Fine for POC volumes;
   backends serialise internally.
+- **A second server of the same type is failover only, not load spreading.** di.asyncdispatch sends a
+  query to the first active backend of each requested type (`first handle by servertype`), and with no
+  in-use state that is the same backend even while it is busy. With hdb1 and hdb2, every hdb query goes
+  to hdb1 while it is up; hdb2 answers only when hdb1 is unavailable. TorQ's gateway also picks the first
+  server of the type, though only among those not already running a query (`gateway.q:494-497`).
 - **Deferred:** permissions, kxdash. **Removed:** finspace.
 
 ## Testing

@@ -65,6 +65,10 @@ di.subscriptions defines the tables at root from what the TP returns.
   (`n _`, keeping the new day's ticks that arrived since EOD), reapplies attributes (the drop
   loses `` `g# `` etc.), garbage-collects, and clears the snapshot. Harmless if never called
   (standalone rdbs simply never receive it).
+- **Gateway attributes** (`.proc.getattributes[]`, published at root, not exported):
+  `` `partition`tables!(dates held;tables`.) ``. The dates start as the tickerplant's date (today until
+  subscribed). End of day adds `date+1`, and drops `date` once the day leaves the rdb: after the standalone clear,
+  or at the wdb's `reload[date]`, so a wdb-fronted rdb advertises both days in between.
 
 ## RDB / WDB interaction (why `reload` exists)
 
@@ -91,10 +95,9 @@ uses di.pubsub's `callendofday`, which broadcasts `(`.u.end;date)`.
 
 ## Not included (future / other-process / deprecated)
 
-- **Gateway** attribute push + query-partition tracking (`rdbpartition`/`parvaluesrc` —
-  that machinery exists *only* so a gateway knows which dates the RDB holds; a standalone
-  RDB doesn't need it). Note TorQ's `reloadenabled` EOD branch *also* pushes EOD attributes
-  to the gateway; that half is deferred here with the rest of the gateway support.
+- **Gateway attribute push**: TorQ's `reloadenabled` EOD branch pushes its attributes to the gateways. Here the
+  gateway pulls them at the wdb's `reloadend` instead. `parvaluesrc`/`pardefault` are not ported: the partition
+  comes from the tickerplant's date, else today.
 - **Subscription filters** (`subfiltered`) — experimental/incomplete upstream.
 - **FinSpace/AWS** — stripped entirely.
 

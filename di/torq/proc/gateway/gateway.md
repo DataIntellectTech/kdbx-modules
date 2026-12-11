@@ -27,7 +27,16 @@ so di.torq.proc.gateway passes the injected `log` straight through (no adapter, 
 backendtypes = "rdb hdb"   # proctype(s) to connect to and route queries across (default `rdb`hdb)
 synccallsallowed = false   # allow syncexec/syncexecj and a sync getdata (passed to di.asyncdispatch and di.dataaccess)
 errorprefix = "error: "    # prefix on error strings returned to clients
+rolltimezone = "GMT"       # the tickerplants' roll (default GMT, GMT, 0D), for getdata's partitions
+datatimezone = "GMT"
+rolltimeoffset = "0D00:00:00"
 ```
+
+Set the roll settings in the default tier (TorqX `appconfig/settings/default.toml`), so the tickerplants and the
+gateway share them. The gateway initialises di.eodtime with them and passes it to di.dataaccess, so getdata routing,
+the EOD hold and the out-of-range check use the tickerplant's partitions: with a 17:00 America/New_York roll, partition
+D starts at 17:00 New York time on D, 22:00 GMT in winter and 21:00 in summer. Times, a getdata's `starttime` and
+`endtime` included, are on the data clock (see di.eodtime).
 
 ## Client API (published at root `.gw.*`)
 
@@ -45,10 +54,10 @@ errorprefix = "error: "    # prefix on error strings returned to clients
   reload (below); a malformed dict is answered with its input error at once.
   Called async (or deferred-sync) it replies like `asyncexec`; called sync, `h(`.gw.getdata;dict)`, it replies like
   `syncexec` and needs `synccallsallowed = true`. It replaces the earlier five-argument form.
+  Its backends are picked from the advertised `partition` attributes (see Attribute routing).
 
-`servertypes` is a **symbol list** (e.g. `` `rdb`hdb ``) or an **attribute dict** (routed via
-di.serverselect — see the scope note). `query` is any value passed to `value` on the backend
-(a q string, or a `(func;args…)` parse tree).
+`servertypes` is a **symbol list** (e.g. `` `rdb`hdb ``) or an **attribute dict** (see Attribute routing).
+`query` is any value passed to `value` on the backend (a q string, or a `(func;args…)` parse tree).
 
 ## EOD reload gate (published at root `.gw.reload`)
 
@@ -61,14 +70,67 @@ rdb-drop / hdb-reload window is **held** and answered after the reload; the clie
   queue (its `setholdfn` hook, as TorQ's `canberun`). Their timeouts keep counting, and a client that disconnects is
   cleaned up as usual.
 - `getdata` is held by the gateway before routing when its range covers more than one partition, or reads the rdb
-  before today (just after midnight the rdb still holds the day being moved). It is replayed through
-  di.dataaccess's `getdatato` on the new partitions. A malformed dict is never held; it gets its input error at once.
+  before the current partition (just after the roll the rdb still holds the partition being moved). It is replayed
+  through di.dataaccess's `getdatato` on the new partitions. A malformed dict is never held; it gets its input error
+  at once.
 - Single-type queries run during the reload, as TorQ.
 
 `reloadstart` also errors multi-type queries and getdata requests already in flight ("query did not return prior
 to eod reload"), as TorQ. `reloadend` refreshes the backend registry and partitions, then releases the held
 queries. Exec queries can't be dated, so a single-type `asyncexec` that reads yesterday from the rdb is the
 caller's concern. If the wdb dies mid-EOD, queries stay held until `.gw.reload[`reloadend]` is sent by hand.
+
+## Attribute routing
+
+A dict in place of the server types sends the query to the backends that hold the data, matched by di.serverselect
+(keys `servertype`, `attributetype` and `besteffort` as there):
+
+```q
+neg[h](`.gw.asyncexec;"select from trade where date=2026.12.05";`partition`tables!(enlist 2026.12.05;enlist`trade))
+```
+
+Backends advertise a dict through `.proc.getattributes[]`: di.torq.proc.rdb and di.torq.proc.hdb publish
+`` `partition`tables ``, and app code may replace it with other keys. di.torq.servers reads it on connect, and
+`reloadend` reads it again from every backend; a backend whose call fails keeps the attributes it had. A backend
+without `.proc.getattributes` (the idb) reports `()!()`, on connect and at `reloadend` alike, so it isn't warned
+about, and only matches a dict with no attribute keys.
+
+`getdata` routes by the same attributes: each type covers its advertised dates, a date held by two types is read from
+the earlier one, and the earliest and latest types cover all time before and after. A getdata that ends before every
+advertised date, or falls between types, errors; one after them goes to the latest type. With no `partition` advertised,
+or with any that are not dates, it falls back to the rdb from the current partition and the hdb before; a per-table
+`partition` dict is razed. Once any type advertises `partition`, a type that advertises none is left out of getdata, and
+the gateway logs a warning naming it. Each date covers its partition as the tickerplant rolls it; a date `starttime` or
+`endtime` is a calendar day, as TorQ. So the rdb, hdb and gateway are upgraded together: getdata needs di.torq.proc.rdb
+0.7.0 and di.torq.proc.hdb 0.3.0 or later once either advertises.
+
+Differences from TorQ:
+
+- a dict query goes to the matched server types, one server each, where TorQ sends it to the matched servers;
+- getdata uses the active servers of each type, with their dates joined, where TorQ uses the first server of each type;
+- getdata has no per-table `tables` check and no int-partition handling;
+- a getdata after every advertised date goes to the latest type, where TorQ errors;
+- the rdb's attributes are read at `reloadend`, not pushed by the rdb at end of day;
+- the idb advertises no partition, where TorQ's advertises its current partition and loses today to the rdb by
+  connection order;
+- a dict that matches no server gets di.serverselect's error message, not TorQ's;
+- the rdb's partition starts at the tickerplant's date (`.u.d`), else `.z.d` (UTC), where TorQ uses `parvaluesrc` and
+  `pardefault` (`.z.D`);
+- getdata's split between types, the EOD hold and the out-of-range check follow the tickerplant's roll, where TorQ's
+  gateway splits by calendar day and only its backend follows the roll;
+- one roll for every table, where TorQ reads it per table from `tableproperties.csv`, and date partitions only.
+
+Limits:
+
+- one server per type: servers of the same type holding different (sharded) data are not routed correctly. Routing
+  to the matched servers is future work;
+- the idb advertises no `partition`, as its part of today overlaps the rdb's (see di.torq.proc.idb);
+- from the roll to `reloadend` an attribute-dict query for the new day errors (getdata is unaffected);
+- without a wdb sending `.gw.reload`, attributes are only read on connect;
+- the refresh is a sync call to each backend;
+- on a day the clocks change, a row near the roll can be read from the neighbouring partition (see di.eodtime; TorQ
+  has the same edge);
+- times a feed stamps itself are taken to be in `datatimezone`, and one roll and data timezone apply to every table.
 
 ## How it wires together (init)
 
@@ -87,11 +149,6 @@ caller's concern. If the wdb dies mid-EOD, queries stay held until `.gw.reload[`
 
 ## Not included (v1) / notes
 
-- **Attribute routing needs backend attribute reporting.** di.serverselect can route by an attribute
-  dict (e.g. which servers hold a date range), but backends must report those attributes and
-  di.torq.servers/di.torq.proc.rdb/di.torq.proc.hdb don't yet — so v1 registers backends with **empty attributes** and
-  attribute-dict queries degrade/err until that plumbing lands. Servertype-list routing is the v1
-  happy path.
 - **No per-backend query serialisation.** With the server source pointed at di.serverselect (which
   has no `inuse` state), asyncdispatch doesn't hold one-query-per-backend. Fine for POC volumes;
   backends serialise internally.

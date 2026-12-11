@@ -80,8 +80,10 @@ Under di.torq, `generateschemas` is queued with `.proc.addinitlist`, so it runs 
 - If the next period or roll is already past, or more than a day has gone by, the tick stops
   (`.stplg.stopped`) and the check signals; other timer jobs keep running. Any other error in the tick is retried
   on the next tick.
-- Server tracking stays on (TorQ's STP turns it off), so the process can register with discovery. Heartbeating is
-  not wired and query logging is off unless `[querylog]` is enabled, as in TorQ's STP.
+- Server tracking stays on (TorQ's STP turns it off), so the process can register with discovery. Heartbeats are
+  off and query logging is off unless `[querylog]` is enabled, as in TorQ's STP.
+- Only the published tables are logged: `heartbeat` (which `di.torq` adds after init), `logmsg` and `svrstoload` get
+  no log, including after a day roll.
 - Slow subscribers are cut off by `di.subcut` (TorQ's `.subcut`), which `di.torq` wires on every process; it is
   on by default for `segmentedchainedtp` (`di/torq/settings/segmentedchainedtp.q`) and off for `segmentedtp`, as in TorQ.
 - The first logs of a day have `seq` 0, and each period roll adds 1.

@@ -20,9 +20,13 @@ init:{[config;deps]
   .z.m.log[`info][`hdb;"loaded tables: ",", " sv string tables[]];
   / publish reload at root for IPC callers
   set[`.hdb.reload;reload];
+  set[`.proc.getattributes;getattributes];
   }
 
 reload:{[]
   .z.m.log[`info][`hdb;"reloading hdb from ",string .z.m.dir];
   system "l ",1_string .z.m.dir;
   }
+
+/ attributes advertised to a gateway as .proc.getattributes: the partitions loaded and the root tables
+getattributes:{[] `partition`tables!(@[value;`.Q.pv;`date$()];tables`.)}

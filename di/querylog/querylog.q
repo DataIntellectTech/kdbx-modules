@@ -173,6 +173,9 @@ initlog:{[]
       {.z.m.logtodisk:0b;'"Error creating log file: ",logdir,"/querylog_",logname,"_",string[logtimestamp localtime]," | Error: ",x}]];
   };
 
+/ start a disk log named with the current date, closing the previous one; call daily to roll
+rolllog:{[] if[logtodisk;initlog[]];};
+
 / exportable function to get querylog table
 getusage:{querylog};
 

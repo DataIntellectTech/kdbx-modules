@@ -74,6 +74,7 @@ Servers are tracked in the `servers` keyed table (keyed on `serverid`):
 | `addserverattr[h;st;att]` | Register a server with servertype and attributes; procname and hpup default to null |
 | `addserver[h;st]` | Register a server with no attributes |
 | `setserveractive[h;active]` | Mark a server active (`1b`) or inactive (`0b`) |
+| `setattributes[h;att]` | Replace the attribute dictionary of the server on handle `h`, e.g. refreshed after an end of day reload |
 | `addserversfromtable[proctypes;conntable]` | Bulk-register from a connection table, filtered by proctype |
 | `getserverstable[]` | Return the full registered server table |
 

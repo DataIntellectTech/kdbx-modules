@@ -35,7 +35,8 @@ setupfixture:{[]
   / a scratch hdb: just a serialized table, the simplest thing \l can load
   (hsym `$HDBDIR,"/widgets") set ([]id:1 2 3);
 
-  writelines[APPBASE,"/settings/default.q";enlist "owner:`k4unittest"];
+  / query logging off, so the init tests leave it unwired for the querylog tests
+  writelines[APPBASE,"/settings/default.q";("owner:`k4unittest";"querylog:(enlist`enabled)!enlist 0b")];
   writelines[APPBASE,"/settings/hdb.q";enlist "dir:`:",HDBDIR];
   writelines[APPBASE,"/settings/",string[TESTPROCNAME],".q";enlist "widget:1"];
 
@@ -113,6 +114,10 @@ qlrowcount:{[] count ((use`di.querylog)`getusage)[]}
 qlsync:{[] .z.pg "1+1"}
 qlasync:{[] .z.ps (`upd;`trade;())}
 qlcfg:{[on] `procname`querylog!(`qltest;`enabled`flushtime!(on;86400))}
+qldiskfile:{[] 0<count key[hsym`$APPBASE,"/logs"] where key[hsym`$APPBASE,"/logs"] like "querylog_qltest_*"}
+/ the framework's cascaded querylog section for a proctype, and its rdb settings after command-line overrides
+qlsection:{[pt] ((use`di.torq.config)[`cascade][first .m.di.0torq.roots[];"";`;pt;`$string[pt],"1"])`querylog}
+qloverride:{[p] (use`di.torq.config)[`overrideconfig][(use`di.torq.config)[`cascade][first .m.di.0torq.roots[];"";`;`rdb;`rdb1];p]}
 
 / password files under APPBASE/passwords, one per name in d; the previous set is removed first
 setpasswords:{[d]
@@ -150,3 +155,15 @@ sdfail:{[]
   r~"cannot connect"
   }
 
+
+/ load the framework permission rules into di.permissions with a systemuser k4usys
+systemsetup:{[]
+  p:use`di.permissions;
+  p[`init][(enlist`enabled)!enlist 1b;`log`handlers!(`info`warn`error!3#{[c;m]};`register`remove`list!({[e;ph;n;p;f]};{[e;n]};{[e]()}))];
+  system "l ",REPO,"/di/torq/permissions/default.q";
+  p[`adduser][`k4usys;`local;`md5;md5"pw"];
+  p[`assignrole][`k4usys;`systemuser];
+  }
+
+/ check a systemuser's list-form message
+systemallowed:{[msg] (use`di.permissions)[`allowed][`k4usys;msg]}

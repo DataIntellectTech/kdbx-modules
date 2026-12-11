@@ -59,8 +59,13 @@ A missing `savedir` at startup is logged as an error by `loadidb`, as legacy, an
 `setparametersfromwdb` connects to a `wdbtypes` process, waits for it, and reads:
 
 ```q
-(each;value;`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)
+({value each x};`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)
 ```
+
+TorQ sends `(each;value;...)`. A permissioned wdb evaluates that as a parse tree and no grant can
+authorise it; the lambda is evaluated as q does and needs only read access on the four variables,
+which `di/torq/permissions/default.q` grants to `systemuser` (see `permissions.md`, "List-form IPC
+messages and `eval`").
 
 The idb takes `savedir` and `hdbdir` from the wdb, never from its own config. Failing to reach a
 wdb within `connecttimeoutms` fails `init`.
@@ -81,8 +86,13 @@ wdb within `connecttimeoutms` fails `init`.
 
 - **Registering with the wdb** (`` .servers.registerfromdiscovery ``). The wdb finds the idb
   through `process.csv` and `idbtypes`, like any other peer.
-- **`.proc.getattributes`**, for gateway routing. `di.torq.proc.gateway` has no attribute
-  reporting for any backend yet.
+- **`.proc.getattributes`**, for gateway routing. di.torq.proc.gateway routes by attributes, but
+  the idb deliberately advertises no `partition`: it holds only the part of today the wdb has written,
+  so it overlaps the rdb's day. Advertising it would tie with the rdb in the gateway's
+  `buildpartitions`, where the idb sorts first and would take today, so getdata would read part of the
+  day; and di.dataaccess treats only `hdb` as having a date column on disk. It must not advertise
+  `partition` without changing both. TorQ's idb does advertise its current partition; its gateway still
+  reads today from the rdb only because the rdb, connected first, wins the tie.
 - **A root `reload`.** The sort process calls `.idb.intradayreload[]` by name.
 
 ## Testing

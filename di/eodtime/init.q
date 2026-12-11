@@ -7,4 +7,4 @@ tz:use`di.tz
 / module version from the VERSION file, checked by di.torq.depcheck
 version:first read0`:::VERSION
 
-export:([init;getd;getnextroll;getdailyadj;getrolltimezone;getdatatimezone;getrolltimeoffset;getroll;getday;getdailyadjustment;setnextroll;setdailyadj;setd;version])
+export:([init;getd;getnextroll;getdailyadj;getrolltimezone;getdatatimezone;getrolltimeoffset;getroll;getday;getdailyadjustment;getpartition;getpartitionstart;setnextroll;setdailyadj;setd;version])

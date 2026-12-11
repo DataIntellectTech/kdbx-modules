@@ -107,7 +107,8 @@ pdict:{[f;a]
   d:enlist[`]!enlist[::];
   d:d,$[not ca:count a; ();
         f~`select; ();
-        (1=count a) and (99h=type first a); first a;
+        / a lone symbol-keyed dict is named parameters; a keyed table or other dict is one argument
+        (1=count a) and $[99h=type first a;11h=type key first a;0b]; first a;
         / a projection carries the function and its fixed parameters. Build the full argument
         / list with :: in the positions still to fill, then drop the supplied args into those -
         / taking fnfp[1] alone loses every fixed parameter after the first (TorQ b03e4753)

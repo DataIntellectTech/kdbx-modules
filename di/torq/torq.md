@@ -216,15 +216,18 @@ an extra call after `init` that hdb processes don't. Skipped entirely if
 > and to attach to an event nobody owns. That is an open design question for `di.torq.handlers`,
 > not something implemented here.
 
-Off by default. A process opts in with a `[querylog]` section in its `.toml` settings. A flat `.q`
-settings file can express a section too, as a dict value, as `[logroll]` does in `settings/default.q`.
+On by default, as TorQ's `.usage` is: `settings/default.q` declares a `querylog` section with the
+values below, and the tickerplant, chainedtp, segmentedtp and compression settings turn it off, as
+TorQ's do. Because the section is declared, the command line can change it (`-querylog.enabled 0`). A
+process or app overrides it with a `[querylog]` section in its `.toml` or `.q` settings; the section
+replaces the default one, so keys it leaves out take the defaults below.
 
 ```toml
 [querylog]
-enabled = true            # default false; a missing section or enabled=false is a silent no-op
+enabled = true            # enabled=false, or a section without enabled, is a silent no-op
 level = 3                 # 0 none, 1 errors, 2 + completions/opens/closes, 3 + a "before" row per query
 logtomemory = true        # in-memory table: (use`di.querylog)[`getusage][]
-logtodisk = false         # pipe-delimited querylog_<procname>_<date>.log
+logtodisk = true          # pipe-delimited querylog_<procname>_<date>.log
 dir = "logs"              # disk-log dir, relative to TORQXAPPHOME or absolute
 localtime = false         # UTC (.z.p), matching the tickerplant's time stamping
 ignorelist = ["upd", ".u.upd"]   # async (.z.ps) message heads that are NOT logged
@@ -243,12 +246,14 @@ flushinterval = 1800      # seconds between flushes (a job on the injected timer
 - **Wiring happens once per process.** `di.querylog`'s own `init` isn't idempotent (a second call
   wraps its own wrappers and every query logs twice), so if `di.torq.init` runs again in the same
   process it logs a message and skips wiring.
-- **The disk log is opened once and not rolled daily**, because `di.querylog` doesn't export its roll
-  function. In-memory rows are trimmed by the flush job.
+- **The disk log rolls daily**: a timer job calls `di.querylog`'s `rolllog` at midnight (UTC, or local
+  time with `localtime = true`, as the file names are dated). In-memory rows are trimmed by the flush job.
+- **Old disk logs are not deleted.** Each process writes a file a day, so add a rule to the app's
+  `appconfig/housekeeping.csv`, e.g. `rm,{TORQXAPPHOME}/logs/,querylog_*.log,,10,0,0` to remove them after 10
+  days (TorQ's default housekeeping removes every `*.log` in its log folder after 10 days).
 - **Reading it:** inside the process run `` (use`di.querylog)[`getusage][] ``, or send that
   expression over IPC as a query string.
-- **Differences from TorQ's `.usage`:** off by default (TorQ turns it on), no
-  `proctype`/`procname` columns, `.z.pi` not logged, and no daily disk-log roll.
+- **Differences from TorQ's `.usage`:** no `proctype`/`procname` columns, and `.z.pi` not logged.
 
 ### Slow-subscriber cutoff
 
@@ -364,7 +369,8 @@ command above and keeps the trap (exit 3).
 ### Dev mode (tmux)
 
 `torqx.sh start` normally launches each process as a background `nohup` process
-redirecting to a logfile. Passing `--tmux` instead runs each process inside a
+redirecting to a logfile. The q binary is `$QCMD` from `setenv.sh`, or `q` when it is unset,
+as in TorQ's `torq.sh`. Passing `--tmux` instead runs each process inside a
 detached, **attachable tmux session** - one session per process, named
 `<TORQXSTACKID>-<procname>` (e.g. `torqx-poc-rdb1`) - so a developer can attach to a
 live `q)` console for any process:

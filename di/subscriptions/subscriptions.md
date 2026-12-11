@@ -67,10 +67,14 @@ publisher for its `tptype` (`standard`, `chained` or `segmented`) and subscribes
 - `init` registers, once per process: `pc[::;]` on `.z.pc` through `handlers`, and
   `checksubscriptions` every `checksubscriptionperiod` (a timespan, timer mode 1) through
   `timer` when the period is above 0.
+- With `autoreconnect` on, `.sub.subscribe` wraps `.servers.connectcustom`, so when a lost publisher reconnects
+  each inactive subscription is retried, without replaying the log, as in TorQ. Updates published before the
+  retry are not received; restart the subscriber to rebuild from the log. With it off (the default) the
+  subscription stays inactive until the subscriber restarts.
 
 ## Not yet (future)
 
-Auto-reconnect / resubscribe on TP bounce (for the API above); filtered-**column** subscriptions;
+Auto-reconnect / resubscribe on TP bounce for `subscribe` (`.sub.subscribe` has it, see above); filtered-**column** subscriptions;
 remote-log streaming (v1 assumes the subscriber shares the TP's filesystem to read the
 log — the classic tick assumption).
 

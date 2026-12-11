@@ -181,4 +181,4 @@ The test suite injects a no-op mock logger and a capturing logger that records `
 - `getdailyadj` returns the cached offset; `getdailyadjustment` recomputes it live. Always call `getdailyadjustment` after an EOD roll rather than relying on the cached value
 - `"GMT"`, `"UTC"`, and `"Etc/GMT"` are zero-offset shortcuts not passed to `di.tz`. `"Etc/UTC"` is valid and passes through normally
 - Only `info` is required in the log dep - `warn` and `error` are accepted if present but never called by this module. The dep must already match the binary `{[c;m]}` contract; the module does not adapt other shapes
-- Don't set `rolltimeoffset` to a time the clocks skip or repeat in `rolltimezone` (London 01:00-02:00, New York 02:00-03:00): on those two days `getpartitionstart` can be an hour off the roll `getpartition` uses. TorQ has the same edge.
+- Don't set `rolltimeoffset` to a time the clocks skip or repeat in `rolltimezone` (London 01:00-02:00, New York 01:00-03:00): on those two days `getpartitionstart` can be an hour off the roll `getpartition` uses. TorQ has the same edge.

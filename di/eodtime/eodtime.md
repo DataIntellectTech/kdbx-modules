@@ -100,6 +100,23 @@ eodtime.getroll[.z.p]
 / 2025.06.02D00:00:00.000000000
 ```
 
+### `getpartition[t]` / `getpartitionstart[d]`
+Partitions as the tickerplant rolls them, for a reader such as di.dataaccess and the gateway. Times are on the data
+clock (local in the data timezone, as the tickerplant stamps them).
+- `getpartition[t]`: the partition a time falls in (`getday` of the time in UTC), as TorQ's `.eodtime.getday`.
+- `getpartitionstart[d]`: the time partition `d` starts, `rolltimeoffset` on `d` in the roll timezone. Partition `d`
+  covers `getpartitionstart d` up to `getpartitionstart d+1`.
+
+GMT at midnight gives calendar days and `` `timestamp$d ``. They convert with the data timezone's offset at each
+time, where the tickerplant stamps with `dailyadj`, refreshed at the roll: on a day the clocks change, a row within an
+hour of the roll can fall in the neighbouring partition.
+```q
+eodtime.getpartition 2026.12.10D01:00 2026.12.10D04:00   / rolling at 03:12 gmt
+/ 2026.12.09 2026.12.10
+eodtime.getpartitionstart 2026.01.10 2026.07.10          / rolling at 17:00 America/New_York
+/ 2026.01.10D22:00:00.000000000 2026.07.10D21:00:00.000000000
+```
+
 ### `setnextroll[x]`
 Update the stored next roll timestamp. Called by the tickerplant after completing an EOD roll.
 ```q

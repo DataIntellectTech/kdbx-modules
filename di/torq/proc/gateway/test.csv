@@ -49,6 +49,19 @@ run,0,0,q,"addbackend[14i;`hdb;`hdb3;(::)]",1,,a backend connects whose attribut
 run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it: building the partitions does not fail
 true,0,0,q,"([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp)~gwparts[]",1,,the partitions are unchanged: attributes that are not a dict advertise nothing
 
+comment,,,,,,,"the tickerplants' roll: at 03:12 gmt partition D holds D+03:12 to D+1+03:12"
+run,0,0,q,rollbackends[.z.d-4 3;enlist .z.d-2],1,,the hdb advertises 4 and 3 days ago and the rdb 2 days ago
+run,0,0,q,"gw[`init][cfg[],(enlist`rolltimeoffset)!enlist""0D03:12:00"";mockdeps[]]",1,,init with the tickerplants' rolltimeoffset
+true,0,0,q,"(not .m.di.0dataaccess.calendar~.m.di.0dataaccess.eodtime)&([]servertype:`hdb`rdb;coverfrom:(-0Wp;r);coverto:(-1+r:0D03:12+`timestamp$.z.d-2;0Wp))~gwparts[]",1,,each type covers its partitions from 03:12 and di.dataaccess is given the roll
+true,0,0,q,"(first exec coverfrom from .m.di.0torq.0proc.0gateway.todaypartitions[])~0D03:12+`timestamp$`date$.z.p-0D03:12",1,,without advertised partitions the rdb starts at the current partition
+run,0,0,q,"hold:{[st;et] .m.di.0torq.0proc.0gateway.holdgetdata gwdict[st;et;()!()]};.m.di.0torq.0proc.0gateway.eod:1b;n:.m.di.0torq.0proc.0gateway.daystart[]",1,,during eod; n is the start of the current partition
+true,0,0,q,(hold[n-0D02:00;n-0D01:00])&not hold[n+0D01:00;n+0D02:00],1,,a getdata reading the rdb before the current partition is held and one inside it is not
+true,0,0,q,hold[0D04:00+`timestamp$.z.d-3;.z.d-2],1,,"from the hdb to a date end: the end of that day, so the range reaches the rdb and is held"
+run,0,0,q,"oor:{[st;et] .m.di.0torq.0proc.0gateway.outofrange gwdict[st;et;()!()]};.m.di.0torq.0proc.0gateway.eod:0b;f:`timestamp$.z.d-4",1,,eod is over; the out-of-range check on a range; f is the hdb's first day at midnight
+true,0,0,q,(oor[f+0D01:00;f+0D02:00])&(not oor[f+0D04:00;f+0D05:00])&(oor[.z.d-6;.z.d-5])&not oor[.z.d-4;.z.d-4],1,,"01:00 is in the partition before the hdb's first, 04:00 in it; a date is a calendar day"
+run,0,0,q,gw[`init][cfg[];mockdeps[]],1,,init without roll settings
+true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;r);coverto:(-1+r:`timestamp$.z.d-2;0Wp))~gwparts[]",1,,partitions are calendar days as before
+
 comment,,,,,,,eod reload holds multi-type queries until reloadend (a real gateway process and two counting backends)
 run,0,0,q,startgwfixture[],1,,spawn two backends and a port gateway built as di.torq builds it
 run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart

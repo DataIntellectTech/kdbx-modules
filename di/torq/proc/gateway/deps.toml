@@ -7,4 +7,5 @@
 "di.torq.servers" = "0.3.0"       # requires the INJECTED-servers contract (deps`servers)
 "di.serverselect" = "0.2.0"
 "di.asyncdispatch" = "0.2.0"
-"di.dataaccess" = "0.5.0"
+"di.dataaccess" = "0.6.0"
+"di.eodtime" = "0.2.0"

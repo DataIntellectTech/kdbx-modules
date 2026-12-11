@@ -64,6 +64,39 @@ true,0,0,q,"(`rolltimezone`rolltimeoffset!(`$""Europe/London"";0D17:00))~1_ mpri
 run,0,0,q,resetcalls[],1,,clear the log
 run,0,0,q,"mpriv[`eoddeps][enlist[`eodtime]!enlist 1;mocklog[]]",1,,eoddeps with an eodtime section
 true,0,0,q,"logged[`warn;""*eodtime] section ignored*""]",1,,an eodtime section is ignored with a warning
+comment,0,0,q,,1,,tokens
+run,0,0,q,buildfixture[],1,,build the fixture tree
+run,0,0,q,reinit basecfg[],1,,init on the fixture cache
+true,0,0,q,"(BT 0)~mpriv[`readtoken][buildpath 0;`start]",1,,readtoken reads a start token
+true,0,0,q,"(BT[0]+0D00:00:30)~mpriv[`readtoken][buildpath 0;`end]",1,,readtoken reads an end token
+true,0,0,q,"0Np~mpriv[`readtoken][buildpath 2;`end]",1,,readtoken is null for a token that has not been written
+run,0,0,q,"system ""mkdir -p "",CACHEROOT,""/tokens""",1,,make a folder for writetoken
+run,0,0,q,"wrote:mpriv[`writetoken][hsym `$CACHEROOT,""/tokens"";`start]",1,,write a start token
+true,0,0,q,"(hsym `$CACHEROOT,""/tokens/start"")~wrote",1,,writetoken returns the token file
+true,0,0,q,"(abs .z.P-mpriv[`readtoken][hsym `$CACHEROOT,""/tokens"";`start])<0D00:00:05",1,,writetoken saves the current time
+comment,0,0,q,,1,,cachebuilds
+true,0,0,q,"`build`start`end`componentcaches~cols mpriv[`cachebuilds][]",1,,cachebuilds has TorQ's columns
+true,0,0,q,"(11 12 12 0h)~type each value flip mpriv[`cachebuilds][]",1,,and TorQ's column types
+true,0,0,q,"(reverse BN)~exec build from mpriv[`cachebuilds][]",1,,cachebuilds lists the builds newest first and skips other folders
+true,0,0,q,"(BT 2 1 0)~exec start from mpriv[`cachebuilds][]",1,,the start times are in descending order
+true,0,0,q,"(0Np;BT[1]+0D00:00:30;BT[0]+0D00:00:30)~exec end from mpriv[`cachebuilds][]",1,,a build that has not finished has a null end
+true,0,0,q,"(""cache1"";""cache1, cache2"";""cache1"")~exec componentcaches from mpriv[`cachebuilds][]",1,,each build lists its component caches and not its tokens
+comment,0,0,q,,1,,latestcache and getcache
+true,0,0,q,"(buildpath 1)~mpriv[`latestcache][]",1,,latestcache is the newest build that has an end token
+true,0,0,q,"(0!C1B)~mpriv[`getcache]`cache1",1,,getcache reads the newest completed build and unkeys a keyed table
+true,0,0,q,"98h=type mpriv[`getcache]`cache1",1,,the keyed cache comes back as a plain table
+true,0,0,q,"C2~mpriv[`getcache]`cache2",1,,getcache leaves a plain table as it is
+fail,0,0,q,"mpriv[`getcache]`nosuchcache",1,,getcache of a component that was not built signals an error
+run,0,0,q,"reinit withsection @[SECTION;`cachename;:;""partialcache""]",1,,init on a cache with one started build
+true,0,0,q,"1=count mpriv[`cachebuilds][]",1,,the started build is listed
+true,0,0,q,"null first exec end from mpriv[`cachebuilds][]",1,,and has no end time
+true,0,0,q,"null mpriv[`latestcache][]",1,,latestcache is null when no build has an end token
+true,0,0,q,"@[{mpriv[`getcache]`cache1;0b};::;{[e] e~""no completed cache build on disk""}]",1,,getcache says there is no completed build rather than returning an empty table
+run,0,0,q,"reinit withsection @[SECTION;`cachename;:;""nocache""]",1,,init on a cache with no folder
+true,0,0,q,"0=count mpriv[`cachebuilds][]",1,,no builds are listed
+true,0,0,q,"null mpriv[`latestcache][]",1,,latestcache is null
+fail,0,0,q,"mpriv[`getcache]`cache1",1,,getcache signals an error
+after,0,0,q,teardown[],1,,remove the fixture files
 comment,0,0,q,,1,,shipped defaults
 true,0,0,q,"(`mode`cachestokeep`maxresultmb`maxrows`querytimeout`maxdatespan`flushhours`connections`startupdeps`startupdepsleep`startupdepcycles!(""static"";3;1024;10000000;0D00:01:00;7;24;`gateway`rdb;`gateway;1;3))~shippeddefaults[]",1,,the settings file declares every tunable with TorQ's defaults
 true,0,0,q,not `interval in key shippeddefaults[],1,,the settings file has no interval default because it is required in static mode

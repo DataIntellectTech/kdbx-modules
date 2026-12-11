@@ -101,3 +101,45 @@ init:{[config;deps]
   / set last, so a failed init registers nothing; the timers, connections and root names follow in a later commit
   .z.m.registered:1b;
   };
+
+/ --- tokens and read API ---------------------------------------------------------------------
+
+writetoken:{[dir;stage]
+  / save the current time as the start or end token of a folder; returns the token file
+  (` sv dir,stage) set .z.P
+  };
+
+readtoken:{[dir;stage]
+  / the time saved in a folder's start or end token; null if that token has not been written yet
+  $[stage in key dir;get ` sv dir,stage;0Np]
+  };
+
+cachefolder:{[]
+  / the folder that holds the main cache builds
+  hsym `$cacherootdir,"/",cachename
+  };
+
+cachebuilds:{[]
+  / the main cache builds on disk, newest first, with their start and end times and component caches
+  folder:cachefolder[];
+  builds:(key folder) where (key folder) like cachename,"_*";
+  paths:` sv' folder,'builds;
+  `start xdesc ([]
+    build:builds;
+    start:readtoken[;`start] each paths;
+    end:readtoken[;`end] each paths;
+    componentcaches:{", " sv string key[x] except `start`end} each paths)
+  };
+
+latestcache:{[]
+  / the path of the newest completed main cache build; null if there is none yet
+  done:exec build from cachebuilds[] where not null end;
+  $[count done;` sv cachefolder[],first done;`]
+  };
+
+getcache:{[component]
+  / the data of a component cache from the newest completed build, with a keyed table unkeyed
+  if[null latest:latestcache[];'"no completed cache build on disk"];
+  data:get ` sv latest,component,`data;
+  $[.Q.qt data;0!data;data]
+  };

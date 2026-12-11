@@ -43,3 +43,31 @@ shippeddefaults:{[]
   (cc`init)[enlist[`log]!enlist mocklog[]];
   (cc`parsefile)["di/torq/settings/setter.q"]
   };
+
+/ --- fixture build tree ----------------------------------------------------------------------
+
+/ three hourly builds of myfirstcache in TorQ's folder naming: 0 and 1 are complete, 2 has started and not finished
+BT:2026.01.01D09:00:00.000000000+0D01*0 1 2;
+BN:`$"myfirstcache_",/:string BT;
+CACHEFOLDER:hsym `$CACHEROOT,"/myfirstcache";
+buildpath:{[i] ` sv CACHEFOLDER,BN i};
+
+/ cache1 is keyed, as select by sym writes it; cache2 is a plain table
+C1:([sym:`a`b] px:1 2f);
+C1B:([sym:`a`b] px:5 6f);
+C2:([]sym:`a`b`c;px:3 4 5f);
+tok:{[i;stage;t] (` sv (buildpath i),stage) set t;};
+comp:{[i;c;d] (` sv (buildpath i),c,`data) set d;};
+buildfixture:{[]
+  system "rm -rf ",CACHEROOT;
+  / a folder that is not a build of this cache
+  (` sv CACHEFOLDER,`other_x,`f) set 1;
+  tok[0;`start;BT 0]; tok[0;`end;BT[0]+0D00:00:30]; comp[0;`cache1;C1];
+  tok[1;`start;BT 1]; tok[1;`end;BT[1]+0D00:00:30]; comp[1;`cache1;C1B]; comp[1;`cache2;C2];
+  tok[2;`start;BT 2]; comp[2;`cache1;C1];
+  / a second cache with one started build and no completed one
+  (` sv (hsym `$CACHEROOT,"/partialcache"),`partialcache_2026.01.01D09:00:00.000000000,`start) set 2026.01.01D09:00:00.000000000;
+  };
+
+/ remove everything the tests wrote
+teardown:{[] system "rm -rf ",CACHEROOT;};

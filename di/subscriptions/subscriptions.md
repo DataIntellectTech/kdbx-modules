@@ -42,6 +42,14 @@ instant of subscription* (captured atomically inside `subdetails`). The replay u
 which are also delivered over the live feed — are **not** double-processed. A whole-file
 replay would reprocess them.
 
+**Caveat: a chained STP in `parent` mode can replay a message twice.** In `parent` mode the chained
+STP (di.torq.proc.segmentedtp) writes no logs of its own, so its `subdetails` returns its upstream
+STP's log files and message counts. Its live feed lags that upstream: a message the upstream had
+logged at subscription time but the chained STP had not yet published is replayed from the log
+**and** then delivered live, so it is processed twice. TorQ does the same (`stplog.q:112-115`).
+For exactly-once replay from a chained STP, run it in `create` mode with `sctpreplay = true`: it
+writes its own logs, so `subdetails` matches exactly what it has published.
+
 ## Notes / requirements (the module-namespace boundary)
 
 A `use`-loaded module **cannot create or populate ROOT tables via bare symbols** — a bare

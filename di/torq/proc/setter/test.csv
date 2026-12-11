@@ -97,6 +97,46 @@ true,0,0,q,"0=count mpriv[`cachebuilds][]",1,,no builds are listed
 true,0,0,q,"null mpriv[`latestcache][]",1,,latestcache is null
 fail,0,0,q,"mpriv[`getcache]`cache1",1,,getcache signals an error
 after,0,0,q,teardown[],1,,remove the fixture files
+comment,0,0,q,,1,,date filters
+run,0,0,q,"reinit basecfg[]",1,,init with the default maxdatespan of 7
+true,0,0,q,"mpriv[`isdatefilter][(within;`date;(enlist;2026.11.03;2026.11.04))]",1,,a within constraint on date is a date filter
+true,0,0,q,"mpriv[`isdatefilter][(=;`date;2026.11.03)]",1,,an equals constraint on date is a date filter
+true,0,0,q,"not mpriv[`isdatefilter][(=;`sym;`AAPL)]",1,,a constraint on another column is not
+true,0,0,q,"not mpriv[`isdatefilter] enlist 5",1,,a constraint of one element is not
+comment,0,0,q,,1,,checkdates accepts
+true,0,0,q,"chk reqq ""date = "",string today[]",1,,a query for today is accepted
+true,0,0,q,"0=count calls",1,,and logs nothing
+true,0,0,q,"chk reqq ""date = "",string today[]-1",1,,a query for a past day is accepted
+true,0,0,q,"chk reqq ""date in "","" "" sv string today[]-2 0",1,,a query for a list of dates is accepted
+true,0,0,q,"chk reqq ""date within "","" "" sv string today[]-6 0",1,,a query for a range of 7 days is accepted
+true,0,0,q,"chk reqq ""date = "",(string today[]),"", sym in `AAPL`GOOG""",1,,a date followed by other constraints is accepted
+comment,0,0,q,,1,,checkdates rejects
+true,0,0,q,"not chk reqq ""sym = `AAPL""",1,,a query with no date is rejected
+true,0,0,q,"logged[`error;""query for component cache cache1 does not filter on a date first, not building""]",1,,and says it does not filter on a date first
+true,0,0,q,"(enlist`anycache)~exec distinct ctx from calls",1,,and logs under the anycache context, as TorQ does
+true,0,0,q,"not chk reqq ""sym = `AAPL, date = "",string today[]",1,,a date after another constraint is rejected, as TorQ does
+true,0,0,q,"not chk ""select by sym from trade where date="",string today[]",1,,a date written without spaces is rejected, as TorQ does
+true,0,0,q,"not chk ""update px:1 from trade where date = "",string today[]",1,,a query that is not a select is rejected
+true,0,0,q,"logged[`error;""query for component cache cache1 is not a select, not building""]",1,,and says it is not a select
+true,0,0,q,"not chk reqq ""date = `abc""",1,,a date that is not a date is rejected
+true,0,0,q,"logged[`error;""query for component cache cache1 has no date, or an invalid value, not building""]",1,,and says it has no date or an invalid value
+true,0,0,q,"not chk reqq ""date in ("",(string today[]),"";`abc)""",1,,a list that mixes a date and another value is rejected
+true,0,0,q,"not chk reqq ""date = "",string today[]+1",1,,a query for a day after today is rejected
+true,0,0,q,"logged[`error;""query for component cache cache1 only asks for days after today, not building""]",1,,and says it only asks for days after today
+true,0,0,q,"not chk reqq ""date within "","" "" sv string today[]-10 0",1,,a range of 11 days is rejected
+true,0,0,q,"logged[`error;""query for component cache cache1 spans 11 days, over the maxdatespan of 7, not building""]",1,,and says how many days it spans
+true,0,0,q,"not chk reqq ""date in "","" "" sv string 8#today[]",1,,8 dates in a span of one day are rejected, as TorQ does
+true,0,0,q,"logged[`error;""query for component cache cache1 spans 1 days, over the maxdatespan of 7, not building""]",1,,because the number of dates is checked against maxdatespan too
+comment,0,0,q,,1,,server types and the dropped date filter
+true,0,0,q,"(enlist`hdb)~mpriv[`requestservertypes] reqq ""date = "",string today[]-1",1,,a past day needs the hdb
+true,0,0,q,"(enlist`rdb)~mpriv[`requestservertypes] reqq ""date = "",string today[]",1,,today needs the rdb
+true,0,0,q,"`hdb`rdb~mpriv[`requestservertypes] reqq ""date within "","" "" sv string today[]-1 0",1,,a range that ends today needs both
+true,0,0,q,"`hdb`rdb~mpriv[`requestservertypes] reqq ""date in "","" "" sv string today[]-2 0",1,,a list with today and a past day needs both
+true,0,0,q,"(enlist(=;`sym;enlist`AAPL))~(mpriv[`dropdatefilter] reqq ""date = "",(string today[]),"", sym = `AAPL"") 2",1,,dropdatefilter keeps the other constraints
+run,0,0,q,"`trade set ([]date:2#today[];sym:`AAPL`GOOG;px:1 2f)",1,,a trade table to run the queries on
+true,0,0,q,"(value reqq ""sym = `AAPL"")~value mpriv[`dropdatefilter] reqq ""date = "",(string today[]),"", sym = `AAPL""",1,,the dropped query, run as the rdb runs it with value, selects what the query without the date filter selects
+run,0,0,q,"delete trade from `.",1,,remove the trade table
+true,0,0,q,"(parse ""select by sym from trade"")~mpriv[`dropdatefilter] reqq ""date = "",string today[]",1,,dropdatefilter leaves no where clause when date is the only one
 comment,0,0,q,,1,,shipped defaults
 true,0,0,q,"(`mode`cachestokeep`maxresultmb`maxrows`querytimeout`maxdatespan`flushhours`connections`startupdeps`startupdepsleep`startupdepcycles!(""static"";3;1024;10000000;0D00:01:00;7;24;`gateway`rdb;`gateway;1;3))~shippeddefaults[]",1,,the settings file declares every tunable with TorQ's defaults
 true,0,0,q,not `interval in key shippeddefaults[],1,,the settings file has no interval default because it is required in static mode

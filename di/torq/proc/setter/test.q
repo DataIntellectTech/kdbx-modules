@@ -71,3 +71,14 @@ buildfixture:{[]
 
 / remove everything the tests wrote
 teardown:{[] system "rm -rf ",CACHEROOT;};
+
+/ --- request queries -------------------------------------------------------------------------
+
+/ today as the module sees it, from its di.eodtime
+today:{[] (mpriv[`eod]`getday) .z.p};
+
+/ a request query whose where clause is w
+reqq:{[w] "select by sym from trade where ",w};
+
+/ checkdates on query q for component cache1, with a clean log
+chk:{[q] resetcalls[]; mpriv[`checkdates][`cache1;q]};

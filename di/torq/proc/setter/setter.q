@@ -102,12 +102,58 @@ init:{[config;deps]
   .z.m.registered:1b;
   };
 
-/ --- tokens and read API ---------------------------------------------------------------------
-
 writetoken:{[dir;stage]
   / save the current time as the start or end token of a folder; returns the token file
   (` sv dir,stage) set .z.P
   };
+
+/ --- request-mode date checks ----------------------------------------------------------------
+
+isdatefilter:{[constraint]
+  / 1b if a where clause constraint from parse filters on date, e.g. (within;`date;(enlist;2026.11.03;2026.11.04))
+  $[1<count constraint;`date~constraint 1;0b]
+  };
+
+requestservertypes:{[query]
+  / the server types a request query needs: the hdb if it asks for before today, and the rdb if it asks for today
+  datefilter:c where isdatefilter each c:raze (parse query) 2;
+  dates:raze {$[enlist~first x;1_x;x]} each last each datefilter;
+  today:.z.m.eod[`getday] .z.p;
+  `hdb`rdb where (today > min dates;0 < count ?[([] date:enlist today);datefilter;0b;()])
+  };
+
+dropdatefilter:{[query]
+  / a request query with its date filter dropped, as a functional select for the rdb
+  parsed:parse query;
+  @[parsed;2;:;c where not isdatefilter each c:raze parsed 2]
+  };
+
+reject:{[component;why]
+  / log why a request query for a component cache is not built; returns 0b
+  .z.m.log[`error][`anycache;"query for component cache ",(string component)," ",why,", not building"];
+  0b
+  };
+
+checkdates:{[component;query]
+  / 1b if a request query is a select that filters on date first, on a date, list of dates or date range of at most maxdatespan days;
+  / otherwise logs why and returns 0b
+  / the date-first check is on the query text, so the date constraint must be written as where date in, = or within
+  if[(not query like "* where date in *") and (not query like "* where date = *") and (not query like "* where date within *");
+    :reject[component;"does not filter on a date first"]];
+  parsed:parse query;
+  if[not ((?)~first parsed) and type[parsed 3] in -1 99h;:reject[component;"is not a select"]];
+  constraints:raze parsed 2;
+  constraints:constraints where (first each constraints) in (=;within;in);
+  d:raze {$[enlist~first x;1_x;x]} each last each constraints where `date~/:constraints[;1];
+  dates:d where -14h=type each d;
+  if[(not count dates) or count[d]>count dates;:reject[component;"has no date, or an invalid value"]];
+  if[.z.m.eod[`getday][.z.p] < min dates;:reject[component;"only asks for days after today"]];
+  if[(maxdatespan < span:1+(max dates)-min dates) or maxdatespan < count dates;
+    :reject[component;"spans ",(string span)," days, over the maxdatespan of ",string maxdatespan]];
+  1b
+  };
+
+/ --- read API --------------------------------------------------------------------------------
 
 readtoken:{[dir;stage]
   / the time saved in a folder's start or end token; null if that token has not been written yet

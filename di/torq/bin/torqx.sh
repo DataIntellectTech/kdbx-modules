@@ -97,6 +97,21 @@ require_tmux() {
   fi
 }
 
+resolveport() {
+  # $1 = a port expression {VAR}, {VAR}+N or {VAR}-N, as TorQ's process.csv -> its value
+  local var op num
+  if [[ ! "$1" =~ ^\{([A-Za-z_][A-Za-z0-9_]*)\}(([+-])([0-9]+))?$ ]]; then
+    echo "ERROR: unsupported port '$1' in process.csv: use a number, {VAR}, {VAR}+N or {VAR}-N" >&2
+    return 1
+  fi
+  var="${BASH_REMATCH[1]}"; op="${BASH_REMATCH[3]:-+}"; num="${BASH_REMATCH[4]:-0}"
+  if [[ ! "${!var}" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: port '$1' in process.csv: $var is not set to a number" >&2
+    return 1
+  fi
+  echo $(( 10#${!var} $op 10#$num ))
+}
+
 resolverow() {
   # $1 = procname -> sets PROCTYPE/PORT/EXTRAS globals, or returns 1 if not found
   local procno
@@ -107,6 +122,7 @@ resolverow() {
   fi
   PROCTYPE=$(getfield "$procno" proctype)
   PORT=$(getfield "$procno" port)
+  if [[ -n "$PORT" && ! "$PORT" =~ ^[0-9]+$ ]]; then PORT=$(resolveport "$PORT") || return 1; fi
   # the optional extras column: extra q args for this process, as TorQ's process.csv
   EXTRAS=""
   if hasfield extras; then EXTRAS=$(getfield "$procno" extras | tr -d '\r'); fi
@@ -323,6 +339,7 @@ usage: torqx.sh {start|stop|restart|status|attach|export-systemd} [procname|all]
   export-systemd [procname|all]       write systemd --user unit file(s) to
                                        \$TORQXAPPHOME/systemd/, no args means all
   process.csv's optional extras column adds q args to that row's process, e.g. -parentproctype wdb
+  a process.csv port may be {VAR}, {VAR}+N or {VAR}-N, e.g. {KDBBASEPORT}+20
 
   dev-mode aliases (equivalent to the --tmux flag):
   devstart [procname|all] [args]      = start --tmux

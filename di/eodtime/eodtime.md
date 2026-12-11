@@ -100,6 +100,14 @@ eodtime.getroll[.z.p]
 / 2025.06.02D00:00:00.000000000
 ```
 
+### `getday[p]`
+Compute the trading date in the roll timezone for UTC timestamp `p`, applying the zone's UTC offset at `p` (so it follows DST) and then `rolltimeoffset`.
+```q
+/ rolltimezone Europe/London, rolltimeoffset 0D
+eodtime.getday[2025.07.01D23:30:00.000000000]
+/ 2025.07.02
+```
+
 ### `setnextroll[x]`
 Update the stored next roll timestamp. Called by the tickerplant after completing an EOD roll.
 ```q
@@ -154,7 +162,7 @@ k4unit:use`di.k4unit
 k4unit.moduletest`di.eodtime
 ```
 
-The test suite injects a no-op mock logger and a capturing logger that records `(level;msg)` pairs for assertion. It covers: dependency validation (non-dict deps throws; missing `log` key throws; non-dict log value throws; missing `info` key throws; `info`-only log dict succeeds); config defaults and overrides; `getroll` with GMT and non-GMT roll timezones including DST transitions (London winter vs summer, and an overnight DST-transition rollover); `getdailyadjustment` with UTC shortcuts and DST-aware timezones; state setters (`setnextroll`, `setdailyadj`, `setd`) and their corresponding getters; and a six-level log dict (matching `di.util.log`'s `logdict` shape) accepted as-is by `init`.
+The test suite injects a no-op mock logger and a capturing logger that records `(level;msg)` pairs for assertion. It covers: dependency validation (non-dict deps throws; missing `log` key throws; non-dict log value throws; missing `info` key throws; `info`-only log dict succeeds); config defaults and overrides; `getroll` with GMT and non-GMT roll timezones including DST transitions (London winter vs summer, and an overnight DST-transition rollover); `getday` with a roll offset and across London winter and summer; `getdailyadjustment` with UTC shortcuts and DST-aware timezones; state setters (`setnextroll`, `setdailyadj`, `setd`) and their corresponding getters; and a six-level log dict (matching `di.util.log`'s `logdict` shape) accepted as-is by `init`.
 
 ---
 

@@ -66,6 +66,11 @@ setserveractive:{[h;a]
   .z.m.servers:update active:a from servers where handle=h;
   };
 
+setattributes:{[h;att]
+  / replace the attribute dictionary of the server on handle h, e.g. refreshed after an end of day reload
+  .z.m.servers:update attributes:(count i)#enlist att from servers where handle=h;
+  };
+
 getserverstable:{[]
   / return the current registered server table
   :servers;

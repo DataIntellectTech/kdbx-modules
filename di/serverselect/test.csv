@@ -33,6 +33,13 @@ true,0,0,q,(exec active from srvsel.getserverstable[] where handle=1i)[0],1,1,ha
 run,0,0,q,srvsel.setserveractive[2i;1b],1,1,mark second rdb server active again
 true,0,0,q,(exec active from srvsel.getserverstable[] where handle=2i)[0],1,1,handle 2 is active again
 
+/ ---- setattributes: replacing a server's attributes ----
+comment,,,,,,,setattributes - replace the attributes of one handle
+run,0,0,q,"srvsel.setattributes[1i;(enlist`date)!enlist 2024.01.03]",1,1,set attributes on handle 1
+true,0,0,q,"((enlist`date)!enlist 2024.01.03)~first exec attributes from srvsel.getserverstable[] where handle=1i",1,1,handle 1 has the new attributes
+true,0,0,q,(()!())~first exec attributes from srvsel.getserverstable[] where handle=2i,1,1,handle 2 is unchanged
+run,0,0,q,srvsel.setattributes[1i;()!()],1,1,restore handle 1's empty attributes
+
 
 / ---- getservers ----
 comment,,,,,,,getservers - server lookup with attribute match scoring

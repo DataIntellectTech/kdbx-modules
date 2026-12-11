@@ -5,6 +5,6 @@
 [dependencies]
 "di.util.cfg" = "0.2.0"
 "di.torq.servers" = "0.3.0"       # requires the INJECTED-servers contract (deps`servers)
-"di.serverselect" = "0.1.0"
+"di.serverselect" = "0.2.0"
 "di.asyncdispatch" = "0.2.0"
 "di.dataaccess" = "0.5.0"

@@ -98,7 +98,9 @@ partitions on a schedule the gateway doesn't drive.
 - **In**: `count`/`sum`/`min`/`max`/`avg`/`wavg`/`vwap` (all map-reduce correctly across shards);
   `` `date `` + plain grouping columns; `filters`, `columns`, `ordering`, `sublist` and input checks; rollover refresh of
   `partitions` (`setpartitions`, driven by the gateway at EOD).
-- **Deferred**: attribute-based routing; TorQ's `timebar`, free-form and `instruments` options.
+- **Attribute routing**: di.dataaccess routes from the `partitions` table it is given; di.torq.proc.gateway builds
+  that table from the dates its backends advertise through `.proc.getattributes`.
+- **Deferred**: TorQ's `timebar`, free-form and `instruments` options.
 
 `avg` uses a non-null count denominator to match q's null-ignoring `avg`; `wavg`/`vwap` follow the
 `sum(w*c)%sum(w)` definition (nulls drop consistently across numerator and denominator).

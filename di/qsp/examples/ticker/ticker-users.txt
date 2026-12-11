@@ -1,0 +1,8 @@
+gateway:demo
+trader1:demo
+trader2:demo
+tca1:demo
+tca2:demo
+delayed1:demo
+llm1:demo
+comp1:demo

@@ -2,6 +2,7 @@
 /   qsp.adminui`local                  serve it to this machine, on the process's port or 8080
 /   qsp.adminui`public                 ...to any machine that can reach the port
 /   qsp.adminui ([access:`local;port:8080;dir:"/path/to/policy"])
+/   qsp.adminui ([access:`public;editq:1b])  ...and let the page edit defs.q, which runs q here
 /   qsp.adminui`stop                   put the handlers back, and close the port if it opened one
 / call it in a process with the data loaded - an HDB, an RDB, a fresh database - and open the
 / address it prints. With no policy yet, the page sets one up: point it at a policy directory, or
@@ -10,8 +11,10 @@
 / files - checking an edit, showing what it changes for whom and which tests it breaks, before
 / saving it
 / an admin tool, not a policed process. Anyone who reaches the page can query as any user, see
-/ the rows a policy hides, and write the policy's files. So it answers this machine only unless
-/ `public, never runs in a process serving a policy, and writes only when the page asks to save.
+/ the rows a policy hides, and write the policy's files - and, with editq, run q here, since that
+/ is what loading an edited defs.q does. So it answers this machine only unless `public (where
+/ editq is off unless asked for), never runs in a process serving a policy, and writes only when
+/ the page asks to save.
 / The page itself is ui/, plain HTML and JavaScript, read from disk on every request
 
 tree:use`..core.tree;
@@ -20,6 +23,7 @@ pol:use`..policy;
 files:use`..policy.files;
 rev:use`..policy.review;
 api:use`..api;
+qsql:use`..core.qsql;
 suite:use`..policy.suite;
 
 / ui/, beside this file. A module function knows the file it was defined in (value gives it, third
@@ -43,6 +47,8 @@ ED:()!();
 T:();
 TP:([]file:`symbol$();line:`long$();error:());
 access:`local;
+/ editq: whether the page may edit defs.q - see "defs.q" below
+editq:0b;
 opened:0b;
 before:`.z.ph`.z.pp!(::;::);
 running:0b;
@@ -126,103 +132,15 @@ grid:{[v;n]
   };
 
 / ------------------------------------------------------------------ q text for a rewritten tree
-/ qsp.explain shows the parse tree that runs. This writes it back as q-SQL, with qsp's run-time
-/ checks shown as the expressions they check: the page marks what the policy added
-
-guards:(fns.nosym;fns.fnarg;fns.castarg;fns.fbyarg;fns.wjagg;fns.scalar;fns.pair;fns.pattern);
-composeop:first first parse"a<>b";
-negated:(=;>;<)!("<>";"<=";">=");
-infixw:`in`within`like`and`or`mod`div`xbar`except`inter`union`bin`binr`xexp`xlog`wavg`wsum,
-  `each`over`scan`prior`peach`xasc`xdesc`xcol`xcols`xkey`sv`vs`ss`cross`lj`ij`uj`pj`ej`fby`cor`cov`set;
-
-fnname:{[x]
-  if[x~fns.notsafe;:"not"];
-  if[ok[];
-    ks:key P`fns;
-    if[(count ks)>i:(value P`fns)?x;:string ks i]];
-  :$[null n:fns.name x;-3!x;string n];
-  };
-issym:{[n] :all n in "=<>~&|+-*%#_,!?$^@.";};
-isinfix:{[n] :((`$n) in infixw)or issym n;};
-
-/ data as q text, never k's one-item ,x
-qlit:{[x]
-  if[0h=type x;:$[1=count x;"enlist ",.z.s first x;"(",(";"sv .z.s each x),")"]];
-  if[(0<type x)and 1=count x;:"enlist ",-3!first x];
-  :-3!x;
-  };
-
-qt:{[x]
-  t:type x;
-  if[t=-11h;:string x];
-  if[t=11h;:$[1=count x;qlit first x;string[first x],"[",(";"sv qt each 1_x),"]"]];
-  if[tree.isfn x;:fnname x];
-  if[t<>0h;:qlit x];
-  if[0=count x;:"()"];
-  if[1=count x;:qlit first x];
-  if[tree.isquery x;:qquery x];
-  h:first x;
-  a:1_x;
-  if[(2=count x)and any h~/:guards;:qt a 0];
-  if[h~fns.findsafe;h:fns.findop];
-  if[h~enlist;:$[1=count a;"enlist ",argt a 0;"(",(";"sv qt each a),")"]];
-  / a<>b, a<=b and a>=b are a composition of not with =, > and <
-  if[(0h=type h)and 3=count h;
-    if[(composeop~h 0)and any (h 1)~/:(not;fns.notsafe);
-      if[(count key negated)>i:(key negated)?h 2;:argt[a 0],(value negated)[i],argt a 1]]];
-  if[0h=type h;:"(",qt[h],")[",(";"sv qt each a),"]"];
-  if[-11h=type h;:string[h],"[",(";"sv qt each a),"]"];
-  n:fnname h;
-  if[(2=count a)and isinfix n;:argt[a 0],$[issym n;n;" ",n," "],argt a 1];
-  if[1=count a;:n," ",argt a 0];
-  :n,"[",(";"sv qt each a),"]";
-  };
-/ is application x written with an operator, infix or prefix, rather than as f[args]? Its text
-/ then needs brackets to be an argument
-isop:{[x]
-  if[not (0h=type x)and 1<count x;:0b];
-  if[tree.isquery x;:1b];
-  h:first x;
-  if[(2=count x)and any h~/:guards;:.z.s x 1];
-  if[h~enlist;:2=count x];
-  if[0h=type h;:3=count h];
-  if[not tree.isfn h;:0b];
-  if[h~fns.findsafe;:1b];
-  :(2=count x)or(3=count x)and isinfix fnname h;
-  };
-argt:{[x] s:qt x; :$[isop x;"(",s,")";s];};
-
-/ a select or exec's columns: name:expression, or just the name where they are the same
-qcols:{[a]
-  if[a~();:""];
-  if[99h<>type a;:", "sv qt each a];
-  :", "sv {[k;v] $[v~k;string k;string[k],":",qt v]}'[key a;value a];
-  };
-
-qquery:{[x]
-  upd:x[0]~tree.updop;
-  t:x 1; w:tree.getc x 2; b:x 3; a:x 4;
-  src:$[-11h=type t;string t;"(",qt[t],")"];
-  wh:$[count w;" where ",", "sv qt each w;""];
-  bys:$[99h=type b;" by ",qcols b;(0h=type b)and 0<count b;" by ",", "sv qt each b;11h=type b;" by ",", "sv string b;""];
-  if[upd;
-    if[11h=type a;:"delete from ",src,wh];
-    if[(0h=type a)and 11h=type first a;:"delete ",(", "sv string first a)," from ",src,wh];
-    :"update ",qcols[a],bys," from ",src,wh];
-  ex:(b~())or(0h=type b)and 0<count b;
-  if[11h=type b;ex:1b];
-  ext:"";
-  if[5<count x;
-    ext:"[",qt[x 5],$[6<count x;";",$[(first first x 6)~fns.descsafe;">";"<"],qt last first x 6;""],"]"];
-  :$[ex;"exec";"select",$[b~1b;" distinct";""]],ext,$[count c:qcols a;" ",c;""],bys," from ",src,wh;
-  };
-qshow:{[x] :@[qt;x;{[x;e] -3!x}x];};
+/ qsp.explain shows what runs as q-SQL (core/qsql.q). The page writes the tree the same way, with
+/ qsp's run-time checks shown as the expressions they check, and marks what the policy added
+qshow:{[x] :@[qsql.qt[$[ok[];P`fns;()!()]];x;{[x;e] -3!x}x];};
 
 / ------------------------------------------------------------------ the policy files
 / each file, and for each row of each, the line it is on and its first cells - what the page
 / highlights when something is selected
 
-csvfiles:`tables`schema`grants`members`gateways`functions`config`tests;
+csvfiles:`tables`schema`grants`members`gateways`functions`config`terms`tests;
 fpath:{[f] :hsym`$dir,"/",f;};
 disklines:{[f] :$[hasdir[];@[read0;fpath f;{()}];()];};
 lines:{[f] :$[(`$f) in key ED;ED`$f;disklines f];};
@@ -236,19 +154,19 @@ csvrows:{[f;n]
   :([]line:1+i;k:{[n;s] `$trim n#("," vs s),n#enlist""}[n] each l i);
   };
 
-/ the names defs.q defines, and the line each starts on
-defsrows:{[]
-  l:lines "defs.q";
+/ the names a defs.q defines at the start of a line, and the line each starts on
+defsat:{[l]
   i:where {(0<count x)and(x[0]in .Q.a,.Q.A)and 0<count ss[x;":"]} each l;
   n:{`$first ":" vs x} each l i;
   b:{all (string x) in .Q.an} each n;
   :([]name:n where b;line:1+i where b);
   };
+defsrows:{[] :defsat lines "defs.q";};
 
 sources:{[]
-  :`tables`schema`grants`members`gateways`config`defs`tests!(csvrows["tables.csv";1];csvrows["schema.csv";2];
-    csvrows["grants.csv";2];csvrows["members.csv";2];csvrows["gateways.csv";1];csvrows["config.csv";1];defsrows[];
-    csvrows["tests.csv";1]);
+  :`tables`schema`grants`members`gateways`config`terms`defs`tests!(csvrows["tables.csv";1];csvrows["schema.csv";2];
+    csvrows["grants.csv";2];csvrows["members.csv";2];csvrows["gateways.csv";1];csvrows["config.csv";1];
+    csvrows["terms.csv";1];defsrows[];csvrows["tests.csv";1]);
   };
 
 filelist:{[]
@@ -270,7 +188,8 @@ dbtables:{[]
   ts:asc tables`.;
   pt:{$[1b~@[.Q.qp;get x;0b];.Q.pf;`]} each ts;
   n:{[t;p] $[null p;@[count;get t;0N];0N]}'[ts;pt];
-  :flip `tbl`partition`columns`rows!(ts;pt;{cols x} each ts;n);
+  ty:{@[{tyname each exec t from meta x};x;{()}]} each ts;
+  :flip `tbl`partition`columns`types`rows!(ts;pt;{cols x} each ts;ty;n);
   };
 
 / ------------------------------------------------------------------ the overview
@@ -287,11 +206,23 @@ rowsof:{[r]
 / tests as the page shows them: the q value of an equals test is left in its text
 testrows:{[t] :$[count t;select line,user,query,expect,value,note from t;()];};
 
+/ what the page's editors need to write a file for a person, from qsp itself so the page cannot
+/ drift from it: each file's header, every setting with its default and type, the functions a
+/ policy starts with, and the names no policy can allow
+editmeta:{[]
+  h:files.files,(enlist`tests)!enlist`user`query`expect`value`note;
+  dc:pol.defaultconfig;
+  :`headers`config`fndefaults`never!(
+    (`$string[key h],\:".csv")!{","sv string x} each value h;
+    ([]setting:key dc;default:{-3!x} each value dc;qtype:type each value dc);
+    asc key fns.defaults;asc fns.nevernames);
+  };
+
 / what the page needs when there is no policy to show: where it is, what is wrong, the files
 basics:{[]
-  :`state`dir`problems`files`diskfiles`sources`db`dates`edited`tests`testproblems`drift`version!(
+  :`state`dir`problems`files`diskfiles`sources`db`dates`edited`tests`testproblems`drift`version`editmeta`editq!(
     $[not hasdir[];`none;ok[];`ok;`broken];dir;PR;filelist[];diskfilelist[];$[hasdir[];sources[];()!()];dbtables[];
-    string @[value;`.Q.pv;()];edited;testrows T;TP;$[hasdir[];@[files.schemadrift;dir;{()}];()];Q`version);
+    string @[value;`.Q.pv;()];edited;testrows T;TP;$[hasdir[];@[files.schemadrift;dir;{()}];()];Q`version;editmeta[];editq);
   };
 
 overview:{[]
@@ -314,8 +245,11 @@ overview:{[]
     line:tl);
   cl:{[s;n] first exec line from s[`config] where k~\:enlist n}[s] each key P`config;
   cfg:flip `setting`value`line!(key P`config;{$[100h=type x;fnof x;-3!x]} each value P`config;cl);
-  :b,`users`gateways`members`grants`tables`access`config`functions`calls`rules`clock`limits!(
-    rev.users P;P`gateways;([]user:m`user;entity:m`entity;line:ml);gr;tabs;rev.access[P;`];cfg;
+  tm:$[`terms in key P;P`terms;pol.emptyterms];
+  tml:{[s;n] first exec line from s[`terms] where k~\:enlist n}[s] each tm`term;
+  tms:$[count tm;flip `term`meaning`formula`q`tables`caveat`line!(tm`term;tm`meaning;tm`formula;tm`q;tm`tbls;tm`caveat;tml);()];
+  :b,`users`gateways`members`grants`tables`access`config`terms`functions`calls`rules`clock`limits!(
+    rev.users P;P`gateways;([]user:m`user;entity:m`entity;line:ml);gr;tabs;rev.access[P;`];cfg;tms;
     asc key P`fns;asc P`calls;api.rules[P;`q];string P[`config;`clock][];api.limits[P;`q]);
   };
 
@@ -327,7 +261,7 @@ asym:{[x] :$[-11h=type x;x;`$x];};
 / the row filters the policy put into a rewritten tree, as text, for the page to mark
 injected:{[u;rw]
   ts:tree.basetables rw;
-  :distinct raze {[u;t] qt each @[pol.filterfor[P;u];t;{()}]}[u] each ts;
+  :distinct raze {[u;t] qsql.qt[P`fns] each @[pol.filterfor[P;u];t;{()}]}[u] each ts;
   };
 
 / a result short enough to write as an equals test's value: an atom, or a short simple list, as q
@@ -409,6 +343,7 @@ audit:{[a]
 
 describe:{[a] chkok[]; :api.describe[P;asym a`user;`q];};
 validate:{[a] chkok[]; :Q[`apis][`validate][P;asym a`user;a`query;`q];};
+checkterms:{[a] chkok[]; :Q[`checkterms][P];};
 
 / ------------------------------------------------------------------ setting up and editing
 
@@ -422,7 +357,7 @@ fresh:{[d] system"rm -rf ",d; system"mkdir -p ",d; :d;};
 / the policy's files with some replaced, copied to directory d: a file not there stays not there
 copyto:{[d;ed]
   {[d;ed;f] fp:hsym`$d,"/",f;
-    $[(`$f) in key ed;fp 0: splitlines ed`$f;count l:lines f;fp 0: l;::]}[d;ed] each string[csvfiles],\:".csv";
+    $[(`$f) in key ed;fp 0: splitlines ed`$f;count l:lines f;fp 0: l;::]}[d;ed] each (string[csvfiles],\:".csv"),$[`defs.q in key ed;enlist"defs.q";()];
   :d;
   };
 
@@ -441,33 +376,127 @@ create:{[a]
   :basics[];
   };
 
+/ ------------------------------------------------------------------ defs.q
+/ the q the policy names: the lookups its filters call, its clock. The page edits it only with
+/ editq - loading it runs it, in this process, as the user q runs as, so anyone who reaches the
+/ page could run any q here. adminui turns it on for `local, and for `public only when told to.
+/ An edited defs.q is not loaded here to check it: what it defines replaces what is loaded,
+/ nothing unloads a script, and one that hangs or ends q would take the page with it. So it is
+/ checked first in a q of its own (defscheck.q), given empty copies of the tables loaded here; it
+/ is loaded here, for a preview, an apply or a save, only once that q has answered
+
+/ the q this process runs, defscheck.q beside this file, and the directory qsp is found under
+qexe:{[] e:@[{first system"readlink /proc/",x,"/exe"};string .z.i;""]; :$[count e;e;first .z.X];};
+admindir:{[] :-3_uidir;};
+moddir:{[] :("/" sv -5_"/" vs uidir),"/";};
+/ how long the check's q may take, in seconds
+checksecs:20;
+
+/ the names the defs.q in use defines: the session's, if an apply changed it, else the file's
+olddefs:{[] :exec distinct name from defsrows[];};
+
+/ what the check's q is given in place of this process: empty copies of the tables loaded here,
+/ and the functions loaded here - other than those defs.q defines, so one an edit deletes is not
+/ there for a filter still calling it
+stubs:{[old]
+  ts:(tables`.) except old;
+  t:ts!{[t] m:0!meta t; :flip m[`c]!{$[x in .Q.a;x$();()]} each m`t;} each ts;
+  fs:(system"f") except old,ts;
+  :t,fs!(get `.)fs;
+  };
+
+/ the policy in directory d, its defs.q edited, checked in a q of its own:
+/ (problems; the names defs.q defines; whether that q answered)
+childcheck:{[d;old]
+  sf:d,".stubs";of:d,".out";lf:d,".log";
+  @[hdel;hsym`$of;::];
+  (hsym`$sf) set @[stubs;old;{[old;e] (tables`.)!{0#x} each tables`.}old];
+  to:$[count @[system;"command -v timeout";()];"timeout -s KILL ",string[checksecs]," ";""];
+  c:to,"'",qexe[],"' '",admindir[],"defscheck.q' -mods '",moddir[],"' -dir '",d,"' -stubs '",sf,"' -out '",of,"' </dev/null >'",lf,"' 2>&1; echo $?";
+  rc:"J"$first @[system;c;{enlist"1"}];
+  if[not ()~key hsym`$of;r:get hsym`$of;:(r`problems;r`defined;1b)];
+  lg:@[read0;hsym`$lf;{()}];
+  m:$[rc in 124 137;"does not load in ",string[checksecs],"s - it is not loaded here until it does";
+    "ends q as it loads",$[count lg;": ",last lg;" (exit code ",string[rc],")"]," - it is not loaded here until it does not"];
+  :(([]file:enlist`defs.q;line:enlist 0;error:enlist m);`symbol$();0b);
+  };
+
+/ the values of the names ns as they are now, to put back; and putting them back - a name that was
+/ not there is taken away
+defsnap:{[ns] r:get `.; :(ns inter key r)#r;};
+defsback:{[s;ns]
+  g:key get `.;
+  if[count x:(ns except key s) inter g;![`.;();0b;x]];
+  if[count s;@[`.;key s;:;value s]];
+  };
+/ take away names a defs.q no longer defines: nothing unloads a script
+dropdefs:{[ns] if[count x:ns inter key get `.;![`.;();0b;x]];};
+/ what an edit of defs.q changed, as a policy-wide row of the diff: +new -gone ~redefined
+defsdiff:{[s;ns]
+  r:get `.;
+  now:ns inter key r;
+  ch:(now inter key s) where not s[now inter key s]~'r now inter key s;
+  t:("+",/:string now except key s),("-",/:string (key s) except now),"~",/:string ch;
+  t:$[count t;enlist " " sv t;()];
+  :([]user:(count t)#`;tbl:(count t)#`;change:(count t)#`defs;detail:t);
+  };
+
+/ the files an edit names; defs.q among them only with editq
+edits:{[a]
+  ed:$[99h=type a`files;a`files;()!()];
+  tree.chk[editq or not `defs.q in key ed;"defs.q is read only here: editing it runs q in this process - start the admin UI with editq:1b to allow it"];
+  :ed;
+  };
+
 / an edit: the policy's files with some replaced, checked and loaded from a scratch copy - the
 / real files are not written. Returns the problems, or what would change for whom and which tests
-/ break. apply swaps it in for this session
+/ break. apply swaps it in for this session. An edited defs.q is loaded here only after its own q
+/ has checked it, and unless applied, what it replaced is put back
 preview:{[a]
-  ed:$[99h=type a`files;a`files;()!()];
+  ed:edits a;
   d:copyto[fresh scratch;ed];
-  pr:files.check[d],suite.problems d;
+  q:`defs.q in key ed;
+  old:olddefs[];
+  $[q;[c:childcheck[d;old];pr:c 0;new:c 1];pr:files.check[d],suite.problems d];
   if[count pr;:`ok`problems!(0b;pr)];
+  if[q;ns:distinct old,new;s:defsnap ns;dropdefs old except new];
   p2:@[files.fromfiles;d;{x}];
-  if[10h=type p2;:`ok`problems!(0b;([]file:enlist`;line:enlist 0;error:enlist p2))];
+  if[10h=type p2;
+    if[q;defsback[s;ns]];
+    :`ok`problems!(0b;([]file:enlist`;line:enlist 0;error:enlist p2))];
   diff:rev.diff[$[ok[];P;pol.new[]];p2];
+  if[q;diff:defsdiff[s;ns],diff];
   t2:suite.fromdir d;
   tr:$[count t2;select line,user,query,expect,value,note,pass,got from Q[`runtests][p2;t2];()];
-  if[a[`apply]~1b;
-    .z.m.P:p2;.z.m.edited:1b;.z.m.T:t2;.z.m.PR:0#PR;.z.m.TP:0#TP;
-    if[count ed;.z.m.ED:ED,(key ed)!splitlines each value ed]];
+  $[a[`apply]~1b;
+    [.z.m.P:p2;.z.m.edited:1b;.z.m.T:t2;.z.m.PR:0#PR;.z.m.TP:0#TP;
+      if[count ed;.z.m.ED:ED,(key ed)!splitlines each value ed]];
+    q;defsback[s;ns];
+    ::];
   :`ok`diff`tests`applied!(1b;diff;tr;a[`apply]~1b);
   };
 
+/ an edit checked as Save would load it, and nothing more: its problems, with file and line, for
+/ the editors to mark on the row as a person types. Preview also says what changes for whom
+checkfiles:{[a]
+  ed:edits a;
+  d:copyto[fresh scratch;ed];
+  :$[`defs.q in key ed;first childcheck[d;olddefs[]];files.check[d],suite.problems d];
+  };
+
 / write edited files to the policy directory, then load it again. Problems do not stop a save -
-/ a policy is often written over several - but the page says what they are first
+/ a policy is often written over several - but the page says what they are first. A defs.q
+/ whose own q does not answer is not written: loading it would hang or end this process
 savefiles:{[a]
   tree.chk[hasdir[];"no policy directory - open or create one in Setup"];
-  ed:$[99h=type a`files;a`files;()!()];
+  ed:edits a;
   tree.chk[0<count ed;"nothing to save"];
-  bad:(key ed) except `$string[csvfiles],\:".csv";
+  bad:(key ed) except (`$string[csvfiles],\:".csv"),`defs.q;
   tree.chk[0=count bad;"not a policy file: ",", "sv string bad];
+  if[`defs.q in key ed;
+    c:childcheck[copyto[fresh scratch;ed];old:olddefs[]];
+    tree.chk[c 2;"defs.q not saved: ",first c[0]`error];
+    dropdefs old except c 1];
   {[f;t] (fpath string f) 0: splitlines t}'[key ed;value ed];
   open dir;
   :basics[];
@@ -475,11 +504,19 @@ savefiles:{[a]
 
 / update schema.csv from the tables loaded in this process
 syncschema:{[a]
+ .mk.fn:.z.s;
+ .mk.p:a;
   tree.chk[hasdir[];"no policy directory - open or create one in Setup"];
   ts:distinct $[ok[];key P`tabs;raze (csvrows["tables.csv";1])`k];
   loaded:ts where {1b~@[{.Q.qt get x};x;0b]} each ts;
   m:{0!meta x} each loaded;
-  new:raze {[t;m] ([]tbl:(count m)#t;col:m`c;typ:enlist each m`t;att:m`a)}'[loaded;m];
+  / types and attributes from the loaded tables, bytes measured from them, and each description
+  / already written kept - a description is a person's, and a resync must not lose it
+  new:raze files.schemarows'[loaded;m];
+  old:@[{first files.readfile[x;`schema]};dir;{()}];
+  if[count old;
+    i:((`$old`tbl),'`$old`col)?(new`tbl),'new`col;
+    new:update description:(old[`description],enlist"")i from new];
   ls:csv 0: new;
   if[a[`save]~1b;(fpath "schema.csv") 0: ls;open dir];
   :`ok`lines`drift!(1b;ls;$[hasdir[];@[files.schemadrift;dir;{()}];()]);
@@ -502,10 +539,10 @@ savetests:{[a]
   };
 
 / back to the policy as the files have it
-reset:{[a] open dir; :1b;};
+reset:{[a] dropdefs olddefs[] except exec name from defsat disklines "defs.q"; open dir; :1b;};
 
-calls:`overview`run`compare`lens`preview`whatif`reset`audit`describe`validate`test`savetests`open`create`save`syncschema!(
-  {[a] overview[]};run;compare;lens;preview;preview;reset;audit;describe;validate;test;savetests;openpolicy;create;savefiles;syncschema);
+calls:`overview`run`compare`lens`preview`whatif`check`reset`audit`describe`validate`checkterms`test`savetests`open`create`save`syncschema!(
+  {[a] overview[]};run;compare;lens;preview;preview;checkfiles;reset;audit;describe;validate;checkterms;test;savetests;openpolicy;create;savefiles;syncschema);
 
 / ------------------------------------------------------------------ HTTP
 
@@ -579,16 +616,18 @@ stop:{[]
   };
 
 start:{[q;x]
-  / x: `local, `public, `stop, or a dictionary of access, port and dir
+  / x: `local, `public, `stop, or a dictionary of access, port, dir and editq (default: 1b for
+  / `local, 0b for `public)
   .z.m.Q:q;
   if[x~`stop;:stop[]];
   o:$[99h=type x;x;-11h=type x;(enlist`access)!enlist x;x~(::);()!();'"qsp: adminui takes `local, `public, `stop or a dictionary"];
-  bad:(key o) except `access`port`dir;
+  bad:(key o) except `access`port`dir`editq;
   tree.chk[0=count bad;"adminui does not know ",", "sv string bad];
   a:$[`access in key o;o`access;`local];
   tree.chk[a in `local`public;"access must be `local or `public"];
   tree.chk[not q[`serving][];"this process serves a policy (qsp.serve) - run the admin UI in a process of its own: it can query as any user"];
   .z.m.access:a;
+  .z.m.editq:$[`editq in key o;1b~o`editq;a=`local];
   if[`dir in key o;open o`dir];
   if[not running;
     .z.m.before:`.z.ph`.z.pp!{@[value;x;{(::)}]} each `.z.ph`.z.pp;
@@ -603,6 +642,7 @@ start:{[q;x]
     -1"  qsp admin UI   ",url;
     $[a=`public;-1"                 http://",ip,":",string[port],"/   (any machine that reaches it can query as any user)";
       -1"                 this machine only - qsp.adminui`public to open it to others"];
+    if[editq;-1"  defs.q         editable: the page can run q in this process",$[a=`public;", for anyone who reaches it";""]];
     -1"  policy         ",$[hasdir[];dir,$[ok[];"";" - does not load yet: ",string[count PR]," problem(s)"];"none yet - set one up in the page"];
     -1""];
   :url;

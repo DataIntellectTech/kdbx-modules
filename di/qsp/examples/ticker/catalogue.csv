@@ -1,0 +1,29 @@
+table,source,rows,via
+# where each logical table's rows live, for the compiler (qsp.planner). Grants nothing: the policy (policy/)
+# decides who reads what, over logical tables; this says which process to read them from.
+#   table   a logical table of the policy
+#   source  the process holding those rows, as the gateway names it: rdb1, rdb2, hdb
+#   rows    today: the policy clock's date, held without the date column - an RDB; qsp adds it to the plan
+#           history: every earlier date - the HDB, partitioned by date
+#           all: not partitioned
+#   via     the executor class whose plan key signs plans for it: the gateway, which loads exec.q
+# A date belongs to one source. At end of day the RDB holds yesterday until the HDB reloads: a query in
+# that window for yesterday is planned for the HDB
+trade,rdb1,today,gw
+quote,rdb1,today,gw
+orders,rdb2,today,gw
+routes,rdb2,today,gw
+execs,rdb2,today,gw
+trade,hdb,history,gw
+quote,hdb,history,gw
+orders,hdb,history,gw
+routes,hdb,history,gw
+execs,hdb,history,gw
+coverage,hdb,all,gw
+# not yet in the catalogue: the views on the real-time subscriber (code/tca.q: blotter[], isReport[],
+# spreadAnalysis[], fillRates[], markouts[]) - the policy grants tables, not functions over them
+# reference data: small, static, in memory on code/reference.q (:5018), not partitioned
+instruments,reference,all,gw
+clients,reference,all,gw
+venues,reference,all,gw
+algos,reference,all,gw

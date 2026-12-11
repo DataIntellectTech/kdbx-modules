@@ -1,0 +1,7 @@
+tbl,col,typ,att,bytes,description
+trade,date,d,,4,the trading day
+trade,sym,s,,8,the instrument
+trade,price,f,,8,price
+trade,size,j,,8,size
+inst,sym,s,,8,the instrument
+inst,sector,s,,8,its sector

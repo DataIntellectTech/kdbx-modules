@@ -1,0 +1,58 @@
+entity,tbl,columns,filter
+# The ticker estate's logical tables: today's rows are on the RDBs, earlier days in the HDB. Grants are
+# on the logical table, never a process - the same rows move from RDB to HDB at end of day.
+# Time rules use the policy clock (config: tickerclock, local time, as the tickerplant stamps time).
+#
+# trader: a desk trader. All market data and reference data; orders, routes, fills and client details only for
+# the clients they cover (coverage,
+# in defs.q). routes and execs carry no clientId: a fill is the trader's when its parent order is, found by
+# a sub-select of that day's orders - q's exec cannot read a partitioned table, so it reads a select
+trader,trade,*,
+trader,quote,*,
+trader,orders,*,clientId in clientsof qsp.USER
+trader,routes,*,orderId in exec orderId from select orderId from orders where clientId in clientsof qsp.USER
+trader,execs,*,orderId in exec orderId from select orderId from orders where clientId in clientsof qsp.USER
+trader,instruments,*,
+trader,venues,*,
+trader,algos,*,
+trader,clients,*,clientId in clientsof qsp.USER
+#
+# tca: transaction cost analysis. Everything except who the client is
+tca,trade,*,
+tca,quote,*,
+tca,orders,date time sym orderId side qty algo limitPx arrivalPx startTime endTime status,
+tca,routes,*,
+tca,execs,*,
+tca,instruments,*,
+tca,venues,*,
+tca,algos,*,
+#
+# delayed: licensed for delayed market data only - nothing from the last 15 minutes of today. time is a
+# time of day, so qsp.aged[time;..] alone would hide the same minutes of every day: keep earlier days whole
+delayed,trade,*,(date<`date$qsp.NOW) or time<`timespan$qsp.NOW-0D00:15
+delayed,quote,*,(date<`date$qsp.NOW) or time<`timespan$qsp.NOW-0D00:15
+delayed,instruments,*,
+delayed,venues,*,
+#
+# research: an analyst or LLM agent behind an information barrier. History only (nothing from today),
+# execution data without the client
+research,trade,*,qsp.aged[date;0D]
+research,quote,*,qsp.aged[date;0D]
+research,orders,date time sym orderId side qty algo limitPx arrivalPx startTime endTime status,qsp.aged[date;0D]
+research,routes,*,qsp.aged[date;0D]
+research,execs,*,qsp.aged[date;0D]
+research,instruments,*,
+research,venues,*,
+research,algos,*,
+#
+# compliance: everything, including who covers whom
+compliance,trade,*,
+compliance,quote,*,
+compliance,orders,*,
+compliance,routes,*,
+compliance,execs,*,
+compliance,coverage,*,
+compliance,instruments,*,
+compliance,venues,*,
+compliance,algos,*,
+compliance,clients,*,

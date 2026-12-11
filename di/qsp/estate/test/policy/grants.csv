@@ -1,0 +1,3 @@
+entity,tbl,columns,filter
+desk,trade,*,sym in `a`b
+desk,inst,*,

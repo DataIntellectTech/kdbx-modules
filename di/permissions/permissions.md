@@ -328,8 +328,7 @@ parse "value `.wdb.savedir"   / (.:;,`.wdb.savedir)  <- a parse tree ENLISTS the
 `` (`.gw.reload;`reloadstart) ``. `qexe` — the path a `.q`-keyword expression takes — does not,
 so a **function-headed** message whose arguments are symbols is mis-evaluated.
 
-The case that bites is the idb reading the wdb. Both TorQ's `code/processes/idb.q` l.70 and
-`di.torq.proc.idb` send:
+The case that bit was the idb reading the wdb. TorQ's `code/processes/idb.q` l.70 sends:
 
 ```q
 (each;value;`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)
@@ -338,20 +337,20 @@ The case that bites is the idb reading the wdb. Both TorQ's `code/processes/idb.
 Under permissions this returns the wdb's partition dictionary for `savedir`, `'type` for the
 partition date and `'default` for the writedown mode. Worse, no narrow grant can authorise it
 either: the check falls back to `` `$string(first e) ``, and `.q.each` is a lambda, so that
-yields `` `k){x'y} `` rather than `` `each ``.
+yields `` `k){x'y} `` rather than `` `each ``. TorQ hits it too — its own `idb` user holds only
+`systemuser`, so a permissioned wdb would refuse it; TorQ never meets the failure because nobody
+enables permissions on a wdb that has an idb.
 
-**This is TorQ's behaviour and is deliberately preserved.** TorQ hits it too — its own `idb` user
-holds only `systemuser`, so a permissioned wdb would refuse it; TorQ never meets the failure
-because nobody enables permissions on a wdb that has an idb.
+`di.torq.proc.idb` sends a lambda instead, `` ({value each x};`.wdb.savedir...) ``. That takes
+[the lambda path](#the-lambda-path), which evaluates with `value` as q does, and read access on the
+four variables authorises it; `di/torq/permissions/default.q` grants that to `systemuser`.
 
-The supported workaround is the one TorQ itself uses for its gateway, with the candid comment
+**The `qexe` behaviour itself is TorQ's and is deliberately preserved.** Another list-form message
+with a `.q` keyword head can send a lambda or a symbol-headed call instead, or its identity can
+hold a superuser role, as TorQ does for its gateway, with the candid comment
 *"The gateway is made an administrator as it cannot properly permission without total access"*
-(`config/permissions/default.q` l.111): **give the inter-process identity a superuser role.**
-TorqX-POC does this for its `torqx` user and demonstrates least privilege with a separate
-`trader` user instead.
-
-Fixing it means making `qexe` discriminate as `exe` does, which is a behaviour change and
-belongs in its own change with the migration impact assessed.
+(`config/permissions/default.q` l.111). Fixing `qexe` means making it discriminate as `exe` does,
+which is a behaviour change and belongs in its own change with the migration impact assessed.
 
 ## Async refusals are silent
 

@@ -66,7 +66,8 @@ setparametersfromwdb:{[config]
     '"di.torq.proc.idb: no ",(string wt)," connection within ",(string t),"ms - cannot resolve savedir/hdbdir"];
   h:(.z.m.svc`gethandlebytype)[wt;`any];
   .z.m.log[`info][`init;"querying WDB, HDB locations, current partition and writedown mode from WDB"];
-  params:@[h;(each;value;`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode);{'"di.torq.proc.idb: could not read from the wdb: ",x}];
+  / a lambda, so a permissioned wdb evaluates it as q does and read grants on the four variables authorise it
+  params:@[h;({value each x};`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode);{'"di.torq.proc.idb: could not read from the wdb: ",x}];
   .z.m.savedir:hsym params 0;
   .z.m.currentpartition:params 2;
   .z.m.symfilepath:.Q.dd[hsym params 1;`sym];

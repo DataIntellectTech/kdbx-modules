@@ -42,7 +42,24 @@ initnovar:{[v]
 askedwdb:{[] `waitfortype in exec fn from scalls}
 
 / the query the idb actually sent, captured by the mock handle
-askedforvars:{[] LASTQ~(each;value;`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)}
+askedforvars:{[] (100h=type first LASTQ) and (1_LASTQ)~enlist`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode}
+/ the repo root, captured at load as the fixtures change directory
+REPODIR:system "cd";
+
+/ load the framework permission rules into di.permissions with a systemuser k4usys
+systemsetup:{[]
+  p:use`di.permissions;
+  p[`init][(enlist`enabled)!enlist 1b;`log`handlers!(`info`warn`error!3#{[c;m]};`register`remove`list!({[e;ph;n;p;f]};{[e;n]};{[e]()}))];
+  system "l ",REPODIR,"/di/torq/permissions/default.q";
+  p[`adduser][`k4usys;`local;`md5;md5"pw"];
+  p[`assignrole][`k4usys;`systemuser];
+  p[`addtogroup][`k4usys;`systemuser];
+  }
+
+/ what a systemuser gets for message m from a permissioned wdb
+asksystemuser:{[m] .[(use`di.permissions)`requ;(`k4usys;m);{"'",x}]}
+systemreadswdb:{[] (value each `.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)~asksystemuser LASTQ}
+torqformrefused:{[] (asksystemuser (each;value;`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)) like "'pm: *"}
 resetservercalls:{[] `scalls set ([]fn:`symbol$();arg:()); `WAITOK set 1b; `LASTQ set ();}
 
 FIXTUREDIR:"/tmp/di_idb_k4unit_fixture"

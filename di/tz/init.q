@@ -16,13 +16,13 @@ config.read:{
   };
 
 gmttolocal:{[tz;ts]
-  / convert from local timestamp to gmt
+  / convert from gmt to local timestamp
   if[not all((),tz)in\:zones;'`notValidTimezone];
   $[0>type ts;first;(::)]@exec gmtDateTime+gmtOffset from aj[`timezoneID`gmtDateTime;([]timezoneID:tz;gmtDateTime:ts,());offsets]
   };
 
 localtogmt:{[tz;ts]
-  / convert from gmt to local timestamp
+  / convert from local timestamp to gmt
   if[not all ((),tz) in\: zones;'`notValidTimezone];
   $[0>type ts;first;(::)]@exec localDateTime-gmtOffset from aj[`timezoneID`localDateTime;([]timezoneID:tz;localDateTime:ts,());offsets]
   };

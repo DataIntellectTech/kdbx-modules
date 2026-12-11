@@ -50,7 +50,8 @@ D starts at 17:00 New York time on D, 22:00 GMT in winter and 21:00 in summer. T
   `h(`.gw.syncexec;query;`rdb`hdb)`. Needs `synccallsallowed = true`.
 - `.gw.syncexecj[query;servertypes;join]` — as `syncexec`, with a custom join function.
 - `.gw.getdata[dict]` — di.dataaccess's `getdata`: one dict (`tablename`, `starttime`, `endtime`, plus optional
-  `grouping`, `aggregations`, `columns`, `filters`, `ordering`, `sublist`; see di.dataaccess). Held through an EOD
+  `grouping`, `aggregations`, `columns`, `filters`, `ordering`, `sublist`, `instruments`, `instrumentcolumn`, `timebar`,
+  `freeformwhere`, `freeformby`, `freeformcolumn`; see di.dataaccess). Held through an EOD
   reload (below); a malformed dict is answered with its input error at once.
   Called async (or deferred-sync) it replies like `asyncexec`; called sync, `h(`.gw.getdata;dict)`, it replies like
   `syncexec` and needs `synccallsallowed = true`. It replaces the earlier five-argument form.

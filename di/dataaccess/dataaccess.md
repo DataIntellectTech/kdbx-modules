@@ -18,7 +18,7 @@ map-reduce vs a bare `raze`).
   live). Both are **shared** with di.torq.proc.gateway (idempotent `use`), so getdata dispatches through
   the gateway's already-registered servers and callbacks.
 - **Injected** (`init` deps dict): `log`, `timer` (required) + optional `partitions`,
-  `timecolumn` (default `` `time ``), `partitioncolumn` (default `` `date ``), `cp`,
+  `timecolumn` (default `` `time ``), `partitioncolumn` (default `` `date ``), `instrumentcolumn` (default `` `sym ``), `cp`,
   `requestkeeptime`, `resultcallback`, `eodtime` (see The roll).
 
 ## `getdata[dict]` and `getdatafull[dict; postback; timeout; sync]`
@@ -36,28 +36,42 @@ map-reduce vs a bare `raze`).
 | `filters` | no | dict | `` `col!conditions ``: see below |
 | `ordering` | no | pair or list of pairs | `` `desc`price `` or `` ((`asc;`sym);(`desc;`price)) ``; the first pair is the primary sort |
 | `sublist` | no | short, int or long | `n` keeps the first `n` rows, `-n` the last `n`, after ordering |
+| `instruments` | no | symbol or list | `` `AAPL `` or `` `AAPL`GOOG ``: a filter on the instrument column, straight after the partition filter |
+| `instrumentcolumn` | no | symbol | the column `instruments` filters, e.g. `` `src ``; defaults to the `instrumentcolumn` setting |
+| `timebar` | no | `(size;unit;column)` | `` (10;`minute;`time) ``: group by `column` in buckets of `size` units, `unit` one of `` `nanosecond`timespan`microsecond`second`minute`hour`day ``. Needs `aggregations` |
+| `freeformwhere` | no | string | `"sym=`AAPL, price within 60 85"`: where conditions, after `filters` |
+| `freeformby` | no | string | `"sym:sym, source:src"`: a by clause, not a dictionary |
+| `freeformcolumn` | no | string | `"sym,time,mid:0.5*bidprice+askprice"`: a select clause. Not with `aggregations` |
 
 ```q
 neg[gw](`.gw.getdata;`tablename`starttime`endtime`columns`filters`ordering`sublist!(`trade;.z.d-1;.z.p;`sym`price;
   enlist[`sym]!enlist(in;`AAPL`MSFT);enlist(`desc;`price);10)); gw[]
 ```
 
-**Filters** are ANDed (across columns and within one column) and added to each shard's where clause after the time range,
-before any aggregation. A condition is `(op;value)` or `(not;op;value)`: `= ~ <> < > <= >=` take one value, `in` a list,
-`within` two, `like` a pattern; `not` only before `in`, `within`, `like`. A `date` filter follows the same HDB/RDB rule as `columns`.
+**Filters** are ANDed (across columns and within one column) and added to each shard's where clause before any
+aggregation. The where order is TorQ's: the HDB's partition filter, then any condition on the instrument column (from
+`instruments`, `filters` or `freeformwhere`, so the HDB's `p#sym` is used), then the time range, then the rest.
+A condition is `(op;value)` or `(not;op;value)`: `= ~ <> < > <= >=` take one value, `in` a list, `within` two, `like` a
+pattern; `not` only before `in`, `within`, `like`. A `date` filter follows the same HDB/RDB rule as `columns`.
+
+**Timebar and free-form.** The by clause is TorQ's: timebar, grouping, freeformby, with `date` and the instrument
+column moved first. Grouping counts only with `aggregations`, `freeformcolumn` or `freeformby`. Each free-form string is
+parsed once, at the input checks. On the RDB a `date` in it becomes the time column's date, as `columns`; a
+`` `date `` literal is left alone. A timebar bucket split across the RDB and HDB is recombined like a grouping column.
 
 **Ordering and sublist** run once on the merged result, so RDB and HDB rows sort together (TorQ sorts per backend). Ordering
-columns must be in `columns`, or be grouping/aggregation names; a keyed result stays keyed.
+columns must be in `columns`, or be by keys (grouping, the timebar column, freeformby names) or aggregation names, or
+freeformcolumn names; a keyed result stays keyed.
 
-**Input checks** run before routing, with TorQ's wording. Column names are not checked (the gateway has no schemas; the backend's
-error comes back instead). A rejected request is answered `"error: <message>"` (via `postback` if given); with `sync=1b` the caller's call signals `"error: <message>"`.
+**Input checks** run before routing, with TorQ's wording. Column names are not checked (see Limits). A rejected request is answered `"error: <message>"` (via `postback` if given); with `sync=1b` the caller's call signals `"error: <message>"`.
 
 ### How it normalises + map-reduces
 1. **Route** (`getrouting`): clip `[starttime;endtime]` against the `partitions` coverage table
    (one shard per reachable servertype, non-overlapping ranges).
-2. **Build** (`buildshardquery`): a **functional** select `?[t;wc;b;a]` per shard — a `within`
-   time filter (plus a partition-column filter on the HDB so kdb prunes partitions), the
-   date-normalised `by`, and the **shard-level** aggregation (e.g. `count`).
+2. **Build** (`buildshardquery`, then `addoptions`): a **functional** select `?[t;wc;b;a]` per shard — a `within`
+   time filter (after a partition-column filter on the HDB so kdb prunes partitions) and the **shard-level**
+   aggregation (e.g. `count`); `addoptions` then adds the other where conditions, the date-normalised `by` and the
+   selected columns.
 3. **Scatter**: one `di.asyncdispatch.execqueryto[0Ni;…]` per shard (local mode → replies come
    back to the root-published `.dataaccess.shardresult`, not the end client).
 4. **Reduce** (`checkresults`): once all shards are in, unkey + `raze` them (`mergeshards`: on a plain select across
@@ -116,7 +130,20 @@ partitions on a schedule the gateway doesn't drive.
   `partitions` (`setpartitions`, driven by the gateway at EOD).
 - **Attribute routing**: di.dataaccess routes from the `partitions` table it is given; di.torq.proc.gateway builds
   that table from the dates its backends advertise through `.proc.getattributes`.
-- **Deferred**: TorQ's `timebar`, free-form and `instruments` options.
+- **In** too: `instruments`, `timebar` and the free-form options, as TorQ.
+- **Deferred**: TorQ's `timecolumn`, `renamecolumn`, `postprocessing`, `join`, `procs`, `getquery`, `dryrun`,
+  `optimisation`, the remaining aggregations (`cor`, `cov`, `dev`, `distinct`, `first`, `last`, `med`, `prd`,
+  `sumsq`, `var`, `wsum`), and its dict form of `aggregations`.
+
+### Limits
+
+- No column or type checks: the gateway has no schemas, so a bad column comes back as the backend's error.
+  Follow-up: backends advertise their schemas in `.proc.getattributes`.
+- Free-form strings may only call TorQ's operators and aggregations, arithmetic, `xbar`, `$` and `enlist`, and may
+  name no global other than `.z.d` and `.z.p` (additions to TorQ). `columns` and `filters` are not checked this way.
+- Free-form results without `aggregations` are razed, as TorQ: a group in both the RDB and HDB comes back twice.
+- A one-item `instruments` list uses `in` (TorQ's `=` signals `'length`).
+- `xbarfunc` is sent to the backends inside the query; TorQ builds it on each backend.
 
 `avg` uses a non-null count denominator to match q's null-ignoring `avg`; `wavg`/`vwap` follow the
 `sum(w*c)%sum(w)` definition (nulls drop consistently across numerator and denominator).

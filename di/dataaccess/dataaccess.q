@@ -72,16 +72,15 @@ datesrc:{[tc;rs;re]
 / a by-column's per-servertype expression: `date is derived as `date$time on the rdb, ts the time expression from datesrc
 byexpr:{[servertype;ts;pc;c] $[c=pc; $[servertype=`hdb; pc; ($;enlist`date;ts)]; c]};
 
-buildshardquery:{[servertype;tab;by;aggd;rs;re;tc;pc]
-  / where: time within the shard range, plus the date partition on the hdb
+buildshardquery:{[servertype;tab;aggd;rs;re;tc;pc]
+  / where: time within the shard range, after the date partition on the hdb, as TorQ's reorderwhere
   wc:enlist (within;tc;(rs;re));
-  if[(servertype=`hdb) and not tc~pc; wc:wc,enlist (within;pc;partof each (rs;re))];
-  / no aggs -> plain row select (all cols), grouping ignored
+  if[(servertype=`hdb) and not tc~pc; wc:(enlist (within;pc;partof each (rs;re))),wc];
+  / no aggs -> plain row select (all cols); addoptions adds the by clause
   if[0=count aggd; :(?;tab;wc;0b;())];
-  b:$[0=count by;0b;(by)!byexpr[servertype;datesrc[tc;rs;re];pc] each by];
   / expand each output col into its shard COMPONENT columns (compname!shardexpr), merge across cols
   a:(,/){[o;spec] cs:(aggspecs spec 0)0; (compname[o;]each cs[;0])!{[b;ic] b ic}[;spec 1]each cs[;1]}'[key aggd;value aggd];
-  (?;tab;wc;b;a)
+  (?;tab;wc;0b;a)
   };
 
 filtertree:{[ce;cond]
@@ -93,12 +92,34 @@ filtertree:{[ce;cond]
   :$[n;(not;t);t];
   };
 
-addoptions:{[servertype;ts;pc;colnames;filters;tree]
-  / add getdata's filters and columns to a shard query from buildshardquery:
-  /   select <colnames> from tab where <time>, <partition>, <filters>  (colnames only on a plain row select)
-  / every condition on a filter column; a date column follows byexpr, ts the time expression from datesrc
-  tree[2],:raze {[s;ts;pc;col;conds] filtertree[byexpr[s;ts;pc;col];] each conds}[servertype;ts;pc]'[key filters;value filters];
-  if[(()~tree 4) and 0<count colnames;tree[4]:colnames!byexpr[servertype;ts;pc;] each colnames];
+/ a free-form tree with each atom pc swapped for e, the date derived on the rdb; an enlisted literal is a value, left alone
+rdbdate:{[pc;e;t] $[pc~t;e;0h=type t;rdbdate[pc;e] each t;t]};
+
+/ buckets a time column into n nanoseconds, as TorQ's xbarfunc; it runs on the backends, so it uses no module names
+xbarfunc:{[n;x] t:type x; $[t=12h;n xbar x;t in 13 14h;n xbar 0D+`date$x;t within 15 19h;n xbar `timespan$x;'"timebar type error"]};
+
+byentry:{[e;ff;req;k]
+  / a by key's expression: freeformby's, else a grouping column, else the timebar bucket, as TorQ joins them in that order
+  if[k in key req`freeformby;:ff req[`freeformby]k];
+  if[k in req`grouping;:e k];
+  :(xbarfunc;first req`timebar;e k);
+  };
+
+/ every condition on one filter column, as where-clause entries on its column expression ce
+filterconds:{[ce;conds] filtertree[ce] each conds};
+
+addoptions:{[servertype;ts;pc;req;tree]
+  / add getdata's options to a buildshardquery tree, in TorQ's order (instrument column first, for the hdb's p#sym):
+  /   select <columns>,<freeformcolumn> by <by> from tab where <partition>, <instrument column>, <time>, <rest>
+  e:byexpr[servertype;ts;pc;];
+  ff:rdbdate[pc;e pc];
+  w:raze filterconds'[e each key req`filters;value req`filters];
+  w,:ff each req`freeformwhere;
+  m:(e req`instrumentcolumn)~/:{$[(not)~first x;x[1;1];x 1]} each w;
+  n:-1+count tree 2;
+  tree[2]:(n#tree 2),(w where m),(n _ tree 2),w where not m;
+  if[count req`by;tree[3]:req[`by]!byentry[e;ff;req] each req`by];
+  if[(()~tree 4) and 0<count[req`columns]+count req`freeformcolumn;tree[4]:(c!e each c:req`columns),ff each req`freeformcolumn];
   :tree;
   };
 
@@ -220,10 +241,21 @@ newrequest:{[clienth;reqid;nshards;mode;recombine;postback;timeout;sync]
 
 fmt:{", " sv string (),x};
 requiredkeys:`tablename`starttime`endtime;
-validtypes:`tablename`starttime`endtime`grouping`aggregations`columns`filters`ordering`sublist!(-11h;-12 -14h;-12 -14h;-11 11h;0 11h;-11 11h;99h;0 11h;-5 -6 -7h);
+validtypes:(`tablename`starttime`endtime`grouping`aggregations`columns`filters`ordering`sublist`instruments`instrumentcolumn`timebar,
+  `freeformwhere`freeformby`freeformcolumn)!(-11h;-12 -14h;-12 -14h;-11 11h;0 11h;-11 11h;99h;0 11h;-5 -6 -7h;-11 11h;-11h;0h;10h;10h;10h);
 allowedops:(=;~;<>;<;>;<=;>=;in;within;like);
 notops:(in;within;like);
 oneops:(=;~;<>;<;>;<=;>=);
+timebarmap:`nanosecond`timespan`microsecond`second`minute`hour`day!1 1 1000 1000000000 60000000000 3600000000000 86400000000000;
+
+/ the functions a free-form string may call: TorQ's operators and aggregations, arithmetic, casts and literal lists
+freeformnames:`$" " vs "= ~ <> < > <= >= in within like not avg cor count cov dev distinct first last max med min prd sum var wavg wsum",
+  " + - * % neg abs xbar $ enlist";
+freeformfns:(=;~;<>;<;>;<=;>=;in;within;like;not;avg;cor;count;cov;dev;distinct;first;last;max;med;min;prd;sum;var;wavg;wsum;
+  +;-;*;%;neg;abs;xbar;$;enlist);
+
+/ each free-form parameter's query around its string, and the path to its part of the parse tree
+freeformquery:`freeformwhere`freeformby`freeformcolumn!(("select from t where ";"";2 0);("select by ";" from t";1#3);("select ";" from t";1#4));
 
 / a date start is the start of that day and a date end its last nanosecond
 normtime:{[isend;t] $[-12h=type t;t;isend;-1+`timestamp$t+1;`timestamp$t]};
@@ -272,13 +304,59 @@ checkaggs:{[a]
     '"Incorrect number of input(s) entred for the following aggregations ",fmt bad];
   };
 
-checkorderable:{[o;c;g;a]
-  / with columns only those can be ordered; with aggregations the grouping and aggregation names; otherwise any column
-  ok:$[0<count c;c;0<count a;g,a[;0];`$()];
+checkorderable:{[o;c;b;a;fc]
+  / with aggregations only the by keys and aggregation names can be ordered; with freeformcolumn its names, columns and
+  / the by keys; with columns only those; otherwise any column
+  ok:$[0<count a;b,a[;0];0<count fc;key[fc],c,b;0<count c;c;`$()];
   if[0=count ok;:()];
   if[0=count bad:distinct o[;1] except ok;:()];
-  if[0<count c;'"Trying to order by column(s): ",fmt[bad]," that is not defined in the columns argument"];
-  '"Ordering parameter contains column that is not defined by aggregations or grouping parameter";
+  if[0=count a;'"Trying to order by column(s): ",fmt[bad]," that is not defined in the columns argument"];
+  '"Ordering parameter contains column that is not defined by aggregations, grouping or timebar parameter";
+  };
+
+checktimebar:{[tb;a]
+  / timebar is (size;unit;column) and needs aggregations; returns (bucket in nanoseconds;column)
+  if[not (0h=type tb) and 3=count tb;'"Timebar parameter must be a list of length 3"];
+  if[not type[tb 0] in -6 -7h;'"First argument of timebar must be either -6h or -7h"];
+  if[-11h<>type tb 1;'"Second argument of timebar must be of type -11h"];
+  if[-11h<>type tb 2;'"Third argument of timebar must be have type -11h"];
+  if[0=count a;'"Aggregations parameter must be supplied in order to perform group by statements"];
+  if[not tb[1] in key timebarmap;
+    '"The input size of the timebar argument: ",string[tb 1],", is not an appropriate size. Appropriate sizes are: ",fmt key timebarmap];
+  if[1>n:tb[0]*timebarmap tb 1;
+    '"Timebar parameter's intervals are too small. Time-bucket intervals must be greater than (or equal to) one nanosecond"];
+  :(n;tb 2);
+  };
+
+checkffwhere:{[s;conds]
+  / each free-form where condition uses an allowed operator, and not only before in, within or like
+  ops:first each conds;
+  if[not all (first each conds[where (not)~/:ops;1]) in notops;'"Not operator must be used in conjucture with in, like or within oporators"];
+  if[not all ops in allowedops,not;
+    's," contains operators which can not be accepted. The following are allowed operators: =, <, >, <=, >=, in, within, like. ",
+      "The last three may be preceeded with 'not' e.g. (not within;80 100)"];
+  };
+
+checkfns:{[k;t]
+  / a free-form tree calls only allowed functions and names no global other than .z.d and .z.p: a dotted name is not a column
+  if[$[-11h=type t;("."=first string t) and not t in `.z.d`.z.p;0b];
+    '"Parameter:",string[k]," reads ",string[t],", which is not allowed. Only columns, .z.d and .z.p can be named"];
+  if[0h<>type t;:()];
+  f:first t;
+  if[(-11h=type f) or (100h<=type f) and not any f~/:freeformfns;
+    '"Parameter:",string[k]," uses ",(-3!f),", which is not allowed. Allowed: ",fmt freeformnames];
+  checkfns[k] each t;
+  };
+
+parseff:{[k;s]
+  / parse a free-form string into where conditions or a by or select dict, checked as TorQ does and for the functions it calls
+  if[(k=`freeformby) and "!" in s;
+    '"Freeformby parameter must not be entered as dictionary. Parameter should be entered in the following format: sym:sym, source:src"];
+  p:freeformquery k;
+  t:.[@[parse;p[0],s,p 1;{'"Parameter:",x," could not be parsed: ",y}string k];p 2];
+  if[k=`freeformwhere;checkffwhere[s;t]];
+  checkfns[k] each t;
+  :t;
   };
 
 checkinputs:{[d]
@@ -289,7 +367,8 @@ checkinputs:{[d]
   if[count m:requiredkeys except k;'"Required parameters missing:",fmt m];
   if[count m:k except key validtypes;'"Invalid parameter present:",fmt m];
   if[count m:where 1<count each group k;'fmt[m]," parameter(s) used more than once"];
-  checktype[d] each k;
+  / timebar's shape is checked by checktimebar, as TorQ
+  checktype[d] each k except `timebar;
   st:normtime[0b;d`starttime];
   et:normtime[1b;d`endtime];
   if[st>et;'"Starttime parameter must be <= endtime parameter"];
@@ -298,14 +377,28 @@ checkinputs:{[d]
   a:getopt[d;`aggregations;()];
   a:$[11h=type a;enlist a;(0h=type a) and -11h=type first a;enlist a;a];
   a:a where 0<count each a;
-  if[(0<count c) and 0<count a;'"Parameter:aggregations cannot be used in conjunction with parameter(s):columns"];
+  p:`columns`freeformcolumn where (0<count c),`freeformcolumn in k;
+  if[(0<count a) and 0<count p;'"Parameter:aggregations cannot be used in conjunction with parameter(s):",fmt p];
   if[count a;checkaggs a];
+  tb:$[`timebar in k;checktimebar[d`timebar;a];()];
   f:getopt[d;`filters;()!()];
   f:$[0<count f;checkfilters f;()!()];
+  ic:getopt[d;`instrumentcolumn;.z.m.instrumentcolumn];
+  / instruments is a filter on the instrument column, ahead of any other filter on it
+  if[`instruments in k;f[ic]:(enlist($[-11h=type d`instruments;=;in];d`instruments)),$[ic in key f;f ic;()]];
+  fw:$[`freeformwhere in k;parseff[`freeformwhere;d`freeformwhere];()];
+  fb:$[`freeformby in k;parseff[`freeformby;d`freeformby];(`$())!()];
+  fc:$[`freeformcolumn in k;parseff[`freeformcolumn;d`freeformcolumn];(`$())!()];
+  / by keys in TorQ's order: timebar, grouping, freeformby, then the partition and instrument columns first
+  b:$[0<count[a]+count[fc]+count fb;distinct (1_tb),g,key fb;`$()];
+  h:(.z.m.partitioncolumn,ic) inter b;
+  b:h,b except h;
   o:getopt[d;`ordering;()];
   o:$[0<count o;checkordering o;()];
-  if[count o;checkorderable[o;c;g;a]];
-  :`tablename`starttime`endtime`grouping`aggregations`columns`filters`ordering`rowlimit!(d`tablename;st;et;g;a;c;f;o;`long$getopt[d;`sublist;0Nj]);
+  if[count o;checkorderable[o;c;b;a;fc]];
+  :(`tablename`starttime`endtime`grouping`aggregations`columns`filters`ordering`rowlimit`timebar,
+    `freeformwhere`freeformby`freeformcolumn`by`instrumentcolumn)!
+    (d`tablename;st;et;g;a;c;f;o;`long$getopt[d;`sublist;0Nj];tb;fw;fb;fc;b;ic);
   };
 
 replyerror:{[clienth;postback;sync;msg]
@@ -320,7 +413,8 @@ replyerror:{[clienth;postback;sync;msg]
 
 getdatato:{[clienth;dict;postback;timeout;sync]
   / getdatafull replying to clienth, not .z.w (the gateway's eod replay); a sync caller has already deferred
-  / dict:     tablename, starttime, endtime; optional grouping, aggregations, columns, filters, ordering, sublist (see checkinputs).
+  / dict:     tablename, starttime, endtime; optional grouping, aggregations, columns, filters, ordering, sublist, instruments,
+  /           instrumentcolumn, timebar, freeformwhere, freeformby, freeformcolumn (see checkinputs).
   /           grouping: symbol list (`date normalised per backend). aggregations: an (out;fn;incol) triple or a list of them,
   /           e.g. ((`cnt;`count;`i);(`vol;`sum;`size)), fn in `count`sum`min`max`avg`wavg`vwap; none gives a plain row select.
   / postback: () for a plain reply, else (fn;args...) prepended to the result before sending.
@@ -332,14 +426,14 @@ getdatato:{[clienth;dict;postback;timeout;sync]
   r:@[{(1b;checkinputs x)};dict;{(0b;x)}];
   if[not first r;:replyerror[clienth;postback;sync;last r]];
   d:last r;
-  by:d`grouping;
+  by:d`by;
   aggs:d`aggregations;
   aggd:$[0=count aggs;()!();(aggs[;0])!flip(aggs[;1];aggs[;2])];  / outcol!(fn;incol)
   shards:getrouting[d`starttime;d`endtime];
   if[0=count shards; :replyempty[clienth;postback;sync;()]];            / nothing covers the range -> empty
-  qs:buildshardquery[;d`tablename;by;aggd;;;.z.m.timecolumn;.z.m.partitioncolumn]'[shards`servertype;shards`rangestart;shards`rangeend];
+  qs:buildshardquery[;d`tablename;aggd;;;.z.m.timecolumn;.z.m.partitioncolumn]'[shards`servertype;shards`rangestart;shards`rangeend];
   ts:datesrc[.z.m.timecolumn]'[shards`rangestart;shards`rangeend];
-  qs:addoptions[;;.z.m.partitioncolumn;d`columns;d`filters;]'[shards`servertype;ts;qs];
+  qs:addoptions[;;.z.m.partitioncolumn;d;]'[shards`servertype;ts;qs];
   shards:shards,'flip(enlist`shardquery)!enlist qs;
   reqid:.z.m.requestid;
   / upsert as an enlisted dict
@@ -424,6 +518,7 @@ init:{[deps]
   .z.m.partitions:getopt[deps;`partitions;defaultpartitions];
   .z.m.timecolumn:getopt[deps;`timecolumn;`time];
   .z.m.partitioncolumn:getopt[deps;`partitioncolumn;`date];
+  .z.m.instrumentcolumn:getopt[deps;`instrumentcolumn;`sym];
   .z.m.eodtime:getopt[deps;`eodtime;calendar];
   .z.m.requests:requestschema;
   .z.m.shardresults:()!();

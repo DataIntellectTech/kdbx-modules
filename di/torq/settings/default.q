@@ -1,4 +1,4 @@
-/ built-in framework defaults: the servers, subscriptions, clienttracking, heartbeat, logroll and querylog settings
+/ built-in framework defaults: the servers, subscriptions, clienttracking, heartbeat, logroll, querylog and roll settings
 
 / discovery - off unless the app turns it on
 discoveryregister:0b                / register with the discovery service
@@ -49,6 +49,11 @@ heartbeatwarningtolerance:1.5           / warning after this many publish interv
 heartbeaterrortolerance:2f              / error after this many publish intervals without a heartbeat
 heartbeatsubscribetypes:`symbol$()      / proctypes to subscribe to heartbeats from; `ALL for all
 heartbeatexcludetypes:`tickerplant`chainedtp`segmentedtp`segmentedchainedtp / proctypes never subscribed to: they publish no heartbeats
+
+/ end of day roll - TorQ's .eodtime settings, read by the tickerplant, segmentedtp and gateway
+rolltimezone:`GMT                       / timezone the tickerplants roll in
+datatimezone:`GMT                       / timezone the tickerplants stamp data in
+rolltimeoffset:0D00:00                  / roll time after midnight in rolltimezone
 
 / log rolling
 logroll:enlist[`enabled]!enlist 0b      / redirect output to log files; off unless an app turns it on

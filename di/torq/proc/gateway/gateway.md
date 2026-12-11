@@ -32,11 +32,12 @@ datatimezone = "GMT"
 rolltimeoffset = "0D00:00:00"
 ```
 
-Set the roll settings in the default tier (TorqX `appconfig/settings/default.toml`), so the tickerplants and the
-gateway share them. The gateway initialises di.eodtime with them and passes it to di.dataaccess, so getdata routing,
-the EOD hold and the out-of-range check use the tickerplant's partitions: with a 17:00 America/New_York roll, partition
-D starts at 17:00 New York time on D, 22:00 GMT in winter and 21:00 in summer. Times, a getdata's `starttime` and
-`endtime` included, are on the data clock (see di.eodtime).
+di.torq declares the roll settings in `settings/default.q` (GMT, GMT, midnight, as TorQ); override them in the app's
+default tier (TorqX `appconfig/settings/default.toml`), so the tickerplants and the gateway share them. The gateway
+initialises di.eodtime with them and passes it to di.dataaccess, so getdata routing, the EOD hold and the out-of-range
+check use the tickerplant's partitions: with a 17:00 America/New_York roll, partition D starts at 17:00 New York time on
+D, 22:00 GMT in winter and 21:00 in summer. Times, a getdata's `starttime` and `endtime` included, are on the data clock
+(see di.eodtime).
 
 ## Client API (published at root `.gw.*`)
 
@@ -130,6 +131,7 @@ Limits:
 - the refresh is a sync call to each backend;
 - on a day the clocks change, a row near the roll can be read from the neighbouring partition (see di.eodtime; TorQ
   has the same edge);
+- don't set the roll at a time the clocks skip or repeat in rolltimezone (see di.eodtime);
 - times a feed stamps itself are taken to be in `datatimezone`, and one roll and data timezone apply to every table.
 
 ## How it wires together (init)

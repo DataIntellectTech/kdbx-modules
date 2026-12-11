@@ -89,14 +89,14 @@ expects.
 A built-in registry maps proctype → module name, `` `x → `di.torq.proc.x `` for each of `hdb`,
 `tickerplant`, `rdb`, `wdb`, `gateway`, `idb`, `segmentedtp`, `chainedtp`, `housekeeping`, `discovery`,
 
-`tickerlogreplay`, `compression`, `filealerter`, `reporter` and `monitor`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp`. Its
+`tickerlogreplay`, `compression`, `filealerter`, `reporter`, `monitor` and `setter`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp`. Its
 settings cascade is `default`, then `segmentedtp`, then its own `segmentedchainedtp` tier (builtin and app root alike),
 then the instance, as TorQ reads `segmentedchainedtickerplant.q`; the builtin `segmentedchainedtp.q` only turns on
 `subcutenabled`. With an explicit `-parentproctype` it reads that tier and `segmentedtp`'s, but not its own. Its
 chained behaviour comes from the instance's own settings, e.g. `sctp1.toml`, as any other per-instance distinction does:
 
 ```q
-builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter`reporter`monitor!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
+builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter`reporter`monitor`setter!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
 ```
 
 If `proctype` is in `builtin`, `startbuiltin` `use`-loads that module and calls its

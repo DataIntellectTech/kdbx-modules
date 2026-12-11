@@ -66,6 +66,16 @@ teardownfixture:{[] @[`.;`trade;:;(::)]; @[`.;`quote;:;(::)]; }
 / check a user against a query string, without evaluating it
 chk:{[u;q] pm[`allowed][u;parse q]}
 
+/ root functions called with a single table or dict argument, and reader grants whose checks read the named params
+buildfunctions:{[]
+  @[`.;`onearg;:;{[t] count t}];
+  @[`.;`twoargs;:;{[a;b] a+b}];
+  pm[`grantfunction][`onearg;`reader;{98h=type key x`t}];
+  pm[`grantfunction][`twoargs;`reader;{1=x`a}];
+  }
+teardownfunctions:{[] @[`.;`onearg;:;(::)]; @[`.;`twoargs;:;(::)]; }
+keyedtab:{[] ([d:2026.12.09 2026.12.10] n:1 2)}
+
 / a group that contains a group - TorQ chases the chain
 buildnested:{[]
   pm[`addgroup][`seniors;"inherits readers"];

@@ -25,3 +25,15 @@ reldircfg:{[] (enlist`dir)!enlist `:di_hdb_k4unit_fixture}
 
 / as absdircfg but with dir as a string, as from .toml settings
 absdirstringcfg:{[] (enlist`dir)!enlist ":",FIXTUREDIR}
+
+/ a partitioned database with one date, for .proc.getattributes, inside the fixture directory teardownfixture removes
+PARTDIR:FIXTUREDIR,"/part"
+
+/ the directory the tests start in; \l moves into the database, so it is restored before teardownfixture removes it
+STARTDIR:first system "cd"
+
+setuppartfixture:{[] (hsym `$PARTDIR,"/2026.01.01/trades/") set ([]price:1 2f); }
+
+leavepartfixture:{[] system "cd ",STARTDIR; }
+
+partdircfg:{[] (enlist`dir)!enlist `$":",PARTDIR}

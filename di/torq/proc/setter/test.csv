@@ -1,0 +1,10 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+before,0,0,q,setter:use`di.torq.proc.setter,1,,load module
+before,0,0,q,"system ""l di/torq/proc/setter/test.q""",1,,load fixture helpers
+comment,0,0,q,,1,,exports and version
+true,0,0,q,`init`version~key setter,1,,export holds init and version only for now
+true,0,0,q,(first read0 `:di/torq/proc/setter/VERSION)~setter`version,1,,version is read from VERSION
+true,0,0,q,not mpriv`registered,1,,nothing is registered until init has run
+comment,0,0,q,,1,,shipped defaults
+true,0,0,q,"(`mode`cachestokeep`maxresultmb`maxrows`querytimeout`maxdatespan`flushhours`connections`startupdeps`startupdepsleep`startupdepcycles!(""static"";3;1024;10000000;0D00:01:00;7;24;`gateway`rdb;`gateway;1;3))~shippeddefaults[]",1,,the settings file holds exactly these keys with TorQ's default values
+true,0,0,q,not `interval in key shippeddefaults[],1,,the settings file has no interval default because it is required in static mode

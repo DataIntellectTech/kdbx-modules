@@ -2,4 +2,4 @@
 [dependencies]
 "di.util.cfg" = "0.2.0"
 "di.os" = "0.1.0"
-"di.eodtime" = "0.2.0"
+"di.eodtime" = "0.3.0"

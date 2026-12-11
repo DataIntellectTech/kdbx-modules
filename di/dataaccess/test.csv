@@ -14,8 +14,8 @@ before,0,0,q,"mocktimer:enlist[`addjob]!enlist{[id;f;p;per;mode;o]scheduledjobs,
 before,0,0,q,"(da`init)[`log`timer`partitions!(mocklog;mocktimer;([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp))]",1,,init with required log+timer and a single hdb partition covering all time
 before,0,0,q,".m.di.0dataaccess.submitshards:{[reqid;shards;timeout](da`shardresult)[reqid;first shards`shardquery;2]}",1,,stub submitshards - feed a fixed result back via shardresult per shard
 before,0,0,q,"t0:""p""$2000.01.01;t1:""p""$2000.01.02;dq:`tablename`starttime`endtime!(`trade;t0;t1)",1,,a valid getdata request over the test range
-before,0,0,q,bq:{[st;ag] .m.di.0dataaccess.buildshardquery[st;`trade;`$();ag;t0;t1;`time;`date]},1,,a plain shard query to add getdata options to
-before,0,0,q,ao:{[st;c;f] .m.di.0dataaccess.addoptions[st;`time;`date;c;$[count f;.m.di.0dataaccess.checkfilters f;f];bq[st;()!()]]},1,,a shard query with columns and filters added
+before,0,0,q,bq:{[st;ag] .m.di.0dataaccess.buildshardquery[st;`trade;ag;t0;t1;`time;`date]},1,,a plain shard query to add getdata options to
+before,0,0,q,"ao:{[st;o] .m.di.0dataaccess.addoptions[st;`time;`date;.m.di.0dataaccess.checkinputs dq,o;bq[st;()!()]]}",1,,a shard query with the options of a checked request added
 before,0,0,q,origreply:.m.di.0dataaccess.replyerror;errs:(),1,,"the real error reply, and the errors captured while it is stubbed"
 before,0,0,q,chk:{errs::();(da`getdata)x;last errs},1,,send a request and return the error it was answered with
 before,0,0,q,origsend:.m.di.0dataaccess.sendreply;sent:(),1,,"the real sendreply, and what a stubbed one is given"
@@ -49,19 +49,38 @@ true,0,0,q,".m.di.0dataaccess.buildstringshardquery[""select from t"";""p""$2000
 true,0,0,q,".m.di.0dataaccess.buildstringshardquery[""select from t where a=1"";""p""$2000.01.01;""p""$2000.01.02] like ""*where a=1 , time within (*""",1,,existing where gets the time clause ANDed on
 
 comment,,,,,,,buildshardquery - functional per-backend build with date normalisation (getdata path)
-true,0,0,q,"0h=type .m.di.0dataaccess.buildshardquery[`hdb;`trade;enlist`date;()!();""p""$2000.01.01;""p""$2000.01.02;`time;`date]",1,,functional builder returns a parse tree not a string
-true,0,0,q,"`date~.m.di.0dataaccess.buildshardquery[`hdb;`trade;enlist`date;(enlist`cnt)!enlist(`count;`i);""p""$2000.01.01;""p""$2000.01.02;`time;`date][3]`date",1,,hdb groups by its NATIVE date column
-true,0,0,q,"($;enlist`date;`time)~.m.di.0dataaccess.buildshardquery[`rdb;`trade;enlist`date;(enlist`cnt)!enlist(`count;`i);""p""$2000.01.01;""p""$2000.01.02;`time;`date][3]`date",1,,rdb DERIVES date via a date$time parse tree (no date column in memory)
-true,0,0,q,"2=count .m.di.0dataaccess.buildshardquery[`hdb;`trade;`;()!();""p""$2000.01.01;""p""$2000.01.02;`time;`date]2",1,,hdb where-clause also constrains the partition column so kdb prunes partitions
-true,0,0,q,"1=count .m.di.0dataaccess.buildshardquery[`rdb;`trade;`;()!();""p""$2000.01.01;""p""$2000.01.02;`time;`date]2",1,,rdb where-clause is the time filter only
+true,0,0,q,"0h=type .m.di.0dataaccess.buildshardquery[`hdb;`trade;()!();""p""$2000.01.01;""p""$2000.01.02;`time;`date]",1,,functional builder returns a parse tree not a string
+true,0,0,q,`date~(ao[`hdb;`grouping`aggregations!(`date;(`cnt;`count;`i))])[3]`date,1,,hdb groups by its NATIVE date column
+true,0,0,q,($;enlist`date;`time)~(ao[`rdb;`grouping`aggregations!(`date;(`cnt;`count;`i))])[3]`date,1,,rdb DERIVES date via a date$time parse tree (no date column in memory)
+true,0,0,q,"2=count .m.di.0dataaccess.buildshardquery[`hdb;`trade;()!();""p""$2000.01.01;""p""$2000.01.02;`time;`date]2",1,,hdb where-clause also constrains the partition column so kdb prunes partitions
+true,0,0,q,"1=count .m.di.0dataaccess.buildshardquery[`rdb;`trade;()!();""p""$2000.01.01;""p""$2000.01.02;`time;`date]2",1,,rdb where-clause is the time filter only
 comment,,,,,,,addoptions - columns and filters added to the shard query
-true,0,0,q,(`sym`price!`sym`price)~(ao[`hdb;`sym`price;()!()])4,1,,"only the requested columns, in the order given"
-true,0,0,q,(`date`sym!(($;enlist`date;`time);`sym))~(ao[`rdb;`date`sym;()!()])4,1,,a requested date is derived from the time column on the rdb
-true,0,0,q,((in;`sym;enlist`AAPL`MSFT);(>;`price;80);(<;`price;100))~2_(ao[`hdb;`$();`sym`price!(enlist(in;`AAPL`MSFT);((>;80);(<;100)))])2,1,,hdb: filters follow the time and partition clauses; symbol list enlisted; two conditions on one column
-true,0,0,q,(=;`sym;enlist`AAPL)~(ao[`rdb;`$();(enlist`sym)!enlist(=;`AAPL)])[2;1],1,,rdb: a symbol atom is enlisted
-true,0,0,q,(not;(in;`sym;enlist`AAPL`MSFT))~(ao[`rdb;`$();(enlist`sym)!enlist(not;in;`AAPL`MSFT)])[2;1],1,,a not condition wraps the test
-true,0,0,q,($;enlist`date;`time)~(ao[`rdb;`$();(enlist`date)!enlist(=;2000.01.01)])[2;1;1],1,,rdb: a date filter uses the date derived from the time column
-true,0,0,q,`date~(ao[`hdb;`$();(enlist`date)!enlist(=;2000.01.01)])[2;2;1],1,,hdb: a date filter uses the native date column
+true,0,0,q,(`sym`price!`sym`price)~(ao[`hdb;enlist[`columns]!enlist`sym`price])4,1,,"only the requested columns, in the order given"
+true,0,0,q,(`date`sym!(($;enlist`date;`time);`sym))~(ao[`rdb;enlist[`columns]!enlist`date`sym])4,1,,a requested date is derived from the time column on the rdb
+true,0,0,q,((in;`sym;enlist`AAPL`MSFT);(>;`price;80);(<;`price;100))~(ao[`hdb;enlist[`filters]!enlist`sym`price!(enlist(in;`AAPL`MSFT);((>;80);(<;100)))])[2;1 3 4],1,,hdb: a sym filter goes straight after the partition clause and the rest after time; symbol list enlisted; two conditions on one column
+true,0,0,q,(=;`sym;enlist`AAPL)~(ao[`rdb;enlist[`filters]!enlist(enlist`sym)!enlist(=;`AAPL)])[2;0],1,,rdb: a symbol atom is enlisted; a sym filter comes first
+true,0,0,q,(not;(in;`sym;enlist`AAPL`MSFT))~(ao[`rdb;enlist[`filters]!enlist(enlist`sym)!enlist(not;in;`AAPL`MSFT)])[2;1],1,,a not condition wraps the test
+true,0,0,q,($;enlist`date;`time)~(ao[`rdb;enlist[`filters]!enlist(enlist`date)!enlist(=;2000.01.01)])[2;1;1],1,,rdb: a date filter uses the date derived from the time column
+true,0,0,q,`date~(ao[`hdb;enlist[`filters]!enlist(enlist`date)!enlist(=;2000.01.01)])[2;2;1],1,,hdb: a date filter uses the native date column
+comment,,,,,,,"addoptions - instruments: a filter on the instrument column, straight after the time and partition filters"
+true,0,0,q,(=;`sym;enlist`a)~(ao[`hdb;enlist[`instruments]!enlist`a])[2;1],1,,an instrument atom gives =
+true,0,0,q,(in;`sym;enlist`a`b)~(ao[`hdb;enlist[`instruments]!enlist`a`b])[2;1],1,,a list gives in
+true,0,0,q,(in;`sym;enlist enlist`a)~(ao[`rdb;enlist[`instruments]!enlist enlist`a])[2;0],1,,a one-item list gives in too (TorQ's = signals 'length)
+true,0,0,q,(=;`src;enlist`a)~(ao[`rdb;`instruments`instrumentcolumn!(`a;`src)])[2;0],1,,a per-query instrumentcolumn is used
+true,0,0,q,`date`sym`time`price~(ao[`hdb;`instruments`filters!(`a;(enlist`price)!enlist(>;80))])[2;;1],1,,"hdb where order, as TorQ's reorderwhere: partition, instrument, time, the rest"
+comment,,,,,,,addoptions - timebar: a bucketed by entry named after the time column
+true,0,0,q,(.m.di.0dataaccess.xbarfunc;600000000000;`time)~(ao[`hdb;`aggregations`timebar!((`cnt;`count;`i);(10;`minute;`time))])[3]`time,1,,(10;`minute;`time) buckets time by xbarfunc into 10 minutes
+true,0,0,q,(.m.di.0dataaccess.xbarfunc;86400000000000;($;enlist`date;`time))~(ao[`rdb;`aggregations`timebar!((`cnt;`count;`i);(1;`day;`date))])[3]`date,1,,a date timebar on the rdb uses the derived date
+true,0,0,q,"(2000.01.01D10:10 2000.01.01D10:20;""p""$2000.01.01 2000.01.02;0D10:13 0D10:27)~.m.di.0dataaccess.xbarfunc .' ((600000000000;2000.01.01D10:13 2000.01.01D10:27);(86400000000000;2000.01.01 2000.01.02);(60000000000;10:13:05 10:27:01))",1,,"xbarfunc buckets a timestamp, a date and a time"
+comment,,,,,,,"addoptions - free-form where, by and column, parsed once and dated on the rdb"
+true,0,0,q,"((=;`sym;enlist`a);(within;`price;1 2))~(ao[`hdb;enlist[`freeformwhere]!enlist""sym=`a, price within 1 2""])[2;1 3]",1,,a freeformwhere condition on sym moves up too; the rest follows time
+true,0,0,q,"(`sym`mid!(`sym;(%;(+;`bid;`ask);2)))~(ao[`hdb;enlist[`freeformcolumn]!enlist""sym,mid:(bid+ask)%2""])4",1,,freeformcolumn is the select clause
+true,0,0,q,"(=;($;enlist`date;`time);2000.01.01)~last(ao[`rdb;enlist[`freeformwhere]!enlist""date=2000.01.01""])2",1,,rdb: a free-form where date is derived
+true,0,0,q,"($;enlist`date;`time)~(ao[`rdb;enlist[`freeformby]!enlist""date""])[3]`date",1,,rdb: a free-form by date is derived
+true,0,0,q,"(enlist[`d]!enlist($;enlist`date;`time))~(ao[`rdb;enlist[`freeformcolumn]!enlist""d:date""])4",1,,rdb: a free-form column date is derived
+true,0,0,q,"(=;`date;2000.01.01)~last(ao[`hdb;enlist[`freeformwhere]!enlist""date=2000.01.01""])2",1,,hdb: a free-form date is left alone
+true,0,0,q,"(=;`src;enlist`date)~last(ao[`rdb;enlist[`freeformwhere]!enlist""src=`date""])2",1,,"a literal `date is a value, left alone"
+true,0,0,q,"(`date`sym`time`s;`src)~(key b;(b:(ao[`hdb;`aggregations`grouping`freeformby`timebar!((`cnt;`count;`i);`sym`date;""s:src"";(10;`minute;`time))])3)`s)",1,,"by keys in TorQ's order: timebar, grouping, freeformby, then date and the instrument column first; freeformby gives its expression"
 
 comment,,,,,,,single-shard execquery completes via the stub (string entry point + user joinfn)
 run,0,0,q,".[da.execquery;(""select from t"";""p""$2000.01.01;""p""$2000.01.02;first;();0Wn;0b);{}]",1,,submit a single-shard query
@@ -157,8 +176,31 @@ true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`p)!enlist(=;1 2)) like ""The 
 true,0,0,q,"(chk dq,enlist[`ordering]!enlist enlist(5;`p)) like ""Ordering parameter must contain pairs of symbols*""",1,,14: ordering is pairs of symbols
 true,0,0,q,"(chk dq,enlist[`ordering]!enlist(`up;`p)) like ""The first item in each of the ordering*""",1,,14: direction is asc or desc
 true,0,0,q,"""Trying to order by column(s): p that is not defined in the columns argument""~chk dq,`columns`ordering!(`sym;(`desc;`p))",1,,"15: with columns, only those can be ordered"
-true,0,0,q,"""Ordering parameter contains column that is not defined by aggregations or grouping parameter""~chk dq,`grouping`aggregations`ordering!(`sym;(`cnt;`count;`i);(`desc;`p))",1,,"15: with aggregations, only grouping and aggregation names"
+true,0,0,q,"""Ordering parameter contains column that is not defined by aggregations, grouping or timebar parameter""~chk dq,`grouping`aggregations`ordering!(`sym;(`cnt;`count;`i);(`desc;`p))",1,,"15: with aggregations, only the by keys and aggregation names"
 true,0,0,q,"""sublist input type incorrect - valid type(s):-5 -6 -7h - input type:-9h""~chk dq,enlist[`sublist]!enlist 1.5",1,,"16: sublist is a short, int or long"
+true,0,0,q,"""instruments input type incorrect - valid type(s):-11 11h - input type:-7h""~chk dq,enlist[`instruments]!enlist 5",1,,17: instruments is a symbol or list
+true,0,0,q,"""instrumentcolumn input type incorrect - valid type(s):-11h - input type:11h""~chk dq,enlist[`instrumentcolumn]!enlist`a`b",1,,17: instrumentcolumn is a symbol
+true,0,0,q,"""Timebar parameter must be a list of length 3""~chk dq,`aggregations`timebar!((`cnt;`count;`i);(10;`minute))",1,,18: timebar has three items
+true,0,0,q,"""Timebar parameter must be a list of length 3""~chk dq,`aggregations`timebar!((`cnt;`count;`i);1 2 3)",1,,18: a timebar that is not a general list gets TorQ's length message
+true,0,0,q,"""First argument of timebar must be either -6h or -7h""~chk dq,`aggregations`timebar!((`cnt;`count;`i);(10f;`minute;`time))",1,,18: the size is an int or long
+true,0,0,q,"""Second argument of timebar must be of type -11h""~chk dq,`aggregations`timebar!((`cnt;`count;`i);(10;""minute"";`time))",1,,18: the unit is a symbol
+true,0,0,q,"""Third argument of timebar must be have type -11h""~chk dq,`aggregations`timebar!((`cnt;`count;`i);(10;`minute;""time""))",1,,18: the column is a symbol
+true,0,0,q,"""Aggregations parameter must be supplied in order to perform group by statements""~chk dq,enlist[`timebar]!enlist(10;`minute;`time)",1,,18: timebar needs aggregations
+true,0,0,q,"(chk dq,`aggregations`timebar!((`cnt;`count;`i);(10;`week;`time))) like ""The input size of the timebar argument: week, is not an appropriate size. Appropriate sizes are: nanosecond*""",1,,18: the unit is one of timebarmap
+true,0,0,q,"(chk dq,`aggregations`timebar!((`cnt;`count;`i);(0;`minute;`time))) like ""Timebar parameter's intervals are too small*""",1,,18: the bucket is at least one nanosecond
+true,0,0,q,"()~chk dq,`aggregations`timebar`ordering!((`cnt;`count;`i);(10;`minute;`time);(`asc;`time))",1,,18: the timebar column can be ordered
+true,0,0,q,"(chk dq,enlist[`freeformwhere]!enlist""a=("") like ""Parameter:freeformwhere could not be parsed: *""",1,,19: a free-form string parses
+true,0,0,q,"(chk dq,enlist[`freeformwhere]!enlist""price+1"") like ""price+1 contains operators which can not be accepted*""",1,,19: freeformwhere operators are allowed
+true,0,0,q,"""Not operator must be used in conjucture with in, like or within oporators""~chk dq,enlist[`freeformwhere]!enlist""not price>1""",1,,"19: not only comes before in, within or like"
+true,0,0,q,"(chk dq,enlist[`freeformby]!enlist""`s!`sym"") like ""Freeformby parameter must not be entered as dictionary*""",1,,19: freeformby is not a dictionary
+true,0,0,q,"(chk dq,enlist[`freeformwhere]!enlist""price>system\""ls\"""") like ""Parameter:freeformwhere uses .,*""",1,,20: freeformwhere cannot call system
+true,0,0,q,"""Parameter:freeformcolumn uses `foo, which is not allowed. Allowed: =, ~, <>, <, >, <=, >=, in, within, like, not, avg, cor, count, cov, dev, distinct, first, last, max, med, min, prd, sum, var, wavg, wsum, +, -, *, %, neg, abs, xbar, $, enlist""~chk dq,enlist[`freeformcolumn]!enlist""x:foo price""",1,,20: freeformcolumn cannot call a named function; the allowed functions are listed
+true,0,0,q,"""Parameter:freeformcolumn reads .secret.pw, which is not allowed. Only columns, .z.d and .z.p can be named""~chk dq,enlist[`freeformcolumn]!enlist""sym,x:.secret.pw""",1,,20: a free-form string cannot read a global
+true,0,0,q,"()~chk dq,enlist[`freeformwhere]!enlist""date=.z.d""",1,,20: but .z.d and .z.p can be named
+true,0,0,q,"""Parameter:aggregations cannot be used in conjunction with parameter(s):freeformcolumn""~chk dq,`aggregations`freeformcolumn!((`cnt;`count;`i);""sym"")",1,,8: not both freeformcolumn and aggregations
+true,0,0,q,"()~chk dq,`freeformcolumn`ordering!(""mid:price*2"";(`desc;`mid))",1,,15: with freeformcolumn its names can be ordered
+true,0,0,q,"""Trying to order by column(s): zz that is not defined in the columns argument""~chk dq,`freeformcolumn`ordering!(""mid:price*2"";(`desc;`zz))",1,,15: but not other columns
+true,0,0,q,"()~chk dq,`aggregations`freeformby`ordering!((`cnt;`count;`i);""s:sym"";(`asc;`s))",1,,15: with aggregations a freeformby key can be ordered
 comment,,,,,,,checkinputs normalises the request it accepts
 true,0,0,q,"(""p""$2000.01.01;""p""$2000.01.01D23:59:59.999999999)~(.m.di.0dataaccess.checkinputs `tablename`starttime`endtime!(`trade;2000.01.01;2000.01.01))`starttime`endtime",1,,a date start is the start of that day and a date end its last nanosecond
 true,0,0,q,"(enlist`sym)~(.m.di.0dataaccess.checkinputs dq,enlist[`columns]!enlist`sym)`columns",1,,a single column becomes a list
@@ -179,6 +221,8 @@ true,0,0,q,30 20~(two[`ordering`sublist!((`desc;`p);2);s1;s2])`p,1,,"a positive 
 true,0,0,q,10 5~(two[`ordering`sublist!((`desc;`p);-2);s1;s2])`p,1,,a negative sublist keeps the last rows
 true,0,0,q,(`c`a`b;1b)~(exec sym from 0!r;99h=type r:two[`grouping`aggregations`ordering!(`sym;(`cnt;`count;`i);enlist(`desc;`cnt));`sym xkey ([]sym:`a`b;cnt:3 1);`sym xkey ([]sym:`a`c;cnt:2 7)]),1,,"a grouped result is re-aggregated, ordered and stays keyed"
 true,0,0,q,"""error: ordering column(s) not in result: zz""~two[enlist[`ordering]!enlist(`desc;`zz);s1;s2]",1,,an ordering column missing from the result is answered with an error
+true,0,0,q,(2000.01.01D10:10 2000.01.01D10:20;5 1)~(exec time from 0!r;exec cnt from 0!r:two[`aggregations`timebar!((`cnt;`count;`i);(10;`minute;`time));`time xkey([]time:2000.01.01D10:10 2000.01.01D10:20;cnt:3 1);`time xkey([]time:enlist 2000.01.01D10:10;cnt:enlist 2)]),1,,a timebar bucket split across two shards is one row with the summed count
+true,0,0,q,"(`a`b`a;2 1 3)~(r`sym;(r:two[`freeformby`freeformcolumn!(""sym"";""n:count i"");`sym xkey([]sym:`a`b;n:2 1);`sym xkey([]sym:`a;n:enlist 3)])`n)",1,,"free-form results are razed, as TorQ: a group in both shards comes back twice"
 comment,,,,,,,a plain select across hdb and rdb: shard results with different columns merge into one table
 run,0,0,q,"hs:([]date:2#2000.01.01;sym:`a`b;time:2000.01.01D09 2000.01.01D10;p:10 30);rs:([]time:enlist 2000.01.02D11;sym:`c;p:20)",1,,an hdb-shaped shard (date first) and an rdb-shaped shard (no date)
 true,0,0,q,98h=type r:two[()!();hs;rs],1,,the merge is a table rather than a list of dicts
@@ -219,9 +263,9 @@ before,0,0,q,eo:use`di.eodtime,1,,load di.eodtime
 run,0,0,q,"eo.init`rolltimezone`datatimezone`rolltimeoffset`log!(`GMT;`GMT;0D03:12;mocklog)",1,,init it rolling at 03:12 gmt
 fail,0,0,q,"(da`init)[`log`timer`eodtime!(mocklog;mocktimer;3)]",1,,init rejects an eodtime that is not a dict of the two functions
 run,0,0,q,"(da`init)[`log`timer`partitions`eodtime!(mocklog;mocktimer;([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp);`getpartition`getpartitionstart#eo)]",1,,init with the roll
-true,0,0,q,"((within;`date;2026.12.09 2026.12.09);(within;`date;-0W 2026.12.09))~{last .m.di.0dataaccess.buildshardquery[`hdb;`trade;`;()!();x;2026.12.10D02:00;`time;`date]2} each 2026.12.10D00:00 -0Wp",1,,the hdb reads 12.10 00:00 to 02:00 from partition 12.09; an open start keeps `date$
-true,0,0,q,"($;enlist`date;(+;`time;-0D03:12))~.m.di.0dataaccess.buildshardquery[`rdb;`trade;enlist`date;(enlist`cnt)!enlist(`count;`i);2026.12.10D03:12;0Wp;`time;`date][3]`date",1,,the rdb derives date from the time shifted by the roll
+true,0,0,q,"((within;`date;2026.12.09 2026.12.09);(within;`date;-0W 2026.12.09))~{first .m.di.0dataaccess.buildshardquery[`hdb;`trade;()!();x;2026.12.10D02:00;`time;`date]2} each 2026.12.10D00:00 -0Wp",1,,the hdb reads 12.10 00:00 to 02:00 from partition 12.09; an open start keeps `date$
+true,0,0,q,(+;`time;-0D03:12)~.m.di.0dataaccess.datesrc[`time;2026.12.10D03:12;0Wp],1,,the rdb derives date from the time shifted by the roll
 true,0,0,q,"2026.12.09 2026.12.10~exec date from .m.di.0dataaccess.addpc ([]time:2026.12.10D01:00 2026.12.10D04:00;x:1 2)",1,,each row gets its partition: before 03:12 is the previous day
 true,0,0,q,"(2026.12.10D00:00;2026.12.10D23:59:59.999999999)~.m.di.0dataaccess.normtime[;2026.12.10] each 01b",1,,"a date is a calendar day, as TorQ, whatever the roll"
 run,0,0,q,"(da`init)[`log`timer`partitions!(mocklog;mocktimer;([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp))]",1,,init without the roll
-true,0,0,q,"(.m.di.0dataaccess.calendar~.m.di.0dataaccess.eodtime)&(($;enlist`date;`time)~.m.di.0dataaccess.buildshardquery[`rdb;`trade;enlist`date;(enlist`cnt)!enlist(`count;`i);t0;t1;`time;`date][3]`date)",1,,without it the date tree is as before
+true,0,0,q,(.m.di.0dataaccess.calendar~.m.di.0dataaccess.eodtime)&`time~.m.di.0dataaccess.datesrc[`time;t0;t1],1,,without it the date tree is as before

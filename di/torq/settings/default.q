@@ -1,4 +1,4 @@
-/ built-in framework defaults: the timer, servers, subscriptions, clienttracking, heartbeat and logroll settings
+/ built-in framework defaults: the timer, servers, subscriptions, clienttracking, heartbeat, logroll and querylog settings
 
 / discovery - off unless the app turns it on
 discoveryregister:0b                / register with the discovery service
@@ -55,3 +55,6 @@ heartbeatexcludetypes:`tickerplant`chainedtp`segmentedtp`segmentedchainedtp / pr
 
 / log rolling
 logroll:enlist[`enabled]!enlist 0b      / redirect output to log files; off unless an app turns it on
+
+/ query logging, as TorQ's .usage; the tickerplants and compression turn it off
+querylog:`enabled`level`logtomemory`logtodisk`dir`localtime`ignorelist`flushtime`flushinterval!(1b;3;1b;1b;"logs";0b;`upd`.u.upd;86400;1800)

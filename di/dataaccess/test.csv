@@ -213,3 +213,15 @@ true,0,0,q,1=count keys reqs[],1,,requests table is still keyed after a purge
 run,0,0,q,.m.di.0dataaccess.cp:{.z.p},1,,restore the real clock
 run,0,0,q,".[da.execquery;(""select from t"";""p""$2000.01.01;""p""$2000.01.02;first;();0Wn;0b);{}]",1,,submit another query after the purge
 true,0,0,q,0<count select from reqs[] where not null returntime,1,,post-purge query completed - table was not bricked
+
+comment,,,,,,,"the roll: di.eodtime injected, rolling at 03:12 gmt, so partition D holds D+03:12 to D+1+03:12"
+before,0,0,q,eo:use`di.eodtime,1,,load di.eodtime
+run,0,0,q,"eo.init`rolltimezone`datatimezone`rolltimeoffset`log!(`GMT;`GMT;0D03:12;mocklog)",1,,init it rolling at 03:12 gmt
+fail,0,0,q,"(da`init)[`log`timer`eodtime!(mocklog;mocktimer;3)]",1,,init rejects an eodtime that is not a dict of the two functions
+run,0,0,q,"(da`init)[`log`timer`partitions`eodtime!(mocklog;mocktimer;([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp);`getpartition`getpartitionstart#eo)]",1,,init with the roll
+true,0,0,q,"((within;`date;2026.12.09 2026.12.09);(within;`date;-0W 2026.12.09))~{last .m.di.0dataaccess.buildshardquery[`hdb;`trade;`;()!();x;2026.12.10D02:00;`time;`date]2} each 2026.12.10D00:00 -0Wp",1,,the hdb reads 12.10 00:00 to 02:00 from partition 12.09; an open start keeps `date$
+true,0,0,q,"($;enlist`date;(+;`time;-0D03:12))~.m.di.0dataaccess.buildshardquery[`rdb;`trade;enlist`date;(enlist`cnt)!enlist(`count;`i);2026.12.10D03:12;0Wp;`time;`date][3]`date",1,,the rdb derives date from the time shifted by the roll
+true,0,0,q,"2026.12.09 2026.12.10~exec date from .m.di.0dataaccess.addpc ([]time:2026.12.10D01:00 2026.12.10D04:00;x:1 2)",1,,each row gets its partition: before 03:12 is the previous day
+true,0,0,q,"(2026.12.10D00:00;2026.12.10D23:59:59.999999999)~.m.di.0dataaccess.normtime[;2026.12.10] each 01b",1,,"a date is a calendar day, as TorQ, whatever the roll"
+run,0,0,q,"(da`init)[`log`timer`partitions!(mocklog;mocktimer;([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp))]",1,,init without the roll
+true,0,0,q,"(.m.di.0dataaccess.calendar~.m.di.0dataaccess.eodtime)&(($;enlist`date;`time)~.m.di.0dataaccess.buildshardquery[`rdb;`trade;enlist`date;(enlist`cnt)!enlist(`count;`i);t0;t1;`time;`date][3]`date)",1,,without it the date tree is as before

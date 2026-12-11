@@ -228,6 +228,9 @@ qlresolvedir:{[dir] $["/"=first dir;dir;reqenv[`TORQXAPPHOME],"/",dir]}
 / timer job body - drop in-memory query-log rows older than the configured flushtime
 flushquerylog:{[] ((use`di.querylog)`flushusage)[.z.m.qlflushtime];}
 
+/ timer job body - start the day's disk log
+rollquerylog:{[] ((use`di.querylog)`rolllog)[];}
+
 initquerylog:{[config;deps]
   sect:$[`querylog in key config;config`querylog;()!()];
   if[not $[`enabled in key sect;`boolean$sect`enabled;0b];:()];
@@ -236,7 +239,7 @@ initquerylog:{[config;deps]
   opt:{[s;k;d] $[k in key s;s k;d]}[sect];
   cfg:`logtomemory`logtodisk`level`localtime`ignore`ignorelist!(
     `boolean$opt[`logtomemory;1b];
-    `boolean$opt[`logtodisk;0b];
+    `boolean$opt[`logtodisk;1b];
     "j"$opt[`level;3];
     `boolean$opt[`localtime;0b];
     1b;
@@ -251,6 +254,10 @@ initquerylog:{[config;deps]
   if[ft>0;
     .z.m.qlflushtime:ft*0D00:00:01;
     (deps[`timer][`addjob])[`querylogflush;flushquerylog;();0D00:00:01*"j"$opt[`flushinterval;1800];3h;()!()]];
+  / roll the disk log daily at midnight, UTC or local as the file names are dated
+  if[cfg`logtodisk;
+    nxt:$[cfg`localtime;.z.p+(`timestamp$1+.z.D)-.z.P;`timestamp$1+.z.d];
+    (deps[`timer][`addjob])[`querylogroll;rollquerylog;();1D;1h;(enlist`startattime)!enlist nxt]];
   msg:"query logging on (level ",(string cfg`level),", memory=",(string cfg`logtomemory),", disk=",(string cfg`logtodisk),")";
   deps[`log][`info][`torq;msg," - di.querylog wraps .z.* directly; see torq.md Query logging"];
   }

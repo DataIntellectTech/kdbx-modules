@@ -250,13 +250,24 @@ status_one() {
   if command -v tmux >/dev/null 2>&1; then
     panepid=$(tmux list-panes -t "$(session_name "$procname")" -F '#{pane_pid}' 2>/dev/null | head -1)
   fi
+  local state="down"
   if [ -n "$pid" ]; then
-    [ -n "$panepid" ] && [ "$pid" = "$panepid" ] && tmuxtag=" (tmux)"
-    printf "%-15s %-10s up    pid=%s%s\n" "$procname" "$PROCTYPE" "$pid" "$tmuxtag"
+    state="up"
+    [ -n "$panepid" ] && [ "$pid" = "$panepid" ] && tmuxtag="(tmux)"
   else
-    [ -n "$panepid" ] && tmuxtag=" (tmux session lingering)"
-    printf "%-15s %-10s down%s\n" "$procname" "$PROCTYPE" "$tmuxtag"
+    [ -n "$panepid" ] && tmuxtag="(tmux session lingering)"
   fi
+  # pgrep can match more than one process; list them on one row
+  pid="${pid//$'\n'/,}"
+  printf "%-${NAMEW}s  %-${TYPEW}s  %-6s  %-8s  %-6s  %s\n" "$procname" "$PROCTYPE" "$state" "${pid:--}" "${PORT:--}" "$tmuxtag"
+}
+
+status_header() {
+  # sets NAMEW/TYPEW to the longest procname/proctype in process.csv and prints the column header
+  read -r NAMEW TYPEW < <(awk -F, 'NR==1{for(i=1;i<=NF;i++){if($i=="procname")n=i;if($i=="proctype")t=i};next}
+    {if(length($n)>nw)nw=length($n);if(length($t)>tw)tw=length($t)}
+    END{print (nw>7?nw:7),(tw>8?tw:8)}' "$CSVPATH")
+  printf "%-${NAMEW}s  %-${TYPEW}s  %-6s  %-8s  %-6s  %s\n" "PROCESS" "PROCTYPE" "STATUS" "PID" "PORT" ""
 }
 
 list_tmux_sessions() {
@@ -318,7 +329,8 @@ usage: torqx.sh {start|stop|restart|status|attach|export-systemd} [procname|all]
                                        other flags, e.g. q's -t timer, are passed to the process
   stop [procname|all]                 stop one or all (also cleans up any tmux session)
   restart [procname|all] [--tmux] ... stop then start
-  status [procname|all]               show up/down (tags tmux-managed procs), no args means all
+  status [procname|all]               table of process, proctype, up/down, pid and port
+                                       (tags tmux-managed procs), no args means all
   attach [procname]                    attach to a process's tmux session; no arg lists sessions
   export-systemd [procname|all]       write systemd --user unit file(s) to
                                        \$TORQXAPPHOME/systemd/, no args means all
@@ -382,7 +394,7 @@ case "$cmd" in
   start)          foreachtarget start_one "$target" "${args[@]}" ;;
   stop)           foreachtarget stop_one "$target" ;;
   restart)        foreachtarget stop_one "$target"; sleep 1; foreachtarget start_one "$target" "${args[@]}" ;;
-  status)         foreachtarget status_one "$target" ;;
+  status)         status_header; foreachtarget status_one "$target" ;;
   attach)         attach_cmd "$target" ;;
   export-systemd) foreachtarget export_one "$target"; print_export_instructions "$target" ;;
   *)              usage ;;

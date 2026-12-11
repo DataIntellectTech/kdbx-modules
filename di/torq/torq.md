@@ -354,6 +354,8 @@ evals its start line: quotes group words and `${VARS}` expand, e.g. `-schemafile
 An unquoted `${VAR}` holding a space splits into two words, so quote one that might: `"${TORQXAPPHOME}/x"`.
 They come before any arguments given to `torqx.sh` itself, so don't give the same flag in both, and
 `export-systemd` writes them into the unit.
+`torqx.sh status` prints a table of each row's process, proctype, up/down, pid and port, as TorQ's
+`torq.sh summary` does.
 
 An init error is logged with its stack trace and the process exits 3. To stop at the error instead, with a
 `q))` prompt at the failing line, run the launcher as a script with `-stoponerror`:

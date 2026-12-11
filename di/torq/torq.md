@@ -364,7 +364,8 @@ command above and keeps the trap (exit 3).
 ### Dev mode (tmux)
 
 `torqx.sh start` normally launches each process as a background `nohup` process
-redirecting to a logfile. Passing `--tmux` instead runs each process inside a
+redirecting to a logfile. The q binary is `$QCMD` from `setenv.sh`, or `q` when it is unset,
+as in TorQ's `torq.sh`. Passing `--tmux` instead runs each process inside a
 detached, **attachable tmux session** - one session per process, named
 `<TORQXSTACKID>-<procname>` (e.g. `torqx-poc-rdb1`) - so a developer can attach to a
 live `q)` console for any process:

@@ -115,7 +115,7 @@ addoptions:{[servertype;ts;pc;req;tree]
   ff:rdbdate[pc;e pc];
   w:raze filterconds'[e each key req`filters;value req`filters];
   w,:ff each req`freeformwhere;
-  m:(e req`instrumentcolumn)~/:w[;1];
+  m:(e req`instrumentcolumn)~/:{$[(not)~first x;x[1;1];x 1]} each w;
   n:-1+count tree 2;
   tree[2]:(n#tree 2),(w where m),(n _ tree 2),w where not m;
   if[count req`by;tree[3]:req[`by]!byentry[e;ff;req] each req`by];

@@ -86,8 +86,13 @@ wdb within `connecttimeoutms` fails `init`.
 
 - **Registering with the wdb** (`` .servers.registerfromdiscovery ``). The wdb finds the idb
   through `process.csv` and `idbtypes`, like any other peer.
-- **`.proc.getattributes`**, for gateway routing. `di.torq.proc.gateway` has no attribute
-  reporting for any backend yet.
+- **`.proc.getattributes`**, for gateway routing. di.torq.proc.gateway routes by attributes, but
+  the idb deliberately advertises no `partition`: it holds only the part of today the wdb has written,
+  so it overlaps the rdb's day. Advertising it would tie with the rdb in the gateway's
+  `buildpartitions`, where the idb sorts first and would take today, so getdata would read part of the
+  day; and di.dataaccess treats only `hdb` as having a date column on disk. It must not advertise
+  `partition` without changing both. TorQ's idb does advertise its current partition; its gateway still
+  reads today from the rdb only because the rdb, connected first, wins the tie.
 - **A root `reload`.** The sort process calls `.idb.intradayreload[]` by name.
 
 ## Testing

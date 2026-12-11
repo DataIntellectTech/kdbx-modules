@@ -372,6 +372,7 @@ exactly this reason.
 | `.api` introspection | `.api.varnames` / `.api.allns` | private equivalents (see above) |
 | Own state, seen by `lamq` | `.pm.*` is a root namespace, so it is refused | `.m.di.0permissions.*` is below the scan, so a lambda reads it |
 | `xqu` | defined, never called, identical to `isq` | dropped |
+| A lone dict or keyed table argument | any lone dict is taken as named params, so a keyed table or a non-symbol-keyed dict signals `'type` | only a symbol-keyed dict is named params; anything else is the function's one argument |
 
 Not ported: `controlaccess.q` (a separate, mutually exclusive csv-based model — TorQ's
 `permissions.q` exits if it is active) and `writeaccess.q` as a whole (its read-only mode is the

@@ -11,7 +11,93 @@ opt:{[config;k;dflt] $[k in key config;config k;dflt]};
 / timers, connections and root names are set up once
 registered:0b;
 
+/ the [anycache] keys every process needs, shared with the getter
+required:`cachename`asyncprocessname`cacherootdir`componentcaches;
+
+/ a symbol or a string as a string
+asstring:{[x] $[-11h=type x;string x;x]};
+
+/ 1b if d is a dict holding every key in k
+hasall:{[d;k] $[99h=type d;all k in key d;0b]};
+
+/ di.eodtime init dict: timezones as symbols, rolltimeoffset as a timespan
+eoddeps:{[config;logdep]
+  if[`eodtime in key config;logdep[`warn][`init;"[eodtime] section ignored: set rolltimezone, datatimezone and rolltimeoffset at the top level"]];
+  d:()!();
+  if[`rolltimezone in key config;d:d,enlist[`rolltimezone]!enlist assym config`rolltimezone];
+  if[`datatimezone in key config;d:d,enlist[`datatimezone]!enlist assym config`datatimezone];
+  if[`rolltimeoffset in key config;d:d,enlist[`rolltimeoffset]!enlist named[`rolltimeoffset;astimespan`second;config`rolltimeoffset]];
+  / log first, then the eodtime keys
+  (enlist[`log]!enlist logdep),d
+  };
+
 init:{[config;deps]
-  / the full init is built in later commits
-  '"di.torq.proc.setter: init is not implemented yet";
+  / config - the settings dict di.torq passes: top-level tunables (defaults in di/torq/settings/setter.q) and the [anycache] section
+  /   procname (symbol) - this process's name, as written in the cache folders
+  /   anycache (dict) - shared with the getter:
+  /     cachename         (string or symbol) - name of the cache; static builds live under <cacherootdir>/<cachename>
+  /     asyncprocessname  (string or symbol) - prefix of the folders that hold cache requests
+  /     cacherootdir      (string or symbol) - root folder of the caches; a relative path resolves under TORQXDATAHOME
+  /     componentcaches   (dict)             - component cache name -> its settings
+  /   mode              (string) - "request" builds a cache when a request is written; anything else is static, built on a timer
+  /   interval          (timespan) - time between static builds; required in static mode, no default
+  /   cachestokeep      (long) - builds to keep on disk; maxrows (long) - most rows a query may return from each server
+  /   maxresultmb       (number) - most MB a query may return; flushhours (number) - hours a build is kept before the flush deletes it
+  /   querytimeout      (timespan) - longest a query may take; maxdatespan (long) - most days a request query may cover
+  /   rolltimezone, datatimezone, rolltimeoffset - optional, passed to di.eodtime
+  / deps - log, timer and servers function dicts, as injected by di.torq
+  /   `log: `info`warn`error!(...) - see di.util.log
+  /   `timer: needs `addjob - see di.timer
+  /   `servers: needs `startup`gethandlebytype - see di.torq.servers
+  if[not 99h=type deps;'"di.torq.proc.setter: deps must be a dict with `log`timer`servers keys"];
+  if[not `log in key deps;'"di.torq.proc.setter: log dependency is required - see di.util.log"];
+  if[not `timer in key deps;'"di.torq.proc.setter: timer dependency is required - see di.timer"];
+  if[not `servers in key deps;'"di.torq.proc.setter: servers dependency is required - see di.torq.servers"];
+  if[not hasall[deps`log;`info`warn`error];'"di.torq.proc.setter: log dict must have `info`warn`error keys - see di.util.log"];
+  if[not hasall[deps`timer;enlist`addjob];'"di.torq.proc.setter: timer dict must have an `addjob key - see di.timer"];
+  if[not hasall[deps`servers;`startup`gethandlebytype];
+    '"di.torq.proc.setter: servers dict must have `startup`gethandlebytype keys - see di.torq.servers"];
+  if[registered;:deps[`log][`info][`init;"already initialised"]];
+  if[not 99h=type config;'"di.torq.proc.setter: config must be a dict with an anycache section"];
+  if[not `anycache in key config;'"di.torq.proc.setter: config must have an anycache section"];
+  section:config`anycache;
+  if[not 99h=type section;'"di.torq.proc.setter: the anycache section must be a dict"];
+  missing:required except key section;
+  if[count missing;'"di.torq.proc.setter: the anycache section is missing key(s): ",", " sv string missing];
+  if[not 99h=type section`componentcaches;'"di.torq.proc.setter: componentcaches must be a dict keyed on component cache name"];
+  isreq:"request"~opt[config;`mode;"static"];
+  if[(not isreq) and not `interval in key config;
+    '"di.torq.proc.setter: interval is required in static mode - set interval in the app's settings"];
+  / convert everything before storing any of it, so a bad value leaves the module untouched
+  / defaults match di/torq/settings/setter.q
+  cn:asstring section`cachename;
+  ap:asstring section`asyncprocessname;
+  rd:(cfg`resolvedir)[(cfg`datahome)[];section`cacherootdir];
+  keep:named[`cachestokeep;aslong;opt[config;`cachestokeep;3]];
+  rows:named[`maxrows;aslong;opt[config;`maxrows;10000000]];
+  span:named[`maxdatespan;aslong;opt[config;`maxdatespan;7]];
+  tmo:named[`querytimeout;astimespan`second;opt[config;`querytimeout;0D00:01:00]];
+  ivl:$[isreq;0Nn;named[`interval;astimespan`second;config`interval]];
+  .z.m.cachename:cn;
+  .z.m.asyncprocessname:ap;
+  .z.m.cacherootdir:rd;
+  .z.m.componentcaches:section`componentcaches;
+  .z.m.procname:config`procname;
+  .z.m.isrequest:isreq;
+  .z.m.cachestokeep:keep;
+  .z.m.maxrows:rows;
+  .z.m.maxdatespan:span;
+  .z.m.querytimeout:tmo;
+  / left uncast, as TorQ does
+  .z.m.maxresultmb:opt[config;`maxresultmb;1024];
+  .z.m.flushhours:opt[config;`flushhours;24];
+  .z.m.interval:ivl;
+  .z.m.log:deps`log;
+  .z.m.timer:deps`timer;
+  .z.m.servers:deps`servers;
+  .z.m.os:use`di.os;
+  .z.m.eod:use`di.eodtime;
+  (.z.m.eod`init)[eoddeps[config;deps`log]];
+  / set last, so a failed init registers nothing; the timers, connections and root names follow in a later commit
+  .z.m.registered:1b;
   };

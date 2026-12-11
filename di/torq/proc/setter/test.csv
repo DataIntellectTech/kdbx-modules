@@ -5,6 +5,65 @@ comment,0,0,q,,1,,exports and version
 true,0,0,q,`init`version~key setter,1,,export holds init and version only for now
 true,0,0,q,(first read0 `:di/torq/proc/setter/VERSION)~setter`version,1,,version is read from VERSION
 true,0,0,q,not mpriv`registered,1,,nothing is registered until init has run
+comment,0,0,q,,1,,dependency checks
+true,0,0,q,"initerr[basecfg[];();""*deps must be a dict*""]",1,,init with deps that are not a dict says so
+true,0,0,q,"initerr[basecfg[];without`log;""*log dependency is required*""]",1,,init without a log dependency says so
+true,0,0,q,"initerr[basecfg[];without`timer;""*timer dependency is required*""]",1,,init without a timer dependency says so
+true,0,0,q,"initerr[basecfg[];without`servers;""*servers dependency is required*""]",1,,init without a servers dependency says so
+true,0,0,q,"initerr[basecfg[];@[mockdeps[];`log;{[l] `info`warn#l}];""*log dict must have*""]",1,,init with a log dict missing error says so
+true,0,0,q,"initerr[basecfg[];@[mockdeps[];`log;{[l] 5}];""*log dict must have*""]",1,,init with a log that is not a dict says so
+true,0,0,q,"initerr[basecfg[];@[mockdeps[];`timer;{[t] ()!()}];""*timer dict must have an `addjob key*""]",1,,init with a timer without addjob says so
+true,0,0,q,"initerr[basecfg[];@[mockdeps[];`servers;{[s] enlist[`startup]!enlist s`startup}];""*servers dict must have*""]",1,,init with servers without gethandlebytype says so
+true,0,0,q,not mpriv`registered,1,,failed deps checks register nothing
+comment,0,0,q,,1,,config checks
+true,0,0,q,"initerr[();mockdeps[];""*config must be a dict*""]",1,,init with a config that is not a dict says so
+true,0,0,q,"initerr[`procname`interval!(`setter1;""0D00:30:00"");mockdeps[];""*config must have an anycache section*""]",1,,init without an anycache section says so
+true,0,0,q,"initerr[withsection 5;mockdeps[];""*section must be a dict*""]",1,,init with an anycache section that is not a dict says so
+true,0,0,q,missingerr`cachename,1,,init names a missing cachename
+true,0,0,q,missingerr`asyncprocessname,1,,init names a missing asyncprocessname
+true,0,0,q,missingerr`cacherootdir,1,,init names a missing cacherootdir
+true,0,0,q,missingerr`componentcaches,1,,init names a missing componentcaches
+true,0,0,q,"initerr[withsection ()!();mockdeps[];""*missing key(s): cachename, asyncprocessname, cacherootdir, componentcaches*""]",1,,init names every missing key at once
+true,0,0,q,"initerr[withsection @[SECTION;`componentcaches;:;5];mockdeps[];""*componentcaches must be a dict*""]",1,,init with componentcaches that is not a dict says so
+true,0,0,q,"initerr[`interval _ basecfg[];mockdeps[];""*interval is required in static mode*""]",1,,static mode needs an interval
+true,0,0,q,"initerr[(`interval _ basecfg[]),enlist[`mode]!enlist ""weird"";mockdeps[];""*interval is required*""]",1,,a mode other than request is static and needs an interval
+true,0,0,q,"initerr[basecfg[],enlist[`cachestokeep]!enlist ""abc"";mockdeps[];""*setting cachestokeep*""]",1,,a setting that cannot be read is named
+true,0,0,q,not mpriv`registered,1,,failed config checks register nothing
+true,0,0,q,not `cachename in key `.m.di.0torq.0proc.0setter,1,,a bad value stored nothing
+fail,0,0,q,"setter[`init][();mockdeps[]]",1,,init with a bad config signals an error
+comment,0,0,q,,1,,init
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"setter[`init][basecfg[];mockdeps[]]",1,,init with the fixture config
+true,0,0,q,mpriv`registered,1,,init registers
+true,0,0,q,"(""myfirstcache"";""asynccache"";CACHEROOT;`setter1;0b)~mpriv each `cachename`asyncprocessname`cacherootdir`procname`isrequest",1,,init stores the section as strings and leaves an absolute cacherootdir unchanged
+true,0,0,q,(key SECTION`componentcaches)~key mpriv`componentcaches,1,,init stores the component caches
+true,0,0,q,"(3;10000000;7;0D00:01:00;1024;24;0D00:30:00)~mpriv each `cachestokeep`maxrows`maxdatespan`querytimeout`maxresultmb`flushhours`interval",1,,unset settings take TorQ's defaults
+true,0,0,q,"-7 -7 -7 -16 -7 -7 -16h~type each mpriv each `cachestokeep`maxrows`maxdatespan`querytimeout`maxresultmb`flushhours`interval",1,,the settings have the types the later code expects
+true,0,0,q,"(`info`warn`error;enlist`addjob;`startup`gethandlebytype)~key each mpriv each `log`timer`servers",1,,init stores the injected deps
+true,0,0,q,`getday in key mpriv`eod,1,,init loads di.eodtime with getday
+true,0,0,q,"2026.01.01~(mpriv[`eod]`getday)[2026.01.01D12:00:00]",1,,di.eodtime is initialised with the default GMT roll
+true,0,0,q,all `deldir`iswindows`topath in key mpriv`os,1,,init loads di.os
+comment,0,0,q,,1,,init again
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"setter[`init][basecfg[];mockdeps[]]",1,,init again
+true,0,0,q,"logged[`info;""already initialised""]",1,,a second init says so
+true,0,0,q,"not initerr[();mockdeps[];""*""]",1,,a second init returns before it reads the config
+comment,0,0,q,,1,,configured values
+run,0,0,q,"reinit basecfg[],`cachestokeep`maxrows`maxdatespan`querytimeout`interval`maxresultmb`flushhours!(""5"";""100"";2i;90;600;""10"";0.5)",1,,init with text and number settings
+true,0,0,q,"(5;100;2;0D00:01:30;0D00:10;""10"";0.5)~mpriv each `cachestokeep`maxrows`maxdatespan`querytimeout`interval`maxresultmb`flushhours",1,,whole numbers are cast and bare timespans count in seconds; maxresultmb and flushhours are left as given
+run,0,0,q,"reinit withsection @[SECTION;`cacherootdir;:;""cachedir""]",1,,init with a relative cacherootdir
+true,0,0,q,"(mpriv`cacherootdir)like ""*/cachedir""",1,,a relative cacherootdir is resolved
+run,0,0,q,"reinit withsection @[SECTION;`cachename`asyncprocessname;:;`symname`asyncsym]",1,,init with symbols for the names
+true,0,0,q,"(""symname"";""asyncsym"")~mpriv each `cachename`asyncprocessname",1,,symbol names are stored as strings
+run,0,0,q,"reinit (`interval _ basecfg[]),enlist[`mode]!enlist ""request""",1,,init in request mode without an interval
+true,0,0,q,mpriv`isrequest,1,,request mode is recorded
+true,0,0,q,null mpriv`interval,1,,request mode has no interval
+comment,0,0,q,,1,,eodtime settings
+true,0,0,q,"`log`rolltimezone`rolltimeoffset~key mpriv[`eoddeps][`rolltimezone`rolltimeoffset!(""Europe/London"";""0D17:00:00"");mocklog[]]",1,,eoddeps passes the log and the eodtime keys that are set
+true,0,0,q,"(`rolltimezone`rolltimeoffset!(`$""Europe/London"";0D17:00))~1_ mpriv[`eoddeps][`rolltimezone`rolltimeoffset!(""Europe/London"";""0D17:00:00"");mocklog[]]",1,,eoddeps converts the timezone to a symbol and the offset to a timespan
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"mpriv[`eoddeps][enlist[`eodtime]!enlist 1;mocklog[]]",1,,eoddeps with an eodtime section
+true,0,0,q,"logged[`warn;""*eodtime] section ignored*""]",1,,an eodtime section is ignored with a warning
 comment,0,0,q,,1,,shipped defaults
-true,0,0,q,"(`mode`cachestokeep`maxresultmb`maxrows`querytimeout`maxdatespan`flushhours`connections`startupdeps`startupdepsleep`startupdepcycles!(""static"";3;1024;10000000;0D00:01:00;7;24;`gateway`rdb;`gateway;1;3))~shippeddefaults[]",1,,the settings file holds exactly these keys with TorQ's default values
+true,0,0,q,"(`mode`cachestokeep`maxresultmb`maxrows`querytimeout`maxdatespan`flushhours`connections`startupdeps`startupdepsleep`startupdepcycles!(""static"";3;1024;10000000;0D00:01:00;7;24;`gateway`rdb;`gateway;1;3))~shippeddefaults[]",1,,the settings file declares every tunable with TorQ's defaults
 true,0,0,q,not `interval in key shippeddefaults[],1,,the settings file has no interval default because it is required in static mode

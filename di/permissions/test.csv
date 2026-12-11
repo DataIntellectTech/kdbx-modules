@@ -50,6 +50,16 @@ run,0,0,q,buildvirtual[],1,,vtrade is trade with an enforced where clause
 true,0,0,q,"chk[`bob;""select from vtrade""]",1,,a granted virtual table is readable
 true,0,0,q,1=count pm[`requ][`bob;"select from vtrade"],1,,the enforced where clause subsets the real table
 
+comment,0,0,q,,1,,--- a single table or dict argument: only a symbol-keyed dict is named params ---
+run,0,0,q,buildfunctions[],1,,onearg[t] and twoargs[a;b] at root with reader grants checking their params
+true,0,0,q,"pm[`allowed][`alice;(`onearg;keyedtab[])]",1,,a keyed table argument is checked (it signalled 'type)
+true,0,0,q,"pm[`allowed][`alice;(`onearg;2026.12.09 2026.12.10!1 2)]",1,,a date-keyed dict argument is checked (it signalled 'type)
+true,0,0,q,"pm[`allowed][`alice;(`onearg;0!keyedtab[])]",1,,an unkeyed table argument is still checked
+true,0,0,q,"pm[`allowed][`bob;(`onearg;keyedtab[])]",1,,a keyed table reaches the paramcheck under its parameter name
+true,0,0,q,"pm[`allowed][`bob;(`twoargs;`a`b!1 2)]",1,,a symbol-keyed dict is still taken as named params
+true,0,0,q,"not pm[`allowed][`bob;(`twoargs;`a`b!2 2)]",1,,and its named params are still checked
+run,0,0,q,teardownfunctions[],1,,drop the root functions
+
 comment,0,0,q,--- authentication ---,1,,
 true,0,0,q,"1b~pm[`login][`alice;""secret""]",1,,a correct md5 password authenticates
 true,0,0,q,"0b~pm[`login][`alice;""wrong""]",1,,an incorrect password is refused

@@ -176,4 +176,14 @@ prunesby:{[ti;c] :$[movable[ti;c];$[iscompound c;0b;((c 1)~ti`partition)&any nor
 / a bounding partition constraint first, so the constraint that leads is the one to test
 prunes:{[ti;cons] :$[null ti`partition;1b;0=count cons;0b;prunesby[ti] first cons];};
 
-export:([normop;movable;place;prunes;prunesby;guardvalues]);
+/ is c a comparison of the partition column with a literal, so it selects whole partitions?
+partfixed:{[ti;c]
+  if[null ti`partition;:0b];
+  if[not movable[ti;c];:0b];
+  if[iscompound c;:0b];
+  if[not (c 1)~ti`partition;:0b];
+  if[not any normop[first c]~/:sortops,enlist fns.resolve`$"<>";:0b];
+  :first literal c 2;
+  };
+
+export:([place;prunes;prunesby;partfixed;guardvalues]);

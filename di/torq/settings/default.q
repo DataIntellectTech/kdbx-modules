@@ -1,4 +1,4 @@
-/ built-in framework defaults: the timer, servers, subscriptions, clienttracking, heartbeat, logmsg, logroll and querylog settings
+/ built-in framework defaults: the timer, servers, subscriptions, clienttracking, heartbeat, logmsg, logroll, querylog and roll settings
 
 / discovery - off unless the app turns it on
 discoveryregister:0b                / register with the discovery service
@@ -55,6 +55,11 @@ heartbeatexcludetypes:`tickerplant`chainedtp`segmentedtp`segmentedchainedtp / pr
 
 / log messages
 logmsglevels:`warn`error                / levels published as the logmsg table, for the monitor; any of info, warn, error
+
+/ end of day roll - TorQ's .eodtime settings, read by the tickerplant, segmentedtp and gateway
+rolltimezone:`GMT                       / timezone the tickerplants roll in
+datatimezone:`GMT                       / timezone the tickerplants stamp data in
+rolltimeoffset:0D00:00                  / roll time after midnight in rolltimezone
 
 / log rolling
 logroll:enlist[`enabled]!enlist 0b      / redirect output to log files; off unless an app turns it on

@@ -178,6 +178,7 @@ true,0,0,q,"(chk dq,enlist[`freeformwhere]!enlist""a=("") like ""Parameter:freef
 true,0,0,q,"(chk dq,enlist[`freeformwhere]!enlist""price+1"") like ""price+1 contains operators which can not be accepted*""",1,,19: freeformwhere operators are allowed
 true,0,0,q,"(chk dq,enlist[`freeformby]!enlist""`s!`sym"") like ""Freeformby parameter must not be entered as dictionary*""",1,,19: freeformby is not a dictionary
 true,0,0,q,"(chk dq,enlist[`freeformwhere]!enlist""price>system\""ls\"""") like ""Parameter:freeformwhere uses .,*""",1,,20: freeformwhere cannot call system
+true,0,0,q,"(chk dq,enlist[`freeformcolumn]!enlist""a:(first (system;\""\"")) \""ls\"""") like ""Parameter:freeformcolumn uses .,*""",1,,a function anywhere in the tree is checked, not only a call's head
 true,0,0,q,"""Parameter:freeformcolumn reads .secret.pw, which is not allowed. Only columns, .z.d and .z.p can be named""~chk dq,enlist[`freeformcolumn]!enlist""sym,x:.secret.pw""",1,,20: a free-form string cannot read a global
 true,0,0,q,"()~chk dq,enlist[`freeformwhere]!enlist""date=.z.d""",1,,20: but .z.d and .z.p can be named
 true,0,0,q,"""Parameter:aggregations cannot be used in conjunction with parameter(s):freeformcolumn""~chk dq,`aggregations`freeformcolumn!((`cnt;`count;`i);""sym"")",1,,8: not both freeformcolumn and aggregations

@@ -338,13 +338,15 @@ checkffwhere:{[s;conds]
   };
 
 checkfns:{[k;t]
-  / a free-form tree calls only allowed functions and names no global other than .z.d and .z.p: a dotted name is not a column
+  / a free-form tree holds only allowed functions, wherever they sit, and names no global other than .z.d and .z.p:
+  / a dotted name is not a column
   if[$[-11h=type t;("."=first string t) and not t in `.z.d`.z.p;0b];
     '"Parameter:",string[k]," reads ",string[t],", which is not allowed. Only columns, .z.d and .z.p can be named"];
+  if[(100h<=type t) and not any t~/:freeformfns;
+    '"Parameter:",string[k]," uses ",(-3!t),", which is not allowed. Allowed: ",fmt freeformnames];
   if[0h<>type t;:()];
-  f:first t;
-  if[(-11h=type f) or (100h<=type f) and not any f~/:freeformfns;
-    '"Parameter:",string[k]," uses ",(-3!f),", which is not allowed. Allowed: ",fmt freeformnames];
+  if[-11h=type first t;
+    '"Parameter:",string[k]," uses ",string[first t],", which is not allowed. Allowed: ",fmt freeformnames];
   checkfns[k] each t;
   };
 

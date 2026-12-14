@@ -143,7 +143,7 @@ start_one() {
   echo "starting $procname ($PROCTYPE)... log: $logfile"
   QINIT="$TORQXBIN/torqx_init.q" nohup $QCMD \
     -torqxstackid "$TORQXSTACKID" -proctype "$PROCTYPE" -procname "$procname" \
-    $portarg "$@" > "$logfile" 2>&1 &
+    $portarg "$@" >> "$logfile" 2>&1 &
   disown
 }
 

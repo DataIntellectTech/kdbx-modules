@@ -1,4 +1,4 @@
-/ fixture helpers for test.csv, loaded from the repo root; init runs once per process, so run in its own q session
+/ mock dependencies and fixture helpers for test.csv, loaded from the repo root; init runs once per process, so run in its own q session
 
 / a private module function or variable, for white-box tests
 mpriv:{[f] get ` sv `.m.di.0torq.0proc.0setter,f};
@@ -296,5 +296,5 @@ bigmb:{[] string (-22!BIGTBL,BIGTBL)%1024*1024};
 / the settings read as numbers or timespans, and the names stored as strings
 SETKEYS:`cachestokeep`maxrows`maxdatespan`querytimeout`maxresultmb`flushhours`interval;
 NAMEKEYS:`cachename`asyncprocessname`cacherootdir`procname`isrequest;
-SHIPPEDDEFAULTS:`mode`cachestokeep`maxresultmb`maxrows`querytimeout`maxdatespan`flushhours`connections`startupdeps`startupdepsleep`startupdepcycles!
+EXPECTEDDEFAULTS:`mode`cachestokeep`maxresultmb`maxrows`querytimeout`maxdatespan`flushhours`connections`startupdeps`startupdepsleep`startupdepcycles!
   ("static";3;1024;10000000;0D00:01:00;7;24;`gateway`rdb;`gateway;1;3);

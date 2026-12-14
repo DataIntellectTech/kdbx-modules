@@ -99,7 +99,6 @@ true,0,0,q,"@[{mpriv[`getcache]`cache1;0b};::;{[e] e~""no completed cache build 
 run,0,0,q,"reinit withsection @[SECTION;`cachename;:;""nocache""]",1,,init on a cache with no folder
 true,0,0,q,"all (0=count builds[];null mpriv[`latestcache][])",1,,no builds are listed and latestcache is null
 fail,0,0,q,"mpriv[`getcache]`cache1",1,,getcache signals an error
-after,0,0,q,teardown[],1,,remove the fixture files
 comment,0,0,q,,1,,date filters with the default maxdatespan of 7
 run,0,0,q,"reinit basecfg[]",1,,init with the default maxdatespan of 7
 true,0,0,q,"all (mpriv[`isdatefilter][(within;`date;(enlist;2026.11.03;2026.11.04))];mpriv[`isdatefilter][(=;`date;2026.11.03)])",1,,within and equals constraints on date are date filters
@@ -245,7 +244,6 @@ true,0,0,q,"all (0b~ok;not `data in key cp;gwfailed[""cache1"";""result is * MB,
 run,0,0,q,"lim:1.5*(-22!BIGTBL)%1024*1024; reinit (withcomp[""rdb,hdb"";""select from big""]),enlist[`maxresultmb]!enlist lim; build1[]",1,,two big results that are over the limit once joined
 true,0,0,q,"all (0b~ok;not `data in key cp)",1,,the joined results are not built and no data is saved
 true,0,0,q,"logged[`error;""result for component cache cache1 is "",bigmb[],"" MB, over the maxresultmb of "",(string lim),"", not saving""]",1,,the joined size is logged with the limit
-after,0,0,q,peerdown[],1,,stop the gateway peer
 comment,0,0,q,,1,,unfinishedcaches
 run,0,0,q,reinit goodcomps[]; clearroot[]; old:agebuild[0D00:10;enlist`cache1],1,,init with two component caches and a build with cache1 done
 true,0,0,q,"(enlist ` sv old,`cache2)~mpriv[`unfinishedcaches] old",1,,only cache2 is unfinished
@@ -290,5 +288,6 @@ true,0,0,q,"all (hascomps[b;`cache1`cache2];ended b)",1,,each component cache ha
 true,0,0,q,"all (rdbrows[]~get ` sv b,`cache1`data;hdbrows[]~get ` sv b,`cache2`data)",1,,cache1 comes from the rdb with the date filter dropped and cache2 from the hdb with it kept
 true,0,0,q,"all (not `myfirstcache in key CACHEFOLDER;1=count (key CACHEFOLDER) where (key CACHEFOLDER) like ""asynccache_*"")",1,,request mode makes no link and the cache request is kept
 comment,0,0,q,,1,,shipped defaults
-true,0,0,q,SHIPPEDDEFAULTS~shippeddefaults[],1,,the settings file declares every tunable with TorQ's defaults
+true,0,0,q,EXPECTEDDEFAULTS~shippeddefaults[],1,,the settings file declares every tunable with TorQ's defaults
 true,0,0,q,not `interval in key shippeddefaults[],1,,the settings file has no interval default because it is required in static mode
+after,0,0,q,teardown[];peerdown[],1,,remove the fixture files and stop the gateway peer

@@ -272,6 +272,8 @@ checkcond:{[cond]
   if[n and not (not)~first cond;'"Filters parameter values containing three elements must have the first element being the not keyword"];
   op:cond n;
   v:last cond;
+  / a value is data: a general list or function in the tree would be called on the backend
+  if[(0h=type v) or 100h<=type v;'"Filter values must be atoms or vectors"];
   if[not op in allowedops;'"Allowed operators are: =, ~, <>, <, >, <=, >=, in, within, like. The last three may be preceeded with 'not' e.g. (not;within;80 100)"];
   if[n and not op in notops;'"The 'not' keyword may only preceed the operators within, in and like."];
   if[(op~(within)) and 2<>count v;'"(not)within statements within the filter parameter must contain exactly two values associated with it"];
@@ -302,6 +304,8 @@ checkaggs:{[a]
     '"unsupported agg fn(s): ",(", " sv string bad),"; supported: ",", " sv string key aggspecs];
   if[count bad:distinct fns where not (count each a[;2])=1+fns in `wavg`vwap;
     '"Incorrect number of input(s) entred for the following aggregations ",fmt bad];
+  / input columns are symbols: a general list in the tree would be called on the backend
+  if[not all (type each a[;2]) in -11 11h;'"Aggregation input columns must be symbols"];
   };
 
 checkorderable:{[o;c;b;a;fc]
@@ -338,16 +342,20 @@ checkffwhere:{[s;conds]
   };
 
 checkfns:{[k;t]
-  / a free-form tree holds only allowed functions, wherever they sit, and names no global other than .z.d and .z.p:
-  / a dotted name is not a column
-  if[$[-11h=type t;("."=first string t) and not t in `.z.d`.z.p;0b];
-    '"Parameter:",string[k]," reads ",string[t],", which is not allowed. Only columns, .z.d and .z.p can be named"];
+  / a free-form tree holds only allowed functions, wherever they sit, calls only through them, and names no global other
+  / than .z.d and .z.p, in a symbol or a symbol list: a dotted name is not a column
+  s:$[type[t] in -11 11h;(),t;`$()];
+  if[count n:s where ("."=first each string s) and not s in `.z.d`.z.p;
+    '"Parameter:",string[k]," reads ",string[first n],", which is not allowed. Only columns, .z.d and .z.p can be named"];
   if[(100h<=type t) and not any t~/:freeformfns;
     '"Parameter:",string[k]," uses ",(-3!t),", which is not allowed. Allowed: ",fmt freeformnames];
   if[0h<>type t;:()];
   if[-11h=type first t;
     '"Parameter:",string[k]," uses ",string[first t],", which is not allowed. Allowed: ",fmt freeformnames];
   checkfns[k] each t;
+  / a call's head is a function, checked above: a symbol or expression there calls whatever it works out to
+  if[(1<count t) and 100h>type f:first t;
+    '"Parameter:",string[k]," uses ",(-3!f),", which is not allowed. Allowed: ",fmt freeformnames];
   };
 
 parseff:{[k;s]

@@ -158,6 +158,7 @@ true,0,0,q,"""Parameter:aggregations cannot be used in conjunction with paramete
 true,0,0,q,"(chk dq,enlist[`aggregations]!enlist(`x;`median;`i)) like ""unsupported agg fn(s): median*""",1,,9: aggregation functions are supported
 true,0,0,q,"""Incorrect number of input(s) entred for the following aggregations vwap""~chk dq,enlist[`aggregations]!enlist(`vw;`vwap;`price)",1,,9: wavg/vwap have a (weight;value) pair
 true,0,0,q,"""Incorrect number of input(s) entred for the following aggregations sum""~chk dq,enlist[`aggregations]!enlist(`x;`sum;`a`b)",1,,9: the other functions have one input column
+true,0,0,q,"""Aggregation input columns must be symbols""~chk dq,enlist[`aggregations]!enlist(`x;`wavg;((`myfn;`size);`price))",1,,9: an input column is a symbol, not a call
 true,0,0,q,"""Filters parameter key must be of type 11h""~chk dq,enlist[`filters]!enlist(1 2)!(1 2)",1,,10: filter keys are symbols
 true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`sym)!enlist 5) like ""Filters parameter values must be paired*""",1,,"11: a condition has 2 items, or 3"
 true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`sym)!enlist(in;in;`a)) like ""Filters parameter values containing three elements*""",1,,11: three items start with not
@@ -165,6 +166,8 @@ true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`sym)!enlist(+;1)) like ""Allo
 true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`sym)!enlist(not;<;1)) like ""The 'not' keyword may only*""",1,,"12: not only comes before in, within or like"
 true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`p)!enlist(within;1 2 3)) like ""(not)within statements*""",1,,13: within has exactly two values
 true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`p)!enlist(=;1 2)) like ""The use of equalities and inequalities*""",1,,13: = ~ <> < > <= >= have one value
+true,0,0,q,"""Filter values must be atoms or vectors""~chk dq,enlist[`filters]!enlist(enlist`p)!enlist(within;(`myfn;1 2))",1,,"13: a filter value is data, not a call"
+true,0,0,q,"""Filter values must be atoms or vectors""~chk dq,enlist[`filters]!enlist(enlist`sym)!enlist(in;(`myfn;1#`a))",1,,13: in in too
 true,0,0,q,"(chk dq,enlist[`ordering]!enlist enlist(5;`p)) like ""Ordering parameter must contain pairs of symbols*""",1,,14: ordering is pairs of symbols
 true,0,0,q,"(chk dq,enlist[`ordering]!enlist(`up;`p)) like ""The first item in each of the ordering*""",1,,14: direction is asc or desc
 true,0,0,q,"""Trying to order by column(s): p that is not defined in the columns argument""~chk dq,`columns`ordering!(`sym;(`desc;`p))",1,,"15: with columns, only those can be ordered"
@@ -181,6 +184,12 @@ true,0,0,q,"(chk dq,enlist[`freeformwhere]!enlist""price>system\""ls\"""") like 
 true,0,0,q,"(chk dq,enlist[`freeformcolumn]!enlist""a:(first (system;\""\"")) \""ls\"""") like ""Parameter:freeformcolumn uses .,*""",1,,a function anywhere in the tree is checked, not only a call's head
 true,0,0,q,"""Parameter:freeformcolumn reads .secret.pw, which is not allowed. Only columns, .z.d and .z.p can be named""~chk dq,enlist[`freeformcolumn]!enlist""sym,x:.secret.pw""",1,,20: a free-form string cannot read a global
 true,0,0,q,"()~chk dq,enlist[`freeformwhere]!enlist""date=.z.d""",1,,20: but .z.d and .z.p can be named
+true,0,0,q,"(chk dq,enlist[`freeformcolumn]!enlist""a:(first `max`min) price"") like ""Parameter:freeformcolumn uses *""",1,,20: a call's head is a function, not an expression
+true,0,0,q,"(chk dq,enlist[`freeformwhere]!enlist""price>(first `max`min) price"") like ""Parameter:freeformwhere uses *""",1,,20: in freeformwhere too
+true,0,0,q,"(chk dq,enlist[`freeformcolumn]!enlist""a:count'[price]"") like ""Parameter:freeformcolumn uses *""",1,,20: an iterator form is refused
+true,0,0,q,"""Parameter:freeformcolumn reads .secret.pw, which is not allowed. Only columns, .z.d and .z.p can be named""~chk dq,enlist[`freeformcolumn]!enlist""x:count `.secret.pw`y""",1,,20: a symbol list cannot name a global
+true,0,0,q,"()~chk dq,enlist[`freeformcolumn]!enlist""s:`int$size,x:5 xbar price""",1,,20: casts and xbar are calls to allowed functions
+true,0,0,q,"()~chk dq,enlist[`freeformwhere]!enlist""sym in `a`b""",1,,20: a symbol list constant is allowed
 true,0,0,q,"""Parameter:aggregations cannot be used in conjunction with parameter(s):freeformcolumn""~chk dq,`aggregations`freeformcolumn!((`cnt;`count;`i);""sym"")",1,,8: not both freeformcolumn and aggregations
 true,0,0,q,"""Trying to order by column(s): zz that is not defined in the columns argument""~chk dq,`freeformcolumn`ordering!(""mid:price*2"";(`desc;`zz))",1,,15: but not other columns
 comment,,,,,,,checkinputs normalises the request it accepts

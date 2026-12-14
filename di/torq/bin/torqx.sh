@@ -259,15 +259,11 @@ status_one() {
   fi
   # pgrep can match more than one process; list them on one row
   pid="${pid//$'\n'/,}"
-  printf "%-${NAMEW}s  %-${TYPEW}s  %-6s  %-8s  %-6s  %s\n" "$procname" "$PROCTYPE" "$state" "${pid:--}" "${PORT:--}" "$tmuxtag"
-}
-
-status_header() {
-  # sets NAMEW/TYPEW to the longest procname/proctype in process.csv and prints the column header
-  read -r NAMEW TYPEW < <(awk -F, 'NR==1{for(i=1;i<=NF;i++){if($i=="procname")n=i;if($i=="proctype")t=i};next}
-    {if(length($n)>nw)nw=length($n);if(length($t)>tw)tw=length($t)}
-    END{print (nw>7?nw:7),(tw>8?tw:8)}' "$CSVPATH")
-  printf "%-${NAMEW}s  %-${TYPEW}s  %-6s  %-8s  %-6s  %s\n" "PROCESS" "PROCTYPE" "STATUS" "PID" "PORT" ""
+  # a port of 0 means no port, as in start_one
+  local port="$PORT"
+  [ "$port" = "0" ] && port=""
+  # tab-separated; the status command aligns the columns
+  printf "%s\t%s\t%s\t%s\t%s\t%s\n" "$procname" "$PROCTYPE" "$state" "${pid:--}" "${port:--}" "$tmuxtag"
 }
 
 list_tmux_sessions() {
@@ -394,7 +390,8 @@ case "$cmd" in
   start)          foreachtarget start_one "$target" "${args[@]}" ;;
   stop)           foreachtarget stop_one "$target" ;;
   restart)        foreachtarget stop_one "$target"; sleep 1; foreachtarget start_one "$target" "${args[@]}" ;;
-  status)         status_header; foreachtarget status_one "$target" ;;
+  status)         { printf "PROCESS\tPROCTYPE\tSTATUS\tPID\tPORT\t\n"; foreachtarget status_one "$target"; } | column -t -s $'\t'
+                  exit "${PIPESTATUS[0]}" ;;
   attach)         attach_cmd "$target" ;;
   export-systemd) foreachtarget export_one "$target"; print_export_instructions "$target" ;;
   *)              usage ;;

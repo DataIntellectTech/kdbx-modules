@@ -163,6 +163,20 @@ dashmsg:{[w;r;limit;qstr] (dashfn;{[a;b]}[`o1];w;r;(limit;qstr);`user)};
 dq:{[q;s;j] ".kxdash.dashexec[",(-3!q),";",(-3!s),";",j,"]"};
 / send query string q to the gateway as a dashboard with ids w=5i, r=7i and row limit 100
 gwdash:{[q] gwask dashmsg[5i;7i;100;q]};
+/ --- kxdash unit tests: messages and replies, read against the gateway's private namespace ---
+gp:{[] .m.di.0torq.0proc.0gateway};
+/ a dashexec query string, a dashboard message for it, and the connection test, which runs the dashboard's own function
+dashq:".kxdash.dashexec[\"select from trade\";`rdb`hdb;raze]";
+qmsg:{[] dashmsg[5i;7i;100;dashq]};
+connmsg:{[] dashmsg[5i;7i;100;"1+1"]};
+/ async messages that are not dashboard queries, including near misses
+others:{[] ((`.gw.addserverresult;1;2);"a+b";();({[a;b] a+b};1;2);(dashfn;1);(dashfn;1;2;3;4;5))};
+/ dashexec as the query string calls it
+rundash:{[] .kxdash.dashexec["select from trade";`rdb`hdb;raze]};
+/ a tagged reply, as asyncdispatch formats it, with the given row limit and result
+tagged:{[lim;res] (`.kxdash.tag;`o`w`r`limit!(`o1;5i;7i;lim);"q";res)};
+trades:([]sym:`a`b`c;px:1 2 3f);
+err:"error: boom";
 stopgwfixture:{[]
   {@[{neg[x]"exit 0";neg[x][]};x;()]} each GWH,GWBH;
   system "sleep 0.3"; system "rm -rf ",GWDIR;

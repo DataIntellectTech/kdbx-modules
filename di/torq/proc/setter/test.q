@@ -86,6 +86,12 @@ reqq:{[w] "select by sym from trade where ",w};
 / checkdates on query q for component cache1, with a clean log
 chk:{[q] resetcalls[]; mpriv[`checkdates][`cache1;q]};
 
+/ query q is accepted and nothing is logged
+accepts:{[q] ok:chk q; ok and 0=count calls};
+
+/ query q is rejected and the log has TorQ's message for cache1 ending in tail
+rejects:{[q;tail] ok:chk q; (not ok) and logged[`error;"query for component cache cache1 ",tail]};
+
 / --- completecache and flush fixtures --------------------------------------------------------
 
 / capture the shell commands completecache runs instead of running them, and force the platform; release undoes both
@@ -164,6 +170,12 @@ reqargs:{[ago;args]
   d
   };
 
+/ a new component cache folder, cache1, holding a marker file; returns its path
+mkcp:{[] p:` sv (stamppath .z.P),`cache1; (` sv p,`marker) set 1; p};
+
+/ the args of a cache request for the trade by sym on date d
+dq:{[d] enlist[`query]!enlist "select by sym from trade where date = ",string d};
+
 / --- gateway peer ----------------------------------------------------------------------------
 
 PEERDIR:"/tmp/di_setter_k4unit_peer";
@@ -198,3 +210,76 @@ TORQLIMITQUERY:"{[query;maxrows;maxmb] result:value query; if[maxrows<count resu
 
 / a config whose one component cache, cache1, has these data sources and static query
 withcomp:{[ds;q] withsection @[SECTION;`componentcaches;:;(enlist`cache1)!enlist `datasource`staticmode!(ds;q)]};
+
+/ --- detectandwritecache fixtures ------------------------------------------------------------
+
+/ a config with two component caches on the rdb, cache1 and cache2, with these static queries
+twocomp:{[q1;q2] withsection @[SECTION;`componentcaches;:;`cache1`cache2!(`datasource`staticmode!("rdb";q1);`datasource`staticmode!("rdb";q2))]};
+
+/ the path of the first main cache build in the cache folder
+thebuild:{[] ` sv CACHEFOLDER,first (key CACHEFOLDER) where (key CACHEFOLDER) like "myfirstcache_*"};
+
+/ where the myfirstcache link points
+linktarget:{[] first system "readlink ",CACHEROOT,"/myfirstcache/myfirstcache"};
+
+/ --- short names for what the rows of test.csv repeat ----------------------------------------
+
+/ setup
+clearroot:{[] system "rm -rf ",CACHEROOT};
+asrequest:{[c] (`interval _ c),enlist[`mode]!enlist "request"};
+goodcomps:{[] twocomp["select by sym from trade";"select from trade"]};
+failcomps:{[] twocomp["select by sym from trade";"select from nosuch"]};
+withlimit:{[k;v] (withcomp["rdb";"select from trade"]),enlist[k]!enlist v};
+mkgone:{[] g:hsym `$CACHEROOT,"/gone"; (` sv g,`start) set 1; g};
+tokdir:{[] hsym `$CACHEROOT,"/tokens"};
+linkto:{[d] system "ln -sfn ",(string last ` vs d)," ",CACHEROOT,"/myfirstcache/myfirstcache"};
+badhandle:{[] `H0 set GH; `GH set 0Ni};
+goodhandle:{[] `GH set H0};
+fakeunfinished:{[] `UF0 set mpriv`unfinishedcaches; setpriv[`unfinishedcaches;{[b] enlist `:/x/cacheZ}]};
+restoreunfinished:{[] setpriv[`unfinishedcaches;UF0]};
+
+/ build cache1 into a fresh component cache folder cp, leaving the outcome in ok
+build1:{[] `cp set mkcp[]; resetcalls[]; `ok set genwrite[cp;`]};
+
+/ the private functions under test
+readtok:{[d;s] mpriv[`readtoken][d;s]};
+builds:{[] mpriv[`cachebuilds][]};
+runwrite:{[] mpriv[`detectandwritecache][]};
+genwrite:{[cp;a] mpriv[`generateandwritecache][cp;a]};
+querygw:{[q;ts] mpriv[`querygateway][GH;q;ts]};
+queryserver:{[t] mpriv[`queryservertype][GH;"select from trade where date = ",string today[]-1;t]};
+reqtypes:{[w] mpriv[`requestservertypes] reqq w};
+dropdate:{[w] mpriv[`dropdatefilter] reqq w};
+
+/ errors from init: a config c with the mock deps, or the fixture config with deps changed by f at key k
+cfgerr:{[c;pat] initerr[c;mockdeps[];pat]};
+baddep:{[k;f;pat] initerr[basecfg[];@[mockdeps[];k;f];pat]};
+
+/ the log line for a component cache c whose query failed on the gateway with text t
+gwfailed:{[c;t] logged[`error;"query for component cache ",c," failed on the gateway: error: ",t]};
+
+/ where clauses for the request queries
+dateeq:{[d] "date = ",string d};
+datein:{[ds] "date in "," " sv string ds};
+datewithin:{[ds] "date within "," " sv string ds};
+datesym:{[] (dateeq today[]),", sym = `AAPL"};
+
+/ the state of the cache folder
+ended:{[d] not null readtok[d;`end]};
+buildcount:{[] count (key CACHEFOLDER) where (key CACHEFOLDER) like "myfirstcache_*"};
+linked:{[b] (string last ` vs b)~linktarget[]};
+hascomps:{[b;cs] all {all `start`end`data in key ` sv x,y}[b] each cs};
+claimed:{[b;cs] all {`setter1 in key ` sv x,y}[b] each cs};
+
+/ what a request-mode cache holds: today from the rdb with the date filter dropped and yesterday from the hdb
+rdbrows:{[] `sym xkey select sym,px from TRADE};
+hdbrows:{[] `sym xkey select sym,px from TRADE where date=today[]-1};
+
+/ the size in MB of the two big results joined
+bigmb:{[] string (-22!BIGTBL,BIGTBL)%1024*1024};
+
+/ the settings read as numbers or timespans, and the names stored as strings
+SETKEYS:`cachestokeep`maxrows`maxdatespan`querytimeout`maxresultmb`flushhours`interval;
+NAMEKEYS:`cachename`asyncprocessname`cacherootdir`procname`isrequest;
+SHIPPEDDEFAULTS:`mode`cachestokeep`maxresultmb`maxrows`querytimeout`maxdatespan`flushhours`connections`startupdeps`startupdepsleep`startupdepcycles!
+  ("static";3;1024;10000000;0D00:01:00;7;24;`gateway`rdb;`gateway;1;3);

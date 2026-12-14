@@ -109,6 +109,41 @@ init:{[config;deps]
   .z.m.registered:1b;
   };
 
+unfinishedcaches:{[build]
+  / the component caches of a main cache build that have no end token yet
+  compaths:` sv' build,/:key componentcaches;
+  key[d] where not `end in/: value d:compaths!key each compaths
+  };
+
+trapcomponent:{[cachepath;args]
+  / build one component cache; an error is logged and counts as a failed build
+  .[generateandwritecache;(cachepath;args);{[cachepath;err]
+    .z.m.log[`error][`anycache;"cache build failed for component cache ",(string last ` vs cachepath),": ",err];0b}[cachepath]]
+  };
+
+detectandwritecache:{[]
+  / the setter's main function: build the caches, and complete the main cache build once every component cache is built
+  / static mode's timer runs it every interval, and in request mode it builds the request when triggered
+  / if a component cache fails, this run's component caches are removed and the build is not completed
+  cacheinfo:detectcachetobuild[];
+  writetoken[;`start] each cachepath:cacheinfo`cachepath;
+  success:trapcomponent'[cachepath;cacheinfo`args];
+  if[not all success;
+    .z.m.log[`error][`anycache;"main cache build failed, not completing ",1_string first ` vs first cachepath];
+    cleanupcache each cachepath;
+    :(::)];
+  writetoken[;`end] each cachepath;
+  / stop here if there are still caches to be built in the main cache; skipped when this run had nothing to build
+  if[count cachepath;
+    build:first ` vs first cachepath;
+    remaining:unfinishedcaches build;
+    if[count remaining;
+      .z.m.log[`info][`anycache;"main cache build ",(1_string build)," still has component caches to build: ",
+        (", " sv string last each ` vs' remaining),", not completing yet"];
+      :(::)]];
+  completecache cacheinfo`maincachepath
+  };
+
 writetoken:{[dir;stage]
   / save the current time as the start or end token of a folder; returns the token file
   (` sv dir,stage) set .z.P

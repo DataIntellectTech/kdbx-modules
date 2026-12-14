@@ -55,6 +55,10 @@ Flat, passed to di.eodtime's `init` as in di.torq.proc.tickerplant: `rolltimezon
 Timezone strings become symbols and a `rolltimeoffset` string or number of seconds becomes a timespan; an unconvertible
 offset errors at init. An `[eodtime]` section is not read and logs a warning.
 
+Set them in the app's default tier (TorqX `appconfig/settings/default.toml`), as TorQ keeps them in its `default.q`:
+a chained STP runs its own di.eodtime and doesn't read its upstream's procname file, so with the roll only in, say,
+`stp1.toml`, it has a different trading date from its upstream.
+
 Flat: `schemafile` (required unless chained), `createlogs` (`1b`, required).
 
 ## init[config;deps]

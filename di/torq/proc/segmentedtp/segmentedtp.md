@@ -55,6 +55,10 @@ Flat, passed to di.eodtime's `init` as in di.torq.proc.tickerplant: `rolltimezon
 Timezone strings become symbols and a `rolltimeoffset` string or number of seconds becomes a timespan; an unconvertible
 offset errors at init. An `[eodtime]` section is not read and logs a warning.
 
+Set them in the app's default tier (TorqX `appconfig/settings/default.toml`), as TorQ keeps them in its `default.q`:
+a chained STP runs its own di.eodtime and doesn't read its upstream's procname file, so with the roll only in, say,
+`stp1.toml`, it has a different trading date from its upstream.
+
 Flat: `schemafile` (required unless chained), `createlogs` (`1b`, required).
 
 ## init[config;deps]
@@ -77,6 +81,11 @@ Under di.torq, `generateschemas` is queued with `.proc.addinitlist`, so it runs 
 ## Behaviour to know
 
 - End of period and end of day are checked on each update and each timer tick.
+- To force an end of day, e.g. in a test, run on the tickerplant
+  ``(use`di.eodtime)[`setnextroll] .z.p; .stplg.getnextendUTC[]``; the roll runs on the next update or timer tick.
+  `setnextroll` alone does nothing until the next end of period, as the tick checks `.stplg.nextendUTC`. A forced
+  roll moves the tickerplant to the next date before the clock does; a restart before the scheduled roll goes back
+  to the clock's date, so subscribers replay that date's logs again.
 - If the next period or roll is already past, or more than a day has gone by, the tick stops
   (`.stplg.stopped`) and the check signals; other timer jobs keep running. Any other error in the tick is retried
   on the next tick.

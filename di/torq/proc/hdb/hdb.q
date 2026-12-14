@@ -4,12 +4,8 @@
 cfg:use`di.util.cfg;
 datahome:cfg`datahome;
 
-/ resolve dir (symbol or string) to an absolute file symbol; a relative dir joins TORQXDATAHOME, else TORQXAPPHOME
-resolvedir:{[dir]
-  dir:$[11h=abs type dir;dir;`$dir];
-  s:1_string dir;
-  $[s like "/*";dir;`$":",datahome[],"/",s]
-  }
+/ resolve dir (symbol or string, with or without a leading colon) to an absolute file symbol; a relative dir joins TORQXDATAHOME, else TORQXAPPHOME
+resolvedir:{[dir] `$":",(cfg`resolvedir)[datahome[];dir]}
 
 init:{[config;deps]
   if[not `log in key deps;'"di.torq.proc.hdb: log dependency is required - see di.util.log"];

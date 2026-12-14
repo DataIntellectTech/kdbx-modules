@@ -96,4 +96,11 @@ run,0,0,q,pm[`init][cfg[1b];mockdeps[]],1,,re-init with the defaults
 true,0,0,q,"runsok[`alice;elidedpayload[]]",1,,lamq's tokenizer must not signal on an elided function source
 true,0,0,q,"`.gw.addserverresult~first pm[`requ][`alice;elidedpayload[]]",1,,and the payload runs - it reports the result callback
 
+comment,0,0,q,,1,,--- readonly and symbol-named keywords ---
+run,0,0,q,"pm[`init][cfgwith[`readonly;1b];mockdeps[]]",1,,re-init read-only
+true,0,0,q,"3~pm[`requ][`alice;({x+1};2)]",1,,a list-form lambda runs under readonly
+true,0,0,q,"2=count pm[`requ][`alice;""select from trade""]",1,,a string query still runs under readonly
+run,0,0,q,pm[`init][cfg[1b];mockdeps[]],1,,re-init with the defaults
+true,0,0,q,"1~pm[`requ][`alice;(`.q.count;`trade)]",1,,a symbol-named keyword is checked without applying its opcode as a handle
+
 after,0,0,q,teardownfixture[],1,,drop the root fixture tables

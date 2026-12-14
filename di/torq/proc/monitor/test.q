@@ -33,7 +33,7 @@ retries:0;
 
 mocklog:{[] `info`warn`error!(mocklogfn[`info;;];mocklogfn[`warn;;];mocklogfn[`error;;])};
 mocktimer:{[] `addjob`deletejobs`enablejobs`disablejobs`getactivejobs!(mockaddjob;{[x]};{[x]};{[x]};{[]})};
-mockhandlers:{[] `register`remove`list!(mockregister;{[x;y]};{[]})};
+mockhandlers:{[] `register`remove`list!(mockregister;{[x;y]};{[e] ([]phase:`symbol$();name:`symbol$();priority:`long$())})};
 mockservers:{[] `startup`getservers`gethandlebytype`waitfortype!(mockstartup;{[x]};{[x;y]};{[x;y;z]})};
 mockdeps:{[] `log`timer`handlers`servers!(mocklog[];mocktimer[];mockhandlers[];mockservers[])};
 without:{[k] k _ mockdeps[]};

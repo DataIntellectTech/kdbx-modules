@@ -2,4 +2,4 @@
 
 version:first read0`:::VERSION
 
-export:([init;version;addprocs;storeheartbeat;warningperiod;errorperiod])
+export:([init;version;addprocs;storeheartbeat;warningperiod;errorperiod;gethb;sethooks])

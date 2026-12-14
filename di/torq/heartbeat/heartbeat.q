@@ -39,6 +39,16 @@ storeheartbeat:{[hb]
   .z.m.hb:.z.m.hb upsert update warning:0b,error:0b from select by sym,procname from hb;
   };
 
+/ received heartbeats, TorQ's .hb.hb
+gethb:{[] hb};
+
+/ replace the processwarning and processerror callbacks with those in d, e.g. after init
+sethooks:{[d]
+  if[count k:key[d] except `processwarning`processerror;'"di.torq.heartbeat: sethooks: unknown key(s): ",", " sv string k];
+  if[`processwarning in key d;.z.m.processwarning:d`processwarning];
+  if[`processerror in key d;.z.m.processerror:d`processerror];
+  };
+
 checkheartbeat:{
   / flag processes that have not heartbeated within their warning or error period
   now:.z.p;

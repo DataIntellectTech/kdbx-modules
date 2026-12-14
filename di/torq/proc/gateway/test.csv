@@ -88,6 +88,13 @@ true,0,0,q,(`sym`price~cols first G6`replies)&(enlist`b)~(first G6`replies)`sym,
 true,0,0,q,1 1~G6`sent,1,,one shard was sent to each backend
 run,0,0,q,G7:gwget gwdict[.z.d-1;.z.d;()!()],1,,dates: yesterday to the end of today
 true,0,0,q,(1=count G7`replies)&2=count first G7`replies,1,,dates reach both backends and both rows come back
+comment,,,,,,,"timebar, instruments and free-form through the gateway: the trees, xbarfunc included, run on the real rdb and hdb"
+run,0,0,q,T1:gwget gwdict[`timestamp$.z.d-1;.z.p;`aggregations`timebar!((`cnt;`count;`i);(1;`day;`time))],1,,a one-day timebar with a count across the rdb and hdb
+true,0,0,q,((`timestamp$.z.d-1 0);1 1)~(exec time from 0!r;exec cnt from 0!r:first T1`replies),1,,"one bucket per day, one row in each"
+run,0,0,q,T2:gwget gwdict[`timestamp$.z.d-1;.z.p;enlist[`instruments]!enlist`a],1,,instruments `a
+true,0,0,q,(enlist`a)~(first T2`replies)`sym,1,,only sym a comes back
+run,0,0,q,"T3:gwget gwdict[`timestamp$.z.d-1;.z.p;enlist[`freeformwhere]!enlist""price>1""]",1,,freeformwhere price>1
+true,0,0,q,(enlist`b)~(first T3`replies)`sym,1,,only the row with price 2 comes back
 comment,,,,,,,a bad dict is answered with an error instead of leaving the client waiting
 run,0,0,q,G8:gwget `tablename`starttime!(`trade;.z.p),1,,a dict with no endtime
 true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G8`replies",1,,the client is told what is missing

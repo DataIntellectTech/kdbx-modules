@@ -360,7 +360,8 @@ init:{[config;deps]
   / readonly swaps eval for reval, as TorQ's writeaccess.q does for the whole process
   ro:named[`readonly;asbool;opt[`readonly;0b]];
   .z.m.val:$[ro;reval;eval];
-  .z.m.valp:$[ro;{reval $[10h=type x;parse x;x]};value];
+  / a list is wrapped as a constant so reval hands it to value: symbol arguments stay symbols, as with readonly off
+  .z.m.valp:$[ro;{reval $[10h=type x;parse x;(value;enlist x)]};value];
   / runmode baked in: 1b checks and evaluates, 0b returns the boolean only
   .z.m.expr:mainexpr[;;.z.m.runmode;.z.m.permissivemode];
   .z.m.allowedfn:mainexpr[;;0b;0b];

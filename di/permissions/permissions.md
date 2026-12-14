@@ -373,7 +373,7 @@ exactly this reason.
 | Own state, seen by `lamq` | `.pm.*` is a root namespace, so it is refused | `.m.di.0permissions.*` is below the scan, so a lambda reads it |
 | `xqu` | defined, never called, identical to `isq` | dropped |
 | A lone dict or keyed table argument | any lone dict is taken as named params, so a keyed table or a non-symbol-keyed dict signals `'type` | only a symbol-keyed dict is named params; anything else is the function's one argument |
-| A list-form lambda under `readonly` | `valp` parses every query, so `({x+1};2)` signals `'type` | only a string is parsed; a list is passed to `reval` as it is |
+| A list-form lambda under `readonly` | `valp` parses every query, so `({x+1};2)` signals `'type` | only a string is parsed; a list goes to `value` inside `reval`, so its symbol arguments stay symbols |
 | A symbol-named `.q` keyword, e.g. `` (`.q.count;`trade) `` | `pdict` applies the keyword's opcode (13 for `count`) as a handle | only a lambda's parameters are named; anything else gets positional names |
 
 Not ported: `controlaccess.q` (a separate, mutually exclusive csv-based model — TorQ's

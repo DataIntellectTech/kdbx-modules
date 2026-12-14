@@ -153,6 +153,82 @@ checkdates:{[component;query]
   1b
   };
 
+cleanupcache:{[cachepath]
+  / remove a component cache that failed to build from the main cache folder
+  / the folder holds token files, so use deldir rather than hdel, which only removes empty folders
+  .z.m.log[`info][`anycache;"removing failed component cache ",1_string cachepath];
+  .z.m.os[`deldir] cachepath
+  };
+
+deleteoldcache:{[cachepath]
+  / delete an old cache
+  .z.m.log[`info][`anycache;"deleting old cache ",1_string cachepath];
+  .z.m.os[`deldir] cachepath
+  };
+
+removeoldrequestcaches:{[maincachepath]
+  / in request mode keep the newest cachestokeep main cache builds and cache requests, and delete the rest
+  / folder names end in their start timestamp, so sorting by name sorts by age
+  names:key maincachepath;
+  old:raze {[k;n;p] neg[k] _ asc n where n like p}[cachestokeep;names] each (cachename;asyncprocessname),\:"_*";
+  deleteoldcache each ` sv' maincachepath,'old;
+  };
+
+shell:{[cmd]
+  / the shell commands that link a build go through here, so tests can capture them
+  system cmd
+  };
+
+linkunix:{[maincachepath;latest;name]
+  / point the <cachename> symlink at the newest build
+  shell"ln -sfn ",latest," ",(1_string maincachepath),"/",name
+  };
+
+linkwindows:{[maincachepath;latest;name]
+  / replace the <cachename> junction with one that points at the newest build
+  target:.z.m.os[`topath] ` sv maincachepath,`$latest;
+  link:.z.m.os[`topath] ` sv maincachepath,`$name;
+  shell"cmd /c if exist \"",link,"\" rmdir \"",link,"\"";
+  shell"cmd /c mklink /J \"",link,"\" \"",target,"\""
+  };
+
+/ what completecache does to link <cachename> to the newest build, by mode
+/ TorQ's not isrequest or NT reads as not[isrequest or NT]: request mode makes no link, Windows makes only the junction
+linkers:`request`unix`windows!({[m;l;n]};linkunix;linkwindows);
+
+completecache:{[maincachepath]
+  / complete the newest main cache build once all its component caches are built, by writing its end token
+  / static mode points the <cachename> link at the newest build and deletes the older builds
+  / request mode deletes all but the newest cachestokeep builds and requests
+  name:string last ` vs maincachepath;
+  caches:` sv' maincachepath,'(key maincachepath) where (key maincachepath) like name,"_*";
+  latest:string last ` vs starts ? max starts:caches!{get ` sv x,`start} each caches;
+  latestpath:` sv maincachepath,`$latest;
+  writetoken[latestpath;`end];
+  .z.m.log[`info][`anycache;"main cache build completed ",1_string latestpath];
+  if[isrequest;removeoldrequestcaches maincachepath];
+  linkers[$[isrequest;`request;.z.m.os[`iswindows];`windows;`unix]][maincachepath;latest;name];
+  if[not isrequest;
+    old:{[a;x] x where not x like a,"_*"}[asyncprocessname] (key maincachepath) except `$(name;latest);
+    deleteoldcache each ` sv' maincachepath,'old];
+  };
+
+oldcaches:{[maincachepath]
+  / Windows has no find, so work out the age of each entry in the main cache folder in q instead
+  paths:` sv' maincachepath,'key maincachepath;
+  times:{$[`end in k:key x;get ` sv x,`end;`start in k;get ` sv x,`start;"P"$last "_" vs string last ` vs x]} each paths;
+  paths where times < .z.P-"n"$0D01*flushhours
+  };
+
+flushcaches:{[]
+  / delete the caches more than flushhours old
+  folder:cachefolder[];
+  if[() ~ key folder;:(::)];
+  old:$[.z.m.os[`iswindows];oldcaches folder;
+    hsym `$system "find \"",(1_string folder),"\" -mindepth 1 -maxdepth 1 -mmin +",string "j"$60*flushhours];
+  deleteoldcache each old
+  };
+
 / --- read API --------------------------------------------------------------------------------
 
 readtoken:{[dir;stage]

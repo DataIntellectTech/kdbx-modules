@@ -82,3 +82,58 @@ reqq:{[w] "select by sym from trade where ",w};
 
 / checkdates on query q for component cache1, with a clean log
 chk:{[q] resetcalls[]; mpriv[`checkdates][`cache1;q]};
+
+/ --- completecache and flush fixtures --------------------------------------------------------
+
+/ capture the shell commands completecache runs instead of running them, and force the platform; release undoes both
+cmds:();
+mockshell:{[c] `cmds set cmds,enlist c; ()};
+capture:{[win]
+  `SH0 set mpriv`shell;
+  `OS0 set mpriv`os;
+  `cmds set ();
+  setpriv[`shell;mockshell];
+  setpriv[`os;(mpriv`os),enlist[`iswindows]!enlist win];
+  };
+release:{[] setpriv[`shell;SH0]; setpriv[`os;OS0];};
+
+/ the commands completecache runs on Windows to replace the myfirstcache junction with one on build 2
+wincmds:{[]
+  lk:CACHEROOT,"/myfirstcache/myfirstcache";
+  tg:CACHEROOT,"/myfirstcache/",string BN 2;
+  ("cmd /c if exist \"",lk,"\" rmdir \"",lk,"\"";"cmd /c mklink /J \"",lk,"\" \"",tg,"\"")
+  };
+
+/ the build fixture, with the myfirstcache link on build 1 and a cache request
+staticfixture:{[]
+  buildfixture[];
+  system "ln -sfn ",(string BN 1)," ",CACHEROOT,"/myfirstcache/myfirstcache";
+  (` sv CACHEFOLDER,`asynccache_2026.01.01D09:30:00.000000000,`args) set 1;
+  };
+
+/ four builds and four cache requests, oldest first
+RT:2026.01.01D09:00:00.000000000+0D01*til 4;
+RBN:`$"myfirstcache_",/:string RT;
+RAN:`$"asynccache_",/:string RT;
+requestfixture:{[]
+  system "rm -rf ",CACHEROOT;
+  {(` sv CACHEFOLDER,x,`start) set y}'[RBN;RT];
+  {(` sv CACHEFOLDER,x,`args) set 1}each RAN;
+  };
+
+/ five entries of the main cache folder, 0 to 4; the age of 0, 2 and 3 is over a day: 0 by its end token, 2 by its start token, 3 by its name
+/ 1 has a recent end token under an old name and 4 has a recent name; the paths are kept in AGEP
+agefixture:{[]
+  system "rm -rf ",CACHEROOT;
+  o:.z.P-0D30;
+  n:.z.P-0D01;
+  put:{[s;stage;t] d:` sv CACHEFOLDER,`$"myfirstcache_",string s; (` sv d,stage) set t; d};
+  `AGEP set (put[2026.01.01D01:00:00.000000000;`end;o];put[2026.01.01D02:00:00.000000000;`end;n];
+    put[2026.01.01D03:00:00.000000000;`start;o];put[o;`f;1];put[n;`f;1]);
+  };
+
+/ three builds whose folders were last modified ages minutes ago, one number of minutes for each build
+agedbuilds:{[ages]
+  system "rm -rf ",CACHEROOT;
+  {tok[x;`start;BT x]; system "touch -d \"",(string y)," minutes ago\" ",1_string buildpath x}'[0 1 2;ages];
+  };

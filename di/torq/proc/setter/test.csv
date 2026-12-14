@@ -268,6 +268,92 @@ true,0,0,q,4=count key CACHEFOLDER,1,,a new build is created beside the old buil
 true,0,0,q,2=count r`cachepath,1,,both component caches of the new build are to be built
 true,0,0,q,"logged[`info;""starting new main cache build *""]",1,,request mode always starts a new build
 run,0,0,q,reinit basecfg[],1,,init in static mode again
+comment,0,0,q,,1,,limitquery
+run,0,0,q,reinit basecfg[],1,,init with the fixture config
+run,0,0,q,spawnpeer[],1,,start a gateway peer that answers .gw.asyncexecjpt
+true,0,0,q,"mpriv[`limitquery]~TORQLIMITQUERY",1,,limitquery is the identical text to TorQ's
+run,0,0,q,"lq:value mpriv`limitquery",1,,evaluate limitquery as the server does
+true,0,0,q,"TRADE~lq[""TRADE"";10;1000]",1,,a result inside both limits is returned
+true,0,0,q,"""result has 2 rows, over the maxrows of 1""~.[lq;(""TRADE"";1;1000);{x}]",1,,a result over maxrows signals an error
+true,0,0,q,".[lq;(""TRADE"";10;0.00001);{x}]like ""result is * MB, over the maxresultmb of 1e-05""",1,,a result over maxresultmb signals an error
+comment,0,0,q,,1,,querygateway and queryservertype
+true,0,0,q,"(delete date from TRADE)~mpriv[`querygateway][GH;""select from trade"";enlist`rdb]",1,,a date column that is not a key is dropped
+true,0,0,q,"(`sym xkey delete date from TRADE)~mpriv[`querygateway][GH;""select by sym from trade"";enlist`rdb]",1,,a keyed result keeps its other columns
+true,0,0,q,"(`date xkey TRADE)~mpriv[`querygateway][GH;""select by date from trade"";enlist`rdb]",1,,a date column that is a key is kept
+true,0,0,q,"4=count mpriv[`querygateway][GH;""select from trade"";`hdb`rdb]",1,,the results of two server types are joined
+true,0,0,q,"""error: nosuch""~mpriv[`querygateway][GH;""select from nosuch"";`hdb`rdb]",1,,an error string from the gateway is returned alone
+true,0,0,q,"1=count mpriv[`queryservertype][GH;""select from trade where date = "",string today[]-1;`rdb]",1,,in static mode the rdb query keeps its date filter
+run,0,0,q,"reinit (`interval _ basecfg[]),enlist[`mode]!enlist ""request""",1,,init in request mode
+true,0,0,q,"1=count mpriv[`queryservertype][GH;""select from trade where date = "",string today[]-1;`hdb]",1,,in request mode the hdb query keeps its date filter
+true,0,0,q,"2=count mpriv[`queryservertype][GH;""select from trade where date = "",string today[]-1;`rdb]",1,,and the rdb query drops it
+comment,0,0,q,,1,,generateandwritecache in static mode
+run,0,0,q,reinit basecfg[],1,,init in static mode
+run,0,0,q,"cp:` sv (stamppath .z.P),`cache1; (` sv cp,`marker) set 1",1,,a component cache folder
+run,0,0,q,resetcalls[]; `gwcalls set (),1,,clear the logs
+run,0,0,q,"ok:mpriv[`generateandwritecache][cp;`]",1,,build cache1
+true,0,0,q,1b~ok,1,,the data is saved
+true,0,0,q,"(enlist(`gateway;`any))~gwcalls",1,,the gateway handle came from gethandlebytype
+true,0,0,q,"(`sym xkey delete date from TRADE)~get ` sv cp,`data",1,,the data reads back from the data file
+true,0,0,q,"all (`$(""data"";""data#"";""data##"")) in key cp",1,,saved as an anymap
+true,0,0,q,"logged[`info;""requesting data for component cache cache1 from rdb""]",1,,the request is logged
+true,0,0,q,"logged[`info;""saving data for component cache cache1 to "",1_string ` sv cp,`data]",1,,and the save
+true,0,0,q,"logged[`info;""data save completed for component cache cache1""]",1,,and its completion
+run,0,0,q,"reinit withcomp[""rdb, hdb"";""select by sym from trade""]",1,,init with data sources of rdb and hdb
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"mpriv[`generateandwritecache][cp;`]",1,,build cache1
+true,0,0,q,"logged[`info;""requesting data for component cache cache1 from hdb, rdb""]",1,,rdb then hdb is swapped to hdb then rdb as TorQ does
+run,0,0,q,"reinit withcomp[""rdb,hdb,gw"";""select by sym from trade""]",1,,init with three data sources
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"mpriv[`generateandwritecache][cp;`]",1,,build cache1
+true,0,0,q,"logged[`info;""requesting data for component cache cache1 from rdb, hdb, gw""]",1,,only the exact pair is swapped
+comment,0,0,q,,1,,generateandwritecache in request mode
+run,0,0,q,"reinit (`interval _ withcomp[""rdb"";""x""]),enlist[`mode]!enlist ""request""",1,,init in request mode
+run,0,0,q,"cp:` sv (stamppath .z.P),`cache1; (` sv cp,`marker) set 1",1,,a component cache folder
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"ok:mpriv[`generateandwritecache][cp;enlist[`query]!enlist ""select by sym from trade where date = "",string today[]]",1,,build cache1 for a request for today
+true,0,0,q,1b~ok,1,,the data is saved
+true,0,0,q,"(`sym xkey delete date from TRADE)~get ` sv cp,`data",1,,today comes from the rdb with the date filter dropped so every row is returned
+true,0,0,q,"logged[`info;""requesting data for component cache cache1 from rdb""]",1,,the request needs only the rdb
+run,0,0,q,"cp:` sv (stamppath .z.P),`cache1; (` sv cp,`marker) set 1",1,,a component cache folder
+run,0,0,q,"ok:mpriv[`generateandwritecache][cp;enlist[`query]!enlist ""select by sym from trade where date = "",string today[]-1]",1,,build cache1 for a request for yesterday
+true,0,0,q,1b~ok,1,,the data is saved
+true,0,0,q,"(`sym xkey select sym,px from TRADE where date=today[]-1)~get ` sv cp,`data",1,,yesterday comes from the hdb with the date filter kept
+run,0,0,q,"cp:` sv (stamppath .z.P),`cache1; (` sv cp,`marker) set 1",1,,a component cache folder
+run,0,0,q,resetcalls[]; `gwcalls set (),1,,clear the logs
+run,0,0,q,"ok:mpriv[`generateandwritecache][cp;enlist[`query]!enlist ""select by sym from trade""]",1,,build cache1 for a request with no date
+true,0,0,q,0b~ok,1,,nothing is built
+true,0,0,q,"logged[`error;""query for component cache cache1 does not filter on a date first, not building""]",1,,the date check says why
+true,0,0,q,0=count gwcalls,1,,the gateway is not contacted
+true,0,0,q,"not `data in key cp",1,,and no data is saved
+comment,0,0,q,,1,,generateandwritecache failures
+run,0,0,q,"reinit withcomp[""rdb"";""select from nosuch""]",1,,init with a query that fails on the server
+run,0,0,q,"cp:` sv (stamppath .z.P),`cache1; (` sv cp,`marker) set 1",1,,a component cache folder
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"ok:mpriv[`generateandwritecache][cp;`]",1,,build cache1
+true,0,0,q,0b~ok,1,,an error from the gateway is not built
+true,0,0,q,"logged[`error;""query for component cache cache1 failed on the gateway: error: nosuch""]",1,,the error is logged with its text
+true,0,0,q,"not `data in key cp",1,,and no data is saved
+run,0,0,q,"reinit (withcomp[""rdb"";""select from trade""]),enlist[`maxrows]!enlist 1",1,,init with maxrows of 1
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"ok:mpriv[`generateandwritecache][cp;`]",1,,build cache1 from a result of 2 rows
+true,0,0,q,0b~ok,1,,a result over maxrows is not built
+true,0,0,q,"logged[`error;""query for component cache cache1 failed on the gateway: error: result has 2 rows, over the maxrows of 1""]",1,,the server's error is logged
+run,0,0,q,"reinit (withcomp[""rdb"";""select from trade""]),enlist[`maxresultmb]!enlist 0.00001",1,,init with a very small maxresultmb
+run,0,0,q,"cp:` sv (stamppath .z.P),`cache1; (` sv cp,`marker) set 1",1,,a component cache folder
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"ok:mpriv[`generateandwritecache][cp;`]",1,,build cache1 from a result over that size
+true,0,0,q,0b~ok,1,,a result over maxresultmb on one server is not built
+true,0,0,q,"logged[`error;""query for component cache cache1 failed on the gateway: error: result is * MB, over the maxresultmb of 1e-05""]",1,,the server's error is logged
+true,0,0,q,"not `data in key cp",1,,and no data is saved
+run,0,0,q,"lim:1.5*(-22!BIGTBL)%1024*1024",1,,a limit above the size of one big result and below two
+run,0,0,q,"reinit (withcomp[""rdb,hdb"";""select from big""]),enlist[`maxresultmb]!enlist lim",1,,init with that limit and two servers
+run,0,0,q,"cp:` sv (stamppath .z.P),`cache1; (` sv cp,`marker) set 1",1,,a component cache folder
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"ok:mpriv[`generateandwritecache][cp;`]",1,,build cache1 from two big results
+true,0,0,q,0b~ok,1,,results that are each inside the limit but over it once joined are not built
+true,0,0,q,"logged[`error;""result for component cache cache1 is "",(string (-22!BIGTBL,BIGTBL)%1024*1024),"" MB, over the maxresultmb of "",(string lim),"", not saving""]",1,,the joined size is logged with the limit
+true,0,0,q,"not `data in key cp",1,,and no data is saved
+after,0,0,q,peerdown[],1,,stop the gateway peer
 comment,0,0,q,,1,,shipped defaults
 true,0,0,q,"(`mode`cachestokeep`maxresultmb`maxrows`querytimeout`maxdatespan`flushhours`connections`startupdeps`startupdepsleep`startupdepcycles!(""static"";3;1024;10000000;0D00:01:00;7;24;`gateway`rdb;`gateway;1;3))~shippeddefaults[]",1,,the settings file declares every tunable with TorQ's defaults
 true,0,0,q,not `interval in key shippeddefaults[],1,,the settings file has no interval default because it is required in static mode

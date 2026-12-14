@@ -13,9 +13,12 @@ logged:{[l;pat] 0<count select from calls where lvl=l,msg like pat};
 
 mocklog:{[] `info`warn`error!(mocklogfn[`info;;];mocklogfn[`warn;;];mocklogfn[`error;;])};
 
-/ the timer and servers deps hold only the contract keys: init part A never calls them
+/ the timer dep holds only its contract key; the servers dep records each gethandlebytype call and returns GH, the handle of the peer gateway
+gwcalls:();
+GH:0Ni;
+mockgethandle:{[pt;sel] `gwcalls set gwcalls,enlist (pt;sel); GH};
 mocktimer:{[] enlist[`addjob]!enlist {[id;f;p;period;mode;opts]}};
-mockservers:{[] `startup`gethandlebytype!({[c]};{[pt;sel]})};
+mockservers:{[] `startup`gethandlebytype!({[c]};mockgethandle)};
 mockdeps:{[] `log`timer`servers!(mocklog[];mocktimer[];mockservers[])};
 without:{[k] k _ mockdeps[]};
 
@@ -160,3 +163,38 @@ reqargs:{[ago;args]
   (` sv d,`args) set args;
   d
   };
+
+/ --- gateway peer ----------------------------------------------------------------------------
+
+PEERDIR:"/tmp/di_setter_k4unit_peer";
+QBIN:first system "readlink -f /proc/",(string .z.i),"/exe";
+isfree:{[p] not @[{hclose hopen x;1b};(`$":localhost:",string p;100);0b]};
+pickport:{[start] first (start+til 500) where isfree each start+til 500};
+waitlisten:{[p] d:.z.p+0D00:00:03; while[(.z.p<d) and isfree p; system "sleep 0.05"]; not isfree p};
+
+/ the tables the peer serves, and a gateway that answers .gw.asyncexecjpt as TorQ's does:
+/ the joined result goes back to the caller, and an error goes back as a string with TorQ's "error: " prefix
+TRADE:([]date:(`date$.z.p-1D;`date$.z.p);sym:`AAPL`GOOG;px:1 2f);
+BIGTBL:([]sym:1000#`a`b;px:`float$til 1000);
+GWSRC:(
+  "trade:([]date:(`date$.z.p-1D;`date$.z.p);sym:`AAPL`GOOG;px:1 2f)";
+  "big:([]sym:1000#`a`b;px:`float$til 1000)";
+  ".gw.asyncexecjpt:{[q;s;j;p;t] r:@[{(0b;value x)};q;{(1b;\"error: \",x)}]; (neg .z.w) $[r 0;r 1;j (count s)#enlist r 1]}");
+
+spawnpeer:{[]
+  system "mkdir -p ",PEERDIR;
+  f:PEERDIR,"/gw.q";
+  (`$":",f) 0: GWSRC;
+  p:pickport 30000+`int$.z.i mod 20000;
+  system QBIN," ",f," -p ",(string p)," -q </dev/null >/dev/null 2>&1 &";
+  if[not waitlisten p;'"test: gateway peer failed to listen"];
+  `GH set hopen (`$":localhost:",string p;2000);
+  };
+
+peerdown:{[] if[not null GH;@[{(neg x)"exit 0";(neg x)[]};GH;()]]; system "sleep 0.2"; system "rm -rf ",PEERDIR;};
+
+/ TorQ's limitquery, verbatim from setter.q:30 - one long line on purpose, to compare with the module's joined pieces
+TORQLIMITQUERY:"{[query;maxrows;maxmb] result:value query; if[maxrows<count result; '\"result has \",(string count result),\" rows, over the maxrows of \",string maxrows]; if[maxmb<sizemb:(-22!result)%1024*1024; '\"result is \",(string sizemb),\" MB, over the maxresultmb of \",string maxmb]; result}";
+
+/ a config whose one component cache, cache1, has these data sources and static query
+withcomp:{[ds;q] withsection @[SECTION;`componentcaches;:;(enlist`cache1)!enlist `datasource`staticmode!(ds;q)]};

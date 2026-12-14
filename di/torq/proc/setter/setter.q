@@ -31,6 +31,13 @@ eoddeps:{[config;logdep]
   (enlist[`log]!enlist logdep),d
   };
 
+/ run on the rdb or hdb around each query, so a result over maxrows or maxresultmb errors there and is never sent back through the gateway
+/ kept as a string so the server evaluates it in its own root namespace; joined from pieces to keep each line short
+limitquery:"{[query;maxrows;maxmb] result:value query; ",
+  "if[maxrows<count result; '\"result has \",(string count result),\" rows, over the maxrows of \",string maxrows]; ",
+  "if[maxmb<sizemb:(-22!result)%1024*1024; '\"result is \",(string sizemb),\" MB, over the maxresultmb of \",string maxmb]; ",
+  "result}";
+
 init:{[config;deps]
   / config - the settings dict di.torq passes: top-level tunables (defaults in di/torq/settings/setter.q) and the [anycache] section
   /   procname (symbol) - this process's name, as written in the cache folders
@@ -139,6 +146,51 @@ detectcachetobuild:{[]
     argwithmaxstarttime:first argpaths where argpaths like "*",maxstarttime;
     args:get ` sv argwithmaxstarttime,`args];
   `maincachepath`cachepath`args!(maincachepath;incomplete;args)
+  };
+
+generateandwritecache:{[cachepath;args]
+  / query the data for a component cache through the gateway and save it as an anymap in the component cache's folder
+  / static mode takes the query and data sources from the component cache's settings, request mode from args
+  / returns 1b if the data was saved, otherwise logs why and returns 0b
+  component:last ` vs cachepath;
+  connectiondetails:`$trim each "," vs (componentcaches component)`datasource;
+  if[`rdb`hdb ~ connectiondetails;connectiondetails:`hdb`rdb];
+  querydetails:$[isrequest;args`query;(componentcaches component)`staticmode];
+  / request queries must have a date or date span
+  if[not $[isrequest;checkdates[component;querydetails];1b];:0b];
+  if[isrequest;connectiondetails:requestservertypes querydetails];
+  gateway:.z.m.servers[`gethandlebytype][`gateway;`any];
+  .z.m.log[`info][`anycache;"requesting data for component cache ",(string component)," from ",(", " sv string connectiondetails)];
+  cache:querygateway[gateway;querydetails;connectiondetails];
+  / the gateway sends errors back as strings
+  if[10h=type cache;
+    .z.m.log[`error][`anycache;"query for component cache ",(string component)," failed on the gateway: ",cache];:0b];
+  / each server's result is under the size limit; return an error if they are over it once joined
+  if[maxresultmb < sizemb:(-22!cache)%1024*1024;
+    .z.m.log[`error][`anycache;"result for component cache ",(string component)," is ",(string sizemb)," MB, over the maxresultmb of ",
+      (string maxresultmb),", not saving"];:0b];
+  .z.m.log[`info][`anycache;"saving data for component cache ",(string component)," to ",1_string datapath:` sv cachepath,`data];
+  (hsym datapath) 1: cache;
+  .z.m.log[`info][`anycache;"data save completed for component cache ",string component];
+  1b
+  };
+
+queryservertype:{[gateway;query;servertype]
+  / run a query on one server type through the gateway and wait for the result
+  if[isrequest and `rdb~servertype;query:dropdatefilter query];
+  / send the query to the gateway asynchronously and flush it, then wait for the gateway's reply
+  / the server checks the result against maxrows and maxresultmb, and the gateway gives up after querytimeout
+  neg[gateway](`.gw.asyncexecjpt;(limitquery;query;maxrows;maxresultmb);enlist servertype;raze;();querytimeout);
+  neg[gateway][];
+  gateway[]
+  };
+
+querygateway:{[gateway;query;servertypes]
+  / run a query on each server type through the gateway and join the results
+  / an error string from a server is returned alone; a date column that is not a key is dropped before the join
+  results:queryservertype[gateway;query] each servertypes;
+  if[any errors:10h=type each results;:first results where errors];
+  raze {$[(`date in cols x) and not `date in keys x;delete date from x;x]} each results
   };
 
 / --- request-mode date checks ----------------------------------------------------------------

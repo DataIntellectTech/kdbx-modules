@@ -198,6 +198,76 @@ run,0,0,q,mpriv[`flushcaches][],1,,flush on Linux
 true,0,0,q,(BN 1 2)~key CACHEFOLDER,1,,a fractional flushhours is kept and the build over 30 minutes old is deleted
 run,0,0,q,"reinit withsection @[SECTION;`cachename;:;""nocache""]",1,,init on a cache with no folder
 true,0,0,q,"(::)~mpriv[`flushcaches][]",1,,flushcaches does nothing when there is no cache folder
+comment,0,0,q,,1,,getlatestcache
+run,0,0,q,reinit basecfg[],1,,init with an interval of 30 minutes
+run,0,0,q,"r:mpriv[`getlatestcache][();""myfirstcache"";`]",1,,getlatestcache with no builds
+true,0,0,q,"(`cachename`newcache)~key r",1,,it returns TorQ's two keys
+true,0,0,q,"1b~r`newcache",1,,a new build is needed
+true,0,0,q,"(r`cachename)like ""myfirstcache_*""",1,,and its name starts with the cache name
+run,0,0,q,"t:.z.P-0D00:29:56",1,,a build that started 29 minutes 56 seconds ago
+run,0,0,q,"r:getlatest t",1,,getlatestcache with that build
+true,0,0,q,"0b~r`newcache",1,,it is inside the interval minus 3 seconds so the build is resumed
+true,0,0,q,"(stamppath t)~r`cachename",1,,and the path of that build is returned
+run,0,0,q,"r:getlatest .z.P-0D00:29:58",1,,a build that started 29 minutes 58 seconds ago
+true,0,0,q,"1b~r`newcache",1,,it is past the interval minus 3 seconds so a new build is needed
+true,0,0,q,"(r`cachename)like ""myfirstcache_*""",1,,and a new name is returned
+true,0,0,q,"0b~(getlatest .z.P-0D00:10)`newcache",1,,a build that started 10 minutes ago is resumed
+true,0,0,q,"1b~(getlatest .z.P-0D02)`newcache",1,,a build that started 2 hours ago is replaced
+run,0,0,q,"reinit (`interval _ basecfg[]),enlist[`mode]!enlist ""request""",1,,init in request mode
+true,0,0,q,"1b~(getlatest .z.P-0D00:00:01)`newcache",1,,request mode always needs a new build
+comment,0,0,q,,1,,detectcachetobuild with no builds
+run,0,0,q,reinit basecfg[],1,,init in static mode
+run,0,0,q,"system ""rm -rf "",CACHEROOT",1,,start from an empty folder
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"r:mpriv[`detectcachetobuild][]",1,,pick the build
+run,0,0,q,"b:` sv CACHEFOLDER,first key CACHEFOLDER",1,,the new build
+true,0,0,q,"(`maincachepath`cachepath`args)~key r",1,,it returns TorQ's three keys
+true,0,0,q,CACHEFOLDER~r`maincachepath,1,,the main cache path is the cache folder
+true,0,0,q,"(1=count key CACHEFOLDER)and (first key CACHEFOLDER)like ""myfirstcache_*""",1,,one new build is created
+true,0,0,q,"not null mpriv[`readtoken][b;`start]",1,,and its start token is written
+true,0,0,q,"(` sv' b,/:`cache1`cache2)~r`cachepath",1,,both component caches are to be built
+true,0,0,q,"(2#enlist`)~r`args",1,,with null args in static mode
+true,0,0,q,"all {`setter1 in key x} each r`cachepath",1,,each component cache gets a file named for this process
+true,0,0,q,"logged[`info;""starting new main cache build "",1_string b]",1,,the new build is logged
+true,0,0,q,"logged[`info;""component caches to build: cache1, cache2""]",1,,and so are the component caches to build
+comment,0,0,q,,1,,detectcachetobuild resumes
+run,0,0,q,"system ""rm -rf "",CACHEROOT",1,,start from an empty folder
+run,0,0,q,"b:agebuild[0D00:10;enlist`cache1]",1,,a build started 10 minutes ago with cache1 done
+run,0,0,q,"s:mpriv[`readtoken][b;`start]",1,,its start token
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"r:mpriv[`detectcachetobuild][]",1,,pick the build
+true,0,0,q,1=count key CACHEFOLDER,1,,no new build is created
+true,0,0,q,"(enlist ` sv b,`cache2)~r`cachepath",1,,only cache2 is left to build
+true,0,0,q,"(enlist`)~r`args",1,,with null args
+true,0,0,q,"s~mpriv[`readtoken][b;`start]",1,,the start token is not rewritten
+true,0,0,q,"`setter1 in key ` sv b,`cache2",1,,cache2 gets a file named for this process
+true,0,0,q,"not `setter1 in key ` sv b,`cache1",1,,cache1 is left alone
+true,0,0,q,"logged[`info;""resuming main cache build "",1_string b]",1,,the resumed build is logged
+true,0,0,q,"logged[`info;""component caches to build: cache2""]",1,,and the component cache to build
+run,0,0,q,"system ""rm -rf "",CACHEROOT",1,,start from an empty folder
+run,0,0,q,"b:agebuild[0D00:10;`cache1`cache2]",1,,a build with every component cache done
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"r:mpriv[`detectcachetobuild][]",1,,pick the build
+true,0,0,q,"(0=count r`cachepath)and 0=count r`args",1,,nothing is left to build
+true,0,0,q,"logged[`info;""component caches to build: none""]",1,,and none is logged
+true,0,0,q,1=count key CACHEFOLDER,1,,no new build is created
+run,0,0,q,"system ""rm -rf "",CACHEROOT",1,,start from an empty folder
+run,0,0,q,"b:agebuild[0D02;`cache1`cache2]",1,,a build started 2 hours ago
+run,0,0,q,"r:mpriv[`detectcachetobuild][]",1,,pick the build
+true,0,0,q,2=count key CACHEFOLDER,1,,a new build is created beside the old one
+true,0,0,q,"(2=count r`cachepath)and not any (r`cachepath)like (string b),""*""",1,,both component caches of the new build are to be built
+comment,0,0,q,,1,,detectcachetobuild in request mode
+run,0,0,q,"reinit (`interval _ basecfg[]),enlist[`mode]!enlist ""request""",1,,init in request mode
+run,0,0,q,"system ""rm -rf "",CACHEROOT",1,,start from an empty folder
+run,0,0,q,"reqargs[0D02;""old args""]; reqargs[0D01;""new args""]",1,,two cache requests
+run,0,0,q,"b:agebuild[0D00:01;enlist`cache1]",1,,a build that started a minute ago
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,"r:mpriv[`detectcachetobuild][]",1,,pick the build
+true,0,0,q,"""new args""~r`args",1,,the args come from the newest cache request
+true,0,0,q,4=count key CACHEFOLDER,1,,a new build is created beside the old build and the two requests
+true,0,0,q,2=count r`cachepath,1,,both component caches of the new build are to be built
+true,0,0,q,"logged[`info;""starting new main cache build *""]",1,,request mode always starts a new build
+run,0,0,q,reinit basecfg[],1,,init in static mode again
 comment,0,0,q,,1,,shipped defaults
 true,0,0,q,"(`mode`cachestokeep`maxresultmb`maxrows`querytimeout`maxdatespan`flushhours`connections`startupdeps`startupdepsleep`startupdepcycles!(""static"";3;1024;10000000;0D00:01:00;7;24;`gateway`rdb;`gateway;1;3))~shippeddefaults[]",1,,the settings file declares every tunable with TorQ's defaults
 true,0,0,q,not `interval in key shippeddefaults[],1,,the settings file has no interval default because it is required in static mode

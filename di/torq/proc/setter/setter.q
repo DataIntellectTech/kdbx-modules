@@ -107,6 +107,40 @@ writetoken:{[dir;stage]
   (` sv dir,stage) set .z.P
   };
 
+getlatestcache:{[caches;cachename;cachewithmaxstarttime]
+  / a new build's name and 1b, or the newest build's path and 0b
+  / a new build starts when there is none, in request mode, or when the newest started more than interval minus 3 seconds ago
+  if[isrequest or 0 = count caches;:`cachename`newcache!(cachename,"_",string .z.P;1b)];
+  if[(interval - 0D00:00:03) < .z.P - "P"$@[last "_" vs string cachewithmaxstarttime;13 16 19;:;"::."];
+    :`cachename`newcache!(cachename,"_",string .z.P;1b)];
+  `cachename`newcache!(cachewithmaxstarttime;0b)
+  };
+
+detectcachetobuild:{[]
+  / pick the main cache build to write to, either a new one or the newest one to resume, and list its unfinished component caches
+  / returns the main cache path, the unfinished component cache paths and each one's args
+  maincachepath:cachefolder[];
+  caches:` sv' maincachepath,'(key maincachepath) where (key maincachepath) like cachename,"_*";
+  cachewithmaxstarttime:`;
+  if[not 0 = count caches;cachewithmaxstarttime:starts ? max starts:caches!{get ` sv x,`start} each caches];
+  chosen:getlatestcache[caches;cachename;cachewithmaxstarttime];
+  if[chosen`newcache;
+    cachewithmaxstarttime:` sv maincachepath,`$chosen`cachename;
+    writetoken[cachewithmaxstarttime;`start]];
+  .z.m.log[`info][`anycache;$[chosen`newcache;"starting new main cache build ";"resuming main cache build "],1_string cachewithmaxstarttime];
+  compaths:` sv' cachewithmaxstarttime,/:key componentcaches;
+  incomplete:key[d2] where not `end in/: value d2:compaths!key each compaths;
+  .z.m.log[`info][`anycache;"component caches to build: ",$[count incomplete;", " sv string last each ` vs' incomplete;"none"]];
+  writetoken[;procname] each incomplete;
+  args:(count incomplete)#enlist`;
+  if[isrequest;
+    argpaths:` sv' maincachepath,'(key maincachepath) where (key maincachepath) like asyncprocessname,"*";
+    maxstarttime:string first max "P"$-1#' "_" vs' string argpaths;
+    argwithmaxstarttime:first argpaths where argpaths like "*",maxstarttime;
+    args:get ` sv argwithmaxstarttime,`args];
+  `maincachepath`cachepath`args!(maincachepath;incomplete;args)
+  };
+
 / --- request-mode date checks ----------------------------------------------------------------
 
 isdatefilter:{[constraint]

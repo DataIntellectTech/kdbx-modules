@@ -137,3 +137,26 @@ agedbuilds:{[ages]
   system "rm -rf ",CACHEROOT;
   {tok[x;`start;BT x]; system "touch -d \"",(string y)," minutes ago\" ",1_string buildpath x}'[0 1 2;ages];
   };
+
+/ --- build selection fixtures ----------------------------------------------------------------
+
+/ the path of a build of myfirstcache that started at t
+stamppath:{[t] ` sv CACHEFOLDER,`$"myfirstcache_",string t};
+
+/ getlatestcache with one existing build that started at t
+getlatest:{[t] mpriv[`getlatestcache][enlist stamppath t;"myfirstcache";stamppath t]};
+
+/ a build that started ago ago, with an end token in each component cache in done; returns its path
+agebuild:{[ago;done]
+  d:stamppath t:.z.P-ago;
+  (` sv d,`start) set t;
+  {(` sv x,y,`end) set .z.P}[d] each done;
+  d
+  };
+
+/ a cache request folder that started ago ago, with args as its args file; returns its path
+reqargs:{[ago;args]
+  d:` sv CACHEFOLDER,`$"asynccache_",string .z.P-ago;
+  (` sv d,`args) set args;
+  d
+  };

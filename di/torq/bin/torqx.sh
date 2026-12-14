@@ -390,7 +390,8 @@ case "$cmd" in
   start)          foreachtarget start_one "$target" "${args[@]}" ;;
   stop)           foreachtarget stop_one "$target" ;;
   restart)        foreachtarget stop_one "$target"; sleep 1; foreachtarget start_one "$target" "${args[@]}" ;;
-  status)         { printf "PROCESS\tPROCTYPE\tSTATUS\tPID\tPORT\t\n"; foreachtarget status_one "$target"; } | column -t -s $'\t'
+  status)         { printf "PROCESS\tPROCTYPE\tSTATUS\tPID\tPORT\t\n"; foreachtarget status_one "$target"; } |
+                    { if command -v column >/dev/null; then column -t -s $'\t'; else cat; fi; }  # unaligned without column
                   exit "${PIPESTATUS[0]}" ;;
   attach)         attach_cmd "$target" ;;
   export-systemd) foreachtarget export_one "$target"; print_export_instructions "$target" ;;

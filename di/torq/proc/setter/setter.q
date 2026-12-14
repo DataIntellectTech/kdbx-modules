@@ -11,7 +11,7 @@ opt:{[config;k;dflt] $[k in key config;config k;dflt]};
 / timers, connections and root names are set up once
 registered:0b;
 
-/ the [anycache] keys every process needs, shared with the getter
+/ the keys of the anycache setting that every process needs, shared with the getter
 required:`cachename`asyncprocessname`cacherootdir`componentcaches;
 
 / the functions published at root as .anycache.setter.<name>, for IPC callers, as in TorQ
@@ -42,7 +42,7 @@ limitquery:"{[query;maxrows;maxmb] result:value query; ",
   "result}";
 
 init:{[config;deps]
-  / config - the settings dict di.torq passes: top-level tunables (defaults in di/torq/settings/setter.q) and the [anycache] section
+  / config - the settings dict di.torq passes: top-level tunables (defaults in di/torq/settings/setter.q) and the anycache setting
   /   procname (symbol) - this process's name, as written in the cache folders
   /   anycache (dict) - shared with the getter:
   /     cachename         (string or symbol) - name of the cache; static builds live under <cacherootdir>/<cachename>

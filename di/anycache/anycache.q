@@ -2,14 +2,14 @@
 
 cfg:use`di.util.cfg;
 
-/ the [anycache] keys every process needs, shared with the setter
+/ the keys of the anycache setting that every process needs, shared with the setter
 required:`cachename`asyncprocessname`cacherootdir`componentcaches;
 
 / a symbol or a string as a string
 asstring:{[x] $[-11h=type x;string x;x]};
 
 init:{[config;deps]
-  / config - dict with an anycache key holding the [anycache] section:
+  / config - dict with an anycache key, the dict of cache settings:
   /   cachename         (string or symbol) - name of the cache; static builds live under <cacherootdir>/<cachename>
   /   asyncprocessname  (string or symbol) - prefix of the folders that requestnewcache writes
   /   cacherootdir      (string or symbol) - root folder of the caches; a relative path resolves under TORQXDATAHOME

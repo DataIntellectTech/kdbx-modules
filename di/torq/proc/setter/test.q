@@ -37,7 +37,7 @@ resetsetup:{[] `timercalls set 0#timercalls; `startupcalls set ();};
 clearroots:{[] ![`.anycache.setter;();0b;mpriv`rootapi]};
 rootsset:{[] all {(get ` sv `.anycache.setter,x)~mpriv x} each mpriv`rootapi};
 
-/ the [anycache] section, with the values of TorQ's tests/setter/cacheconfig.json
+/ the anycache setting, with the values of TorQ's tests/setter/cacheconfig.json
 CACHEROOT:"/tmp/di_setter_k4unit";
 SECTION:`cachename`asyncprocessname`cacherootdir`componentcaches!("myfirstcache";"asynccache";CACHEROOT;
   `cache1`cache2!(`datasource`staticmode!("rdb";"select by sym from trade");`datasource`staticmode!("rdb";"select by sym from quote")));

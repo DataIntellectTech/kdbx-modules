@@ -8,7 +8,7 @@ mocklog:{[] `info`warn`error!({[c;m]};{[c;m]};{[c;m]})};
 mockdeps:{[] (enlist`log)!enlist mocklog[]};
 without:{[k] k _ mockdeps[]};
 
-/ the [anycache] section, with the values of TorQ's tests/setter/cacheconfig.json
+/ the anycache setting, with the values of TorQ's tests/setter/cacheconfig.json
 CACHEROOT:"/tmp/di_anycache_k4unit";
 SECTION:`cachename`asyncprocessname`cacherootdir`componentcaches!("myfirstcache";"asynccache";CACHEROOT;
   `cache1`cache2!(`datasource`staticmode!("rdb";"select by sym from trade");`datasource`staticmode!("rdb";"select by sym from quote")));

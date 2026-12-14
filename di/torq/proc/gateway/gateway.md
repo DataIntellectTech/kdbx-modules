@@ -27,6 +27,7 @@ so di.torq.proc.gateway passes the injected `log` straight through (no adapter, 
 backendtypes = "rdb hdb"   # proctype(s) to connect to and route queries across (default `rdb`hdb)
 synccallsallowed = false   # allow syncexec/syncexecj and a sync getdata (passed to di.asyncdispatch and di.dataaccess)
 errorprefix = "error: "    # prefix on error strings returned to clients
+kxdash = false             # wire kxdash.q so KX Dashboards can query the gateway (TorQ's .kxdash.enabled)
 rolltimezone = "GMT"       # the tickerplants' roll (default GMT, GMT, 0D), for getdata's partitions
 datatimezone = "GMT"
 rolltimeoffset = "0D00:00:00"
@@ -135,6 +136,52 @@ Limits:
 - don't set the roll at a time the clocks skip or repeat in rolltimezone (see di.eodtime);
 - times a feed stamps itself are taken to be in `datatimezone`, and one roll and data timezone apply to every table.
 
+## KX Dashboards (`kxdash.q`)
+
+TorQ's `code/gateway/kxdash.q` (`.kxdash`): KX Dashboards queries the gateway. `kxdash.q` loads with the gateway but
+wires nothing until `kxdash = true`; off, nothing is registered on `.z.ps` and nothing is published.
+
+A dashboard data source calls `` .kxdash.dashexec["select from trade";`rdb`hdb;raze] ``:
+
+1. Dashboards sends `(fn;f;w;r;(limit;query);user)`.
+2. A `.z.ps` `pre` hook (`kxdash`) keeps the ids `o` (`last value f`), `w`, `r` and the row limit, and passes `query`
+   on, so the exec owner (di.permissions, when on) checks and runs it. Only a query that calls `.kxdash.dashexec` is
+   caught; anything else in the dashboard format, such as the connection test, runs as sent.
+3. `.kxdash.dashexec[q;s;j]` dispatches through `asyncexecjpt` with the postback `` (`.kxdash.tag;ids) ``. A direct
+   call, not from a dashboard query, signals `kxdash: dashexec only runs from a dashboard query`.
+4. A reply formatter, installed with di.asyncdispatch's `setformatresponse`, turns the tagged reply into
+   `` (`.dash.rcv_msg;w;o;r;data) ``, with `data` cut to the row limit, or `` (`.dash.snd_err;w;r;error) `` for any
+   error after dispatch: backend error, failed join, timeout, EOD reload or backend disconnect.
+
+A dashboard parameter must reach the backend as data, in a `(function;argument)` pair, since the query string runs
+on the backend: `` {[X] .kxdash.dashexec[({[s] select from trade where sym=s};X);`rdb;raze]} ``.
+
+Also published at root: `.api.getFunctions[]`, which Dashboards expects. It returns `()`; an existing one is kept.
+If `.z.ps` has no exec owner, an owner `kxdashdefault` running `value` is registered, as KDB-X does.
+
+**Permissions.** No grants are made by default. With di.permissions on, a dashboard user needs `.kxdash.dashexec`
+(checked on the query string), `.api.getFunctions`, read on `.dash.u` (Dashboards' own function names that root
+variable, and di.permissions checks every root variable a lambda names), and whatever the backend query uses.
+
+**Differs from TorQ:**
+
+- Turned on by the gateway's `kxdash` setting, not `.kxdash.enabled`; `dashps` and `dashparams` aren't published.
+- A di.torq.handlers `pre` hook, where TorQ replaced `.z.ps` and ran each message twice. A message runs once, is
+  permission-checked, and keeps the client tracking, query logging and zpsignore wrappers.
+- Replies are built by the formatter, with no `dashremote` and no `.gw.formatresponse` override, so backends run the
+  user's query unchanged.
+- Errors after dispatch are `.dash.snd_err`; TorQ sent plain strings for timeouts, EOD and disconnects.
+
+**Limits:**
+
+- Errors before dispatch, such as the `permissioned` refusal, are plain strings, as in TorQ.
+- A server type with no backend gets no reply, as for `.gw.asyncexec`.
+- Dashboard queries have no timeout (`0Wn`), as in TorQ.
+- kxdash owns the dispatcher's `formatresponse`, so a later `setformatresponse` replaces it.
+- With `kxdashdefault`, di.torq.handlers rejects a later exec owner under another name, and every async message,
+  backend results included, goes through the handlers dispatcher. An async string assignment still lands at root
+  (the tests check this).
+
 ## How it wires together (init)
 
 1. init di.serverselect + di.asyncdispatch with the injected `log`.
@@ -147,7 +194,10 @@ Limits:
 5. register `.z.po`/`.z.pc` callbacks via the handlers dep (client tracking; backend/client
    disconnect cleanup + serverselect deactivate). `.z.ps` `exec` defaults to `value`, so client
    async calls and backend async replies dispatch without extra wiring.
-6. publish `.gw.*` entry points; schedule asyncdispatch housekeeping (`checktimeout`,
+6. with `kxdash` set, run `wirekxdash` (`kxdash.q`). Under di.torq it is deferred through `.proc.addinitlist`, so
+   it runs after `initpermissions` and before the `.z.ps` wrappers; it installs the reply formatter, registers a
+   `.z.ps` `pre` hook, and a default `value` exec owner if `.z.ps` has none.
+7. publish `.gw.*` entry points; schedule asyncdispatch housekeeping (`checktimeout`,
    `removequeries`, `removeinactive`, `removeclients`) on the injected timer.
 
 ## Not included (v1) / notes
@@ -160,13 +210,16 @@ Limits:
   in-use state that is the same backend even while it is busy. With hdb1 and hdb2, every hdb query goes
   to hdb1 while it is up; hdb2 answers only when hdb1 is unavailable. TorQ's gateway also picks the first
   server of the type, though only among those not already running a query (`gateway.q:494-497`).
-- **Deferred:** permissions, kxdash. **Removed:** finspace.
+- **Removed:** finspace.
 
 ## Testing
 
 `test.csv` (k4unit) covers the dependency contract (init errors without log/timer/handlers) and the
 export surface, and drives a real gateway with two backends for the EOD reload gate and the
-`syncexec`/`syncexecj` replies. The full client → gateway → scatter-gather → rdb+hdb → join → reply flow (and the
+`syncexec`/`syncexecj` replies. The fixture gateway has `kxdash` on, so it also runs KX Dashboards queries,
+and every other row checks that ordinary clients are unaffected; unit rows cover kxdash's hook, `dashexec`'s refusals
+and the reply formatter.
+The full client → gateway → scatter-gather → rdb+hdb → join → reply flow (and the
 EOD reload gate with the wdb) is proven in the **TorqX-POC end-to-end**
 (`torqx.sh start tickerplant1 hdb feed1 rdb1 wdb1 gateway1`).
 
@@ -174,3 +227,26 @@ EOD reload gate with the wdb) is proven in the **TorqX-POC end-to-end**
 q)k4unit:use`di.k4unit
 q)k4unit.moduletest`di.torq.proc.gateway
 ```
+
+## Setup Guide: KX Dashboards with TorqX-POC
+
+gateway1 runs the kxdash.q in the kdbx-modules checkout that the POC's `setenv.sh` points at (`TORQXHOME`).
+
+1. **Turn it on.** Add `kxdash = true` to `appconfig/settings/gateway1.toml`.
+2. **Grant a dashboard user.** The POC has permissions on and gateway1 is `permissioned`. Put the grants in
+   `appconfig/permissions/gateway.q`, which loads on the gateway only:
+
+   ```q
+   pm:use`di.permissions;
+   pm[`grantfunction][`.kxdash.dashexec;`reader;{1b}];
+   pm[`grantfunction][`.api.getFunctions;`reader;{1b}];
+   / KX Dashboards' own function reads its root variable .dash.u
+   pm[`grantaccess][`.dash.u;`readers;`read];
+   ```
+
+   `trader` (password `traderpass`, role `reader`) can then use Dashboards; `torqx` is a superuser and needs none.
+3. **Restart gateway1** (`source ./setenv.sh; torqx.sh stop gateway1; torqx.sh start gateway1`). Its log,
+   `/tmp/torqx_<stackid>_gateway1.log`, shows `KX Dashboards queries are on`, and from q
+   `` (hopen`::5306:trader:traderpass)".api.getFunctions[]" `` returns `()`.
+4. **Connect Dashboards.** Add a kdb+/q connection to `localhost:5306` with that user, and use a data source such as
+   `` .kxdash.dashexec["select from trade";`rdb`hdb;raze] ``.

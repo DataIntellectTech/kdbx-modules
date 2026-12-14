@@ -80,7 +80,8 @@ contract dependencies (`log`, `timer`, `handlers`), defaulting to `di.util.log`/
 `di.torq.handlers` respectively, with an override escape hatch - the `overrides` dict passed
 into `init` can specify a different module name under the `` `log ``/`` `timer ``/
 `` `handlers `` key. `buildtimerdep` also initializes `di.timer` itself (with the
-injected `log` dep, through which di.timer logs failed jobs) and reshapes its exported `addjob` (a dict of
+injected `log` dep, through which di.timer logs failed jobs, and the `timerlogcall` setting as di.timer's
+`logcall`) and reshapes its exported `addjob` (a dict of
 `custom`/`default`/`simple` variants) down to the one signature the DI contract
 expects.
 
@@ -243,6 +244,11 @@ flushinterval = 1800      # seconds between flushes (a job on the injected timer
   `di.pubsub` sends) and a string head (`".u.upd"`, what a feed may send). A feed that publishes
   **synchronously** goes through `.z.pg` and **is** logged. For example, a feed that calls
   `h(".u.upd";…)` on a sync handle has every batch logged when query logging is on for its tickerplant.
+- **Timer jobs are logged unless `timerlogcall` is off.** `timerlogcall` (default `true`, as TorQ's
+  `.timer.logcall`) runs every di.timer job through the 0 handle, so with query logging on each job
+  is logged as a `.z.ps` message from handle 0. `ignorelist` can't skip them: their head is di.timer's
+  internal `execute` function, not a name. Set `timerlogcall = false` in the settings to run jobs
+  directly and keep them out of the query log.
 - **Wiring happens once per process.** `di.querylog`'s own `init` isn't idempotent (a second call
   wraps its own wrappers and every query logs twice), so if `di.torq.init` runs again in the same
   process it logs a message and skips wiring.

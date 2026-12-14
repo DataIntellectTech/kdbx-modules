@@ -75,10 +75,11 @@ buildlogdep:{[overrides]
   }
 
 / builds the timer dependency dict, using di.timer unless overridden; addjob is di.timer's addjob.custom
-buildtimerdep:{[overrides;logdep]
+/ timerlogcall sets di.timer's logcall: 1b runs jobs through the 0 handle, 0b runs them directly
+buildtimerdep:{[overrides;config;logdep]
   modname:$[`timer in key overrides;overrides`timer;`di.timer];
   tm:use modname;
-  (tm`init)[enlist[`log]!enlist logdep];
+  (tm`init)[`log`logcall!(logdep;config`timerlogcall)];
   `addjob`deletejobs`enablejobs`disablejobs`getactivejobs!((tm`addjob)`custom;tm`deletejobs;tm`enablejobs;tm`disablejobs;tm`getactivejobs)
   }
 
@@ -324,7 +325,7 @@ init:{[proctype;procname;overrides]
   config:config,enlist[`processcsv]!enlist reqenv[`TORQXAPPCONFIG],"/process.csv";
   / the process -t interval in ms, null if not given
   config:config,enlist[`timerms]!enlist cmdlinet[];
-  timerdep:buildtimerdep[overrides;logdep];
+  timerdep:buildtimerdep[overrides;config;logdep];
   handlersdep:buildhandlersdep[overrides;logdep];
   / servers is built last as it consumes log, timer and handlers
   deps:`log`timer`handlers`servers!(logdep;timerdep;handlersdep;buildserversdep[overrides;config;logdep;timerdep;handlersdep]);

@@ -1,4 +1,4 @@
-/ built-in framework defaults: the servers, subscriptions, clienttracking, heartbeat, logroll and querylog settings
+/ built-in framework defaults: the timer, servers, subscriptions, clienttracking, heartbeat, logroll and querylog settings
 
 / discovery - off unless the app turns it on
 discoveryregister:0b                / register with the discovery service
@@ -6,6 +6,9 @@ connectionsfromdiscovery:0b         / get connection details from discovery, not
 subscribetodiscovery:1b             / subscribe to discovery for new processes
 discoveryretry:0D00:05              / how often to retry discovery; 0D means never
 discovery:enlist`                   / discovery services to use if not in process.csv
+
+/ timer
+timerlogcall:1b                     / run timer jobs through the 0 handle, as TorQ; 0b keeps them out of the query log
 
 / connections
 enabled:1b                          / track servers

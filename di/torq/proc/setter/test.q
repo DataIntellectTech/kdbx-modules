@@ -284,7 +284,6 @@ ended:{[d] not null readtok[d;`end]};
 buildcount:{[] count (key CACHEFOLDER) where (key CACHEFOLDER) like "myfirstcache_*"};
 linked:{[b] (string last ` vs b)~linktarget[]};
 hascomps:{[b;cs] all {all `start`end`data in key ` sv x,y}[b] each cs};
-claimed:{[b;cs] all {`setter1 in key ` sv x,y}[b] each cs};
 
 / what a request-mode cache holds: today from the rdb with the date filter dropped and yesterday from the hdb
 rdbrows:{[] `sym xkey select sym,px from TRADE};

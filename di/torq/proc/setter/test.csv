@@ -2,7 +2,7 @@ action,ms,bytes,lang,code,repeat,minver,comment
 before,0,0,q,setter:use`di.torq.proc.setter,1,,load module
 before,0,0,q,"system ""l di/torq/proc/setter/test.q""",1,,load fixture helpers
 comment,0,0,q,,1,,exports and version
-true,0,0,q,`init`version~key setter,1,,the module exports init and version only for now
+true,0,0,q,`init`detectandwritecache`flushcaches`getcache`cachebuilds`latestcache`version~key setter,1,,the module exports init and the five functions and version
 true,0,0,q,"(first read0 `:di/torq/proc/setter/VERSION)~setter`version",1,,version is read from the VERSION file
 comment,0,0,q,,1,,dependency checks: init with the fixture config signals a clear error for each bad deps dict
 true,0,0,q,"initerr[basecfg[];();""*deps must be a dict*""]",1,,deps that are not a dict
@@ -36,6 +36,34 @@ comment,0,0,q,,1,,init again
 run,0,0,q,"resetcalls[]; setter[`init][basecfg[];mockdeps[]]",1,,init again
 true,0,0,q,"logged[`info;""already initialised""]",1,,a second init says so
 true,0,0,q,"not initerr[();mockdeps[];""*""]",1,,a second init returns before it reads the config
+comment,0,0,q,,1,,init registers the timers and the connections and publishes the root names (the mock deps record the calls)
+run,0,0,q,t0:.z.p; reinit basecfg[]; t1:.z.p; bj:timercalls 0; fj:timercalls 1,1,,init in static mode with an interval of 30 minutes
+true,0,0,q,(`setterbuild`setterflush)~exec id from timercalls,1,,static mode registers the build job and the flush job
+true,0,0,q,"all ((bj`func)~mpriv`detectandwritecache;0=count bj`params;0D00:30:00~bj`period;3h~bj`mode)",1,,the build job runs detectandwritecache every interval in mode 3
+true,0,0,q,"all (bj[`opts][`startattime] within (t0+0D00:00:01;t1+0D00:00:01);0Wp~bj[`opts]`maxtime)",1,,the build job first runs a second after init and has no end
+true,0,0,q,"""Running static cachebuilder on a timer""~bj[`opts]`description",1,,the build job has TorQ's description
+true,0,0,q,"all ((fj`func)~mpriv`flushcaches;0=count fj`params;0D01~fj`period;3h~fj`mode)",1,,the flush job runs flushcaches every hour in mode 3
+true,0,0,q,"all (fj[`opts][`startattime] within (t0+0D01;t1+0D01);0Wp~fj[`opts]`maxtime)",1,,the flush job first runs an hour after init and has no end
+true,0,0,q,"""Delete caches older than flushhours, checked every hour""~fj[`opts]`description",1,,the flush job has TorQ's description
+run,0,0,q,reinit asrequest basecfg[],1,,init in request mode
+true,0,0,q,(enlist`setterflush)~exec id from timercalls,1,,request mode registers only the flush job
+run,0,0,q,reinit basecfg[],1,,init without a connections setting
+true,0,0,q,"all (1=count startupcalls;`gateway`rdb~(first startupcalls)`connections)",1,,servers startup is called once with the default connections
+true,0,0,q,"`setter1~(first startupcalls)`procname",1,,and gets the rest of the config
+true,0,0,q,"((first startupcalls)`connections)~(shippeddefaults[])`connections",1,,the default connections in the code are the shipped ones
+run,0,0,q,"reinit basecfg[],enlist[`connections]!enlist ""gateway hdb""",1,,init with connections as text
+true,0,0,q,"`gateway`hdb~(first startupcalls)`connections",1,,a text list becomes symbols
+run,0,0,q,"reinit basecfg[],enlist[`connections]!enlist `gateway",1,,init with one symbol
+true,0,0,q,"(enlist`gateway)~(first startupcalls)`connections",1,,one symbol becomes a list
+true,0,0,q,`detectandwritecache`flushcaches`getcache`cachebuilds`latestcache~mpriv`rootapi,1,,the five functions are named for publishing
+true,0,0,q,rootsset[],1,,each is published at root as .anycache.setter.<name>
+true,0,0,q,"(value "".anycache.setter.latestcache[]"")~mpriv[`latestcache][]",1,,a root name can be called by name
+run,0,0,q,"setpriv[`registered;0b]; resetsetup[]; clearroots[]; e:.[setter`init;(basecfg[];failingdeps[]);{x}]",1,,init where servers startup fails and no root names exist yet
+true,0,0,q,"all (""startup failed""~e;mpriv`registered;2=count timercalls;rootsset[])",1,,the error is signalled after the timers were registered and the root names set
+run,0,0,q,"setter[`init][basecfg[];mockdeps[]]",1,,retry init
+true,0,0,q,2=count timercalls,1,,the retry does not register the timers again
+run,0,0,q,resetcalls[]; reinit basecfg[],1,,init again from a clean state
+true,0,0,q,"0=count select from calls where not ctx=`eodtime",1,,init logs no start line of its own (only di.eodtime's init message)
 comment,0,0,q,,1,,configured values: init with unusual values for the settings
 run,0,0,q,"reinit basecfg[],SETKEYS!(""5"";""100"";2i;90;""10"";0.5;600)",1,,text and number values for every setting
 true,0,0,q,"(5;100;2;0D00:01:30;""10"";0.5;0D00:10)~mpriv each SETKEYS",1,,casts; bare timespans in seconds; maxresultmb and flushhours as given

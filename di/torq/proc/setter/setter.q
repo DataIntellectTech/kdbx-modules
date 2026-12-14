@@ -14,6 +14,9 @@ registered:0b;
 / the [anycache] keys every process needs, shared with the getter
 required:`cachename`asyncprocessname`cacherootdir`componentcaches;
 
+/ the functions published at root as .anycache.setter.<name>, for IPC callers, as in TorQ
+rootapi:`detectandwritecache`flushcaches`getcache`cachebuilds`latestcache;
+
 / a symbol or a string as a string
 asstring:{[x] $[-11h=type x;string x;x]};
 
@@ -105,8 +108,13 @@ init:{[config;deps]
   .z.m.os:use`di.os;
   .z.m.eod:use`di.eodtime;
   (.z.m.eod`init)[eoddeps[config;deps`log]];
-  / set last, so a failed init registers nothing; the timers, connections and root names follow in a later commit
+  / set last of the checks so a failed init registers nothing, and before the timers so that a retry after a failure below can't add them twice
   .z.m.registered:1b;
+  / published before the timers and connections, as TorQ defines these names at load, so they don't depend on startup working
+  {set[` sv `.anycache.setter,x;.z.m x]} each rootapi;
+  if[not isreq;registertimers[]];
+  registerflushtimer[];
+  registerconnections config;
   };
 
 unfinishedcaches:{[build]
@@ -385,4 +393,22 @@ getcache:{[component]
   if[null latest:latestcache[];'"no completed cache build on disk"];
   data:get ` sv latest,component,`data;
   $[.Q.qt data;0!data;data]
+  };
+
+registertimers:{[]
+  / static mode builds the cache every interval, the first build a second after init
+  (.z.m.timer`addjob)[`setterbuild;detectandwritecache;();interval;3h;
+    `startattime`maxtime`description!(.z.p+0D00:00:01;0Wp;"Running static cachebuilder on a timer")];
+  };
+
+registerflushtimer:{[]
+  / every hour, the first flush an hour after init
+  (.z.m.timer`addjob)[`setterflush;flushcaches;();0D01;3h;
+    `startattime`maxtime`description!(.z.p+0D01;0Wp;"Delete caches older than flushhours, checked every hour")];
+  };
+
+registerconnections:{[config]
+  / connect to the gateway and the rdb, as the settings say
+  conns:(cfg`astoklist)opt[config;`connections;`gateway`rdb];
+  (.z.m.servers`startup)[config,enlist[`connections]!enlist conns];
   };

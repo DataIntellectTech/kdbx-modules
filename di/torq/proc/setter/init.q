@@ -4,4 +4,4 @@
 
 version:first read0`:::VERSION
 
-export:([init;version])
+export:([init;detectandwritecache;flushcaches;getcache;cachebuilds;latestcache;version])

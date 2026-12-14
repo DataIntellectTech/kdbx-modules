@@ -13,14 +13,29 @@ logged:{[l;pat] 0<count select from calls where lvl=l,msg like pat};
 
 mocklog:{[] `info`warn`error!(mocklogfn[`info;;];mocklogfn[`warn;;];mocklogfn[`error;;])};
 
-/ the timer dep holds only its contract key; the servers dep records each gethandlebytype call and returns GH, the handle of the peer gateway
+/ the timer dep records each addjob call; the servers dep records each startup config and each gethandlebytype call
+/ and returns GH, the handle of the peer gateway
+timercalls:([]id:`symbol$();func:();params:();period:`timespan$();mode:`short$();opts:());
+startupcalls:();
 gwcalls:();
 GH:0Ni;
+mockaddjob:{[id;f;p;period;mode;opts] `timercalls insert (id;f;p;period;mode;opts);};
+mockstartup:{[c] `startupcalls set startupcalls,enlist c;};
 mockgethandle:{[pt;sel] `gwcalls set gwcalls,enlist (pt;sel); GH};
-mocktimer:{[] enlist[`addjob]!enlist {[id;f;p;period;mode;opts]}};
-mockservers:{[] `startup`gethandlebytype!({[c]};mockgethandle)};
+mocktimer:{[] enlist[`addjob]!enlist mockaddjob};
+mockservers:{[] `startup`gethandlebytype!(mockstartup;mockgethandle)};
 mockdeps:{[] `log`timer`servers!(mocklog[];mocktimer[];mockservers[])};
 without:{[k] k _ mockdeps[]};
+
+/ deps whose servers startup signals an error
+failingdeps:{[] @[mockdeps[];`servers;:;`startup`gethandlebytype!({[c]'"startup failed"};mockgethandle)]};
+
+/ forget the recorded timer and startup calls
+resetsetup:{[] `timercalls set 0#timercalls; `startupcalls set ();};
+
+/ delete the root names init publishes, and 1b if each is published again as the module function
+clearroots:{[] ![`.anycache.setter;();0b;mpriv`rootapi]};
+rootsset:{[] all {(get ` sv `.anycache.setter,x)~mpriv x} each mpriv`rootapi};
 
 / the [anycache] section, with the values of TorQ's tests/setter/cacheconfig.json
 CACHEROOT:"/tmp/di_setter_k4unit";
@@ -37,8 +52,8 @@ initerr:{[c;d;pat] .[{[c;d] setter[`init][c;d];0b};(c;d);{[p;e] e like p}[pat]]}
 / 1b if init names the section key k when it is missing
 missingerr:{[k] initerr[withsection k _ SECTION;mockdeps[];"*missing key(s): ",(string k),"*"]};
 
-/ run init again from a clean registered flag, with the given config
-reinit:{[c] setpriv[`registered;0b]; setter[`init][c;mockdeps[]];};
+/ run init again from a clean registered flag and clean timer and startup records, with the given config
+reinit:{[c] setpriv[`registered;0b]; resetsetup[]; setter[`init][c;mockdeps[]];};
 
 / settings from the shipped settings file, parsed the way di.torq.config does
 shippeddefaults:{[]

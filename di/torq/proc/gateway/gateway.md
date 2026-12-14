@@ -32,11 +32,12 @@ datatimezone = "GMT"
 rolltimeoffset = "0D00:00:00"
 ```
 
-Set the roll settings in the default tier (TorqX `appconfig/settings/default.toml`), so the tickerplants and the
-gateway share them. The gateway initialises di.eodtime with them and passes it to di.dataaccess, so getdata routing,
-the EOD hold and the out-of-range check use the tickerplant's partitions: with a 17:00 America/New_York roll, partition
-D starts at 17:00 New York time on D, 22:00 GMT in winter and 21:00 in summer. Times, a getdata's `starttime` and
-`endtime` included, are on the data clock (see di.eodtime).
+di.torq declares the roll settings in `settings/default.q` (GMT, GMT, midnight, as TorQ); override them in the app's
+default tier (TorqX `appconfig/settings/default.toml`), so the tickerplants and the gateway share them. The gateway
+initialises di.eodtime with them and passes it to di.dataaccess, so getdata routing, the EOD hold and the out-of-range
+check use the tickerplant's partitions: with a 17:00 America/New_York roll, partition D starts at 17:00 New York time on
+D, 22:00 GMT in winter and 21:00 in summer. Times, a getdata's `starttime` and `endtime` included, are on the data clock
+(see di.eodtime).
 
 ## Client API (published at root `.gw.*`)
 
@@ -50,7 +51,8 @@ D starts at 17:00 New York time on D, 22:00 GMT in winter and 21:00 in summer. T
   `h(`.gw.syncexec;query;`rdb`hdb)`. Needs `synccallsallowed = true`.
 - `.gw.syncexecj[query;servertypes;join]` — as `syncexec`, with a custom join function.
 - `.gw.getdata[dict]` — di.dataaccess's `getdata`: one dict (`tablename`, `starttime`, `endtime`, plus optional
-  `grouping`, `aggregations`, `columns`, `filters`, `ordering`, `sublist`; see di.dataaccess). Held through an EOD
+  `grouping`, `aggregations`, `columns`, `filters`, `ordering`, `sublist`, `instruments`, `instrumentcolumn`, `timebar`,
+  `freeformwhere`, `freeformby`, `freeformcolumn`; see di.dataaccess). Held through an EOD
   reload (below); a malformed dict is answered with its input error at once.
   Called async (or deferred-sync) it replies like `asyncexec`; called sync, `h(`.gw.getdata;dict)`, it replies like
   `syncexec` and needs `synccallsallowed = true`. It replaces the earlier five-argument form.
@@ -130,6 +132,7 @@ Limits:
 - the refresh is a sync call to each backend;
 - on a day the clocks change, a row near the roll can be read from the neighbouring partition (see di.eodtime; TorQ
   has the same edge);
+- don't set the roll at a time the clocks skip or repeat in rolltimezone (see di.eodtime);
 - times a feed stamps itself are taken to be in `datatimezone`, and one roll and data timezone apply to every table.
 
 ## How it wires together (init)
@@ -152,6 +155,11 @@ Limits:
 - **No per-backend query serialisation.** With the server source pointed at di.serverselect (which
   has no `inuse` state), asyncdispatch doesn't hold one-query-per-backend. Fine for POC volumes;
   backends serialise internally.
+- **A second server of the same type is failover only, not load spreading.** di.asyncdispatch sends a
+  query to the first active backend of each requested type (`first handle by servertype`), and with no
+  in-use state that is the same backend even while it is busy. With hdb1 and hdb2, every hdb query goes
+  to hdb1 while it is up; hdb2 answers only when hdb1 is unavailable. TorQ's gateway also picks the first
+  server of the type, though only among those not already running a query (`gateway.q:494-497`).
 - **Deferred:** permissions, kxdash. **Removed:** finspace.
 
 ## Testing

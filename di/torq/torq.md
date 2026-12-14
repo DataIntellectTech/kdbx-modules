@@ -80,7 +80,8 @@ contract dependencies (`log`, `timer`, `handlers`), defaulting to `di.util.log`/
 `di.torq.handlers` respectively, with an override escape hatch - the `overrides` dict passed
 into `init` can specify a different module name under the `` `log ``/`` `timer ``/
 `` `handlers `` key. `buildtimerdep` also initializes `di.timer` itself (with the
-injected `log` dep, through which di.timer logs failed jobs) and reshapes its exported `addjob` (a dict of
+injected `log` dep, through which di.timer logs failed jobs, and the `timerlogcall` setting as di.timer's
+`logcall`) and reshapes its exported `addjob` (a dict of
 `custom`/`default`/`simple` variants) down to the one signature the DI contract
 expects.
 
@@ -243,6 +244,11 @@ flushinterval = 1800      # seconds between flushes (a job on the injected timer
   `di.pubsub` sends) and a string head (`".u.upd"`, what a feed may send). A feed that publishes
   **synchronously** goes through `.z.pg` and **is** logged. For example, a feed that calls
   `h(".u.upd";…)` on a sync handle has every batch logged when query logging is on for its tickerplant.
+- **Timer jobs are logged unless `timerlogcall` is off.** `timerlogcall` (default `true`, as TorQ's
+  `.timer.logcall`) runs every di.timer job through the 0 handle, so with query logging on each job
+  is logged as a `.z.ps` message from handle 0. `ignorelist` can't skip them: their head is di.timer's
+  internal `execute` function, not a name. Set `timerlogcall = false` in the settings to run jobs
+  directly and keep them out of the query log.
 - **Wiring happens once per process.** `di.querylog`'s own `init` isn't idempotent (a second call
   wraps its own wrappers and every query logs twice), so if `di.torq.init` runs again in the same
   process it logs a message and skips wiring.
@@ -354,6 +360,13 @@ evals its start line: quotes group words and `${VARS}` expand, e.g. `-schemafile
 An unquoted `${VAR}` holding a space splits into two words, so quote one that might: `"${TORQXAPPHOME}/x"`.
 They come before any arguments given to `torqx.sh` itself, so don't give the same flag in both, and
 `export-systemd` writes them into the unit.
+`torqx.sh status` prints a table of each row's process, proctype, up/down, pid and port, as TorQ's
+`torq.sh summary` does.
+
+A port can be set from a base port, as in TorQ's `process.csv`: `{KDBBASEPORT}+20` adds 20 to the
+`KDBBASEPORT` environment variable. `torqx.sh` accepts a number, `{VAR}`, `{VAR}+N` or `{VAR}-N`, and
+refuses anything else, or a variable that isn't exported, before starting the process. Export the variable in
+`setenv.sh`, since each process reads `process.csv` too, to find its own row and its connections.
 
 An init error is logged with its stack trace and the process exits 3. To stop at the error instead, with a
 `q))` prompt at the failing line, run the launcher as a script with `-stoponerror`:

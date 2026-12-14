@@ -97,6 +97,24 @@ require_tmux() {
   fi
 }
 
+resolveport() {
+  # $1 = a port expression {VAR}, {VAR}+N or {VAR}-N, as TorQ's process.csv -> its value
+  local var op num
+  if [[ ! "$1" =~ ^\{([A-Za-z_][A-Za-z0-9_]*)\}(([+-])([0-9]+))?$ ]]; then
+    echo "ERROR: unsupported port '$1' in process.csv: use a number, {VAR}, {VAR}+N or {VAR}-N" >&2
+    return 1
+  fi
+  var="${BASH_REMATCH[1]}"; op="${BASH_REMATCH[3]:-+}"; num="${BASH_REMATCH[4]:-0}"
+  # printenv sees exported variables only, as the q processes do
+  local val
+  val=$(printenv "$var")
+  if [[ ! "$val" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: port '$1' in process.csv: $var is not exported as a number (export it in setenv.sh)" >&2
+    return 1
+  fi
+  echo $(( 10#$val $op 10#$num ))
+}
+
 resolverow() {
   # $1 = procname -> sets PROCTYPE/PORT/EXTRAS globals, or returns 1 if not found
   local procno
@@ -107,6 +125,7 @@ resolverow() {
   fi
   PROCTYPE=$(getfield "$procno" proctype)
   PORT=$(getfield "$procno" port)
+  if [[ -n "$PORT" && ! "$PORT" =~ ^[0-9]+$ ]]; then PORT=$(resolveport "$PORT") || return 1; fi
   # the optional extras column: extra q args for this process, as TorQ's process.csv
   EXTRAS=""
   if hasfield extras; then EXTRAS=$(getfield "$procno" extras | tr -d '\r'); fi
@@ -143,7 +162,7 @@ start_one() {
   echo "starting $procname ($PROCTYPE)... log: $logfile"
   QINIT="$TORQXBIN/torqx_init.q" nohup $QCMD \
     -torqxstackid "$TORQXSTACKID" -proctype "$PROCTYPE" -procname "$procname" \
-    $portarg "$@" > "$logfile" 2>&1 &
+    $portarg "$@" >> "$logfile" 2>&1 &
   disown
 }
 
@@ -250,13 +269,20 @@ status_one() {
   if command -v tmux >/dev/null 2>&1; then
     panepid=$(tmux list-panes -t "$(session_name "$procname")" -F '#{pane_pid}' 2>/dev/null | head -1)
   fi
+  local state="down"
   if [ -n "$pid" ]; then
-    [ -n "$panepid" ] && [ "$pid" = "$panepid" ] && tmuxtag=" (tmux)"
-    printf "%-15s %-10s up    pid=%s%s\n" "$procname" "$PROCTYPE" "$pid" "$tmuxtag"
+    state="up"
+    [ -n "$panepid" ] && [ "$pid" = "$panepid" ] && tmuxtag="(tmux)"
   else
-    [ -n "$panepid" ] && tmuxtag=" (tmux session lingering)"
-    printf "%-15s %-10s down%s\n" "$procname" "$PROCTYPE" "$tmuxtag"
+    [ -n "$panepid" ] && tmuxtag="(tmux session lingering)"
   fi
+  # pgrep can match more than one process; list them on one row
+  pid="${pid//$'\n'/,}"
+  # a port of 0 means no port, as in start_one
+  local port="$PORT"
+  [ "$port" = "0" ] && port=""
+  # tab-separated; the status command aligns the columns
+  printf "%s\t%s\t%s\t%s\t%s\t%s\n" "$procname" "$PROCTYPE" "$state" "${pid:--}" "${port:--}" "$tmuxtag"
 }
 
 list_tmux_sessions() {
@@ -318,11 +344,13 @@ usage: torqx.sh {start|stop|restart|status|attach|export-systemd} [procname|all]
                                        other flags, e.g. q's -t timer, are passed to the process
   stop [procname|all]                 stop one or all (also cleans up any tmux session)
   restart [procname|all] [--tmux] ... stop then start
-  status [procname|all]               show up/down (tags tmux-managed procs), no args means all
+  status [procname|all]               table of process, proctype, up/down, pid and port
+                                       (tags tmux-managed procs), no args means all
   attach [procname]                    attach to a process's tmux session; no arg lists sessions
   export-systemd [procname|all]       write systemd --user unit file(s) to
                                        \$TORQXAPPHOME/systemd/, no args means all
   process.csv's optional extras column adds q args to that row's process, e.g. -parentproctype wdb
+  a process.csv port may be {VAR}, {VAR}+N or {VAR}-N, e.g. {KDBBASEPORT}+20
 
   dev-mode aliases (equivalent to the --tmux flag):
   devstart [procname|all] [args]      = start --tmux
@@ -382,7 +410,9 @@ case "$cmd" in
   start)          foreachtarget start_one "$target" "${args[@]}" ;;
   stop)           foreachtarget stop_one "$target" ;;
   restart)        foreachtarget stop_one "$target"; sleep 1; foreachtarget start_one "$target" "${args[@]}" ;;
-  status)         foreachtarget status_one "$target" ;;
+  status)         { printf "PROCESS\tPROCTYPE\tSTATUS\tPID\tPORT\t\n"; foreachtarget status_one "$target"; } |
+                    { if command -v column >/dev/null; then column -t -s $'\t'; else cat; fi; }  # unaligned without column
+                  exit "${PIPESTATUS[0]}" ;;
   attach)         attach_cmd "$target" ;;
   export-systemd) foreachtarget export_one "$target"; print_export_instructions "$target" ;;
   *)              usage ;;

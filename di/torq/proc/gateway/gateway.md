@@ -128,6 +128,10 @@ Limits:
 - one server per type: servers of the same type holding different (sharded) data are not routed correctly. Routing
   to the matched servers is future work;
 - the idb advertises no `partition`, as its part of today overlaps the rdb's (see di.torq.proc.idb);
+- after a forced end of day, getdata misses the rdb's rows until the scheduled roll: the rdb advertises the next date,
+  whose coverage starts at the scheduled roll time (`getpartitionstart`), so times before it go to the hdb, which
+  doesn't hold the rows the rdb has taken since the forced roll. Routing the rdb from when its day actually started
+  is future work;
 - from the roll to `reloadend` an attribute-dict query for the new day errors (getdata is unaffected);
 - without a wdb sending `.gw.reload`, attributes are only read on connect;
 - the refresh is a sync call to each backend;

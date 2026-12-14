@@ -136,11 +136,11 @@ readprocesscsv:{[path]
   t
   };
 
-/ internal - a port as TorQ reads it: {VAR} expands from the environment and the result is evaluated, e.g. {KDBBASEPORT}+20
-portvalue:{[p] @[{"I"$string value x};expandenv p;0Ni]};
+/ internal - a port as TorQ reads it: {VAR} expands from the environment and the result is evaluated, e.g. {KDBBASEPORT}+20; null unless one int
+portvalue:{[p] @[{r:"I"$string value expandenv x;$[-6h=type r;r;0Ni]};p;0Ni]};
 
-/ internal - expand {VAR} placeholders; an unset variable expands to empty, an unmatched { is kept
-expandenv:{[s] c:"{" vs s; first[c],raze {i:x?"}";$[i=count x;"{",x;getenv[`$i#x],(i+1)_x]} each 1_c};
+/ internal - expand {VAR} placeholders; an unset variable signals, an unmatched { is kept
+expandenv:{[s] c:"{" vs s; first[c],raze {i:x?"}";$[i=count x;"{",x;$[count e:getenv`$i#x;e;'"unset ",i#x],(i+1)_x]} each 1_c};
 
 cleanup:{if[count w0:exec w from`.servers.SERVERS where not .dotz.livehn w;
     update endp:.z.p,lastp:.z.p,w:0Ni from`.servers.SERVERS where w in w0];

@@ -105,11 +105,14 @@ resolveport() {
     return 1
   fi
   var="${BASH_REMATCH[1]}"; op="${BASH_REMATCH[3]:-+}"; num="${BASH_REMATCH[4]:-0}"
-  if [[ ! "${!var}" =~ ^[0-9]+$ ]]; then
-    echo "ERROR: port '$1' in process.csv: $var is not set to a number" >&2
+  # printenv sees exported variables only, as the q processes do
+  local val
+  val=$(printenv "$var")
+  if [[ ! "$val" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: port '$1' in process.csv: $var is not exported as a number (export it in setenv.sh)" >&2
     return 1
   fi
-  echo $(( 10#${!var} $op 10#$num ))
+  echo $(( 10#$val $op 10#$num ))
 }
 
 resolverow() {

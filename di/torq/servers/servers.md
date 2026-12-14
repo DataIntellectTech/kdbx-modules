@@ -65,7 +65,7 @@ h "1+1"
 | `getservers` | `getservers[proctype]` | Live (`w` non-null) `SERVERS` rows for a proctype. |
 | `gethandlebytype` | `gethandlebytype[proctype;selection]` | One live handle via `` `any``/`roundrobin`/`last``; `0Ni` if none. Bumps usage stats. |
 | `waitfortype` | `waitfortype[proctype;timeoutms;pollms]` | Poll `startup` then `retry` every `pollms` until a live connection exists (`1b`) or `timeoutms` passes (`0b`). |
-| `readprocesscsv` | `readprocesscsv[path]` | Read `process.csv` as `host`, `port`, `proctype`, `procname`. A port may be an expression, as in TorQ: `{VAR}` expands from the environment and the result is evaluated, e.g. `{KDBBASEPORT}+20`. A port that doesn't evaluate to an integer is null. di.torq uses it to find its own row. |
+| `readprocesscsv` | `readprocesscsv[path]` | Read `process.csv` as `host`, `port`, `proctype`, `procname`. A port may be an expression, as in TorQ: `{VAR}` expands from the environment and the result is evaluated, e.g. `{KDBBASEPORT}+20`. A port that doesn't evaluate to a single integer, or uses an unset variable, is null. di.torq uses it to find its own row. |
 | `getapimeta` | `getapimeta[]` | This module's api metadata, one row per **callable** API function (`init`/`getapimeta` plumbing omitted), for `di.torq` to register with `di.api`. |
 
 ## The `SERVERS` table

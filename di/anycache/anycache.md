@@ -46,7 +46,7 @@ only: with no link it signals the OS "No such file or directory" error. It repla
 
 `requestnewcache` writes `args` as the file `args` in a new `<asyncprocessname>_<timestamp>` folder under
 `<cacherootdir>/<cachename>` and returns its path. `args` is saved as given, and is normally a dict from each
-component cache name to a dict with its `query`:
+component cache name to a dict with its `query`, a qsql string or a functional select:
 
 ```q
 q1:"select from trade where date = 2026.10.28, sym=`AAPL"
@@ -54,8 +54,18 @@ q2:"select from quote where date = 2026.10.28, sym=`AAPL"
 a.requestnewcache `cache1`cache2!{enlist[`query]!enlist x} each (q1;q2)
 ```
 
+A functional select is the list `(?;table;where;by;columns)` with the arguments `?[t;c;b;a]` takes:
+
+```q
+q1:(?;`trade;((=;`date;2026.10.28);(=;`sym;enlist`AAPL));0b;())
+q2:(?;`quote;((=;`date;2026.10.28);(=;`sym;enlist`AAPL));0b;())
+a.requestnewcache `cache1`cache2!{enlist[`query]!enlist x} each (q1;q2)
+```
+
+Its arguments must already be evaluated, so symbol literals are enlisted. Raw `parse` output is not accepted.
+
 The setter builds the newest request when `.anycache.setter.detectandwritecache[]` is called on it, and rejects
-a query that is not a select filtering on a date. The getter does not check the queries.
+a query that is not a qsql string or functional select filtering on a date. The getter does not check the queries.
 
 ## Differences from TorQ
 
@@ -79,9 +89,10 @@ q)k4unit:use`di.k4unit
 q)k4unit.moduletest`di.anycache
 ```
 
-`test.csv` (34 tests) runs from the repo root, one suite per q process. It uses a no-op logger and a fixture
+`test.csv` (36 tests) runs from the repo root, one suite per q process. It uses a no-op logger and a fixture
 static build with its `<cachename>` link, written to `/tmp/di_anycache_k4unit` and removed afterwards. It tests
-each rejection by `init`, `loadcaches` against the fixture, and `requestnewcache` by reading back what it wrote.
+each rejection by `init`, `loadcaches` against the fixture, and `requestnewcache` by reading back what it wrote,
+as qsql strings and as functional selects.
 
 ## Example
 

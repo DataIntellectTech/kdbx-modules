@@ -125,9 +125,14 @@ for today, both for a range that spans them. The rdb is sent the query with its 
 build completes the setter keeps the newest `cachestokeep` builds and the newest `cachestokeep` requests, and
 deletes the rest. Request mode makes no `<cachename>` link.
 
-A request query must be a select that filters on `date` with `=`, `in` or `within`, on valid dates, not all in
-the future, covering at most `maxdatespan` days. Otherwise the component is not built and the reason is logged
-as an error.
+A request query must be a select, as a qsql string or as a functional select, that filters on `date` with `=`,
+`in` or `within`, on valid dates, not all in the future, covering at most `maxdatespan` days. Otherwise the
+component is not built and the reason is logged as an error. A query that is neither a string nor a list is
+rejected as "is not a qsql string or a functional select".
+
+A functional select is the list `(?;table;where;by;columns)` with the arguments `?[t;c;b;a]` takes, already
+evaluated, so symbol literals are enlisted. Raw `parse` output is not accepted: its where clause has an extra
+level, and the date check signals `type`.
 
 If a component fails, this run's component folders are removed and no `end` is written. The setter logs the
 error `main cache build failed, not completing <build>`. In static mode the next run resumes that build, or
@@ -137,7 +142,7 @@ starts a new one if `interval` has passed since it started. In request mode the 
 
 | where | what is enforced |
 |---|---|
-| setter, before the gateway | request queries: a select filtering on a date, within `maxdatespan` days |
+| setter, before the gateway | request queries: a qsql string or functional select filtering on a date, within `maxdatespan` days |
 | rdb or hdb, before the reply | the result against `maxrows` and `maxresultmb`, by `limitquery`, which wraps the query |
 | gateway, while waiting | `querytimeout` |
 | setter, before saving | the joined result against `maxresultmb` |
@@ -174,9 +179,10 @@ has no `find`, so age is the entry's `end` token, else its `start` token, else t
 These are as TorQ behaves, so a TorQ setup moves over unchanged:
 
 - Any `mode` other than the exact string `"request"` is static, so a misspelt mode builds on a timer.
-- The date check reads the query text: it must contain `where date in`, `where date =` or `where date within`,
-  with single spaces, so the date must be the first constraint. Otherwise it is rejected as not filtering on a
-  date first.
+- The date check on a string reads the query text: it must contain `where date in`, `where date =` or
+  `where date within`, with single spaces, so the date must be the first constraint. Otherwise it is rejected as
+  not filtering on a date first. For a functional select the first constraint must filter on date with `=`, `in`
+  or `within`.
 - `maxresultmb` and `flushhours` are used as given, not cast, so set them as numbers. `cachestokeep`, `maxrows`,
   `maxdatespan` and the timespans are converted, and a bad value is an error naming the setting.
 - Static `completecache` deletes every entry in the cache folder except the newest build, the `<cachename>`
@@ -185,7 +191,7 @@ These are as TorQ behaves, so a TorQ setup moves over unchanged:
   eight times is rejected, with the message "spans 1 days, over the maxdatespan of 7".
 - A `datasource` of `"rdb, hdb"` is queried as hdb then rdb, because the setter swaps that one order. Any other
   order is used as written.
-- Query strings are not otherwise checked. A static query, and a request query that passes the date rules, are
+- Queries are not otherwise checked. A static query, and a request query that passes the date rules, are
   evaluated as written on the rdb or hdb.
 - The setter waits for the gateway's reply with a synchronous read, so it is blocked until the reply or the
   gateway's `querytimeout` error arrives.
@@ -230,7 +236,7 @@ q)k4unit:use`di.k4unit
 q)k4unit.moduletest`di.torq.proc.setter
 ```
 
-`test.csv` (251 tests) runs from the repo root, one suite per q process. The log, timer and servers are mocks
+`test.csv` (275 tests) runs from the repo root, one suite per q process. The log, timer and servers are mocks
 that record their calls, so `init` is tested without `di.torq`. The gateway query runs against a real second q
 process on a free local port that answers `.gw.asyncexecjpt` as TorQ's gateway does; the suite starts and stops
 it. The shell commands that link a build are captured, so the Windows junction commands are checked on Linux.

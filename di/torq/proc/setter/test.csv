@@ -117,6 +117,17 @@ true,0,0,q,"rejects[reqq dateeq today[]+1;""only asks for days after today, not 
 true,0,0,q,"rejects[reqq datewithin today[]-10 0;""spans 11 days, over the maxdatespan of 7, not building""]",1,,a range of 11 days
 true,0,0,q,"rejects[reqq datein 8#today[];""spans 1 days, over the maxdatespan of 7, not building""]",1,,8 dates in a one day span are counted as TorQ does
 true,0,0,q,"(enlist`anycache)~exec distinct ctx from calls",1,,the rejections log under the anycache context as TorQ does
+comment,0,0,q,,1,,checkdates accepts functional selects: each query is accepted and logs nothing
+true,0,0,q,"all accepts each fq each (fdateeq today[];fdateeq today[]-1;fdatein today[]-2 0)",1,,today and a past day and a list of dates
+true,0,0,q,"all accepts each (fq fdatewithin today[]-6 0;fq fdatesym[];(?;`trade;fdateeq today[];(enlist`sym)!enlist`sym;()))",1,,a 7 day range; a date plus another constraint; a by clause
+comment,0,0,q,,1,,checkdates rejects functional selects: each query is rejected and the log has the message the same query as a string would get
+true,0,0,q,"rejects[fq();""does not filter on a date first, not building""]",1,,a functional select with no where clause
+true,0,0,q,"rejects[fq((=;`sym;enlist`AAPL);(=;`date;today[]));""does not filter on a date first, not building""]",1,,the date constraint must come first
+true,0,0,q,"rejects[fq fdatewithin today[]-7 0;""spans 8 days, over the maxdatespan of 7, not building""]",1,,a range of 8 days
+true,0,0,q,"rejects[fq fdateeq today[]+1;""only asks for days after today, not building""]",1,,a day after today
+true,0,0,q,"rejects[(!;`trade;fdateeq today[];0b;`symbol$());""is not a select, not building""]",1,,a functional delete is not a select
+true,0,0,q,"all (rejects[`notaquery;""is not a qsql string or a functional select, not building""];rejects[42;""is not a qsql string or a functional select, not building""])",1,,a symbol or a number is neither a string nor a functional select
+fail,0,0,q,chk parse reqq dateeq today[],1,,raw parse output is not accepted: its where clause has an extra level and checkdates signals type as TorQ does
 comment,0,0,q,,1,,server types and the dropped date filter for request queries
 true,0,0,q,"all ((enlist`hdb)~reqtypes dateeq today[]-1;(enlist`rdb)~reqtypes dateeq today[])",1,,a past day needs the hdb and today needs the rdb
 true,0,0,q,"all (`hdb`rdb~reqtypes datewithin today[]-1 0;`hdb`rdb~reqtypes datein today[]-2 0)",1,,a range that ends today and a list with today and a past day need both
@@ -125,6 +136,14 @@ run,0,0,q,"`trade set ([]date:2#today[];sym:`AAPL`GOOG;px:1 2f)",1,,a trade tabl
 true,0,0,q,"(value reqq ""sym = `AAPL"")~value dropdate datesym[]",1,,run with value as the rdb does it equals the query without the date filter
 run,0,0,q,"delete trade from `.",1,,remove the trade table
 true,0,0,q,"(parse ""select by sym from trade"")~dropdate dateeq today[]",1,,dropdatefilter leaves no where clause when date is the only one
+comment,0,0,q,,1,,functional selects: tofunctional and the server types and the dropped date filter
+true,0,0,q,"(mpriv[`tofunctional] fq fdatesym[])~fq fdatesym[]",1,,a functional select is returned as it is
+true,0,0,q,"(mpriv[`tofunctional] reqq dateeq today[])~(?;`trade;fdateeq today[];(enlist`sym)!enlist`sym;())",1,,a qsql string is parsed and its where clause is the list of constraints
+true,0,0,q,"(mpriv[`tofunctional] reqq datesym[])~(?;`trade;((=;`date;today[]);(=;`sym;enlist`AAPL));(enlist`sym)!enlist`sym;())",1,,two constraints stay a list of two
+true,0,0,q,"all ((enlist`hdb)~mpriv[`requestservertypes] fq fdateeq today[]-1;(enlist`rdb)~mpriv[`requestservertypes] fq fdateeq today[])",1,,a past day needs the hdb and today needs the rdb
+true,0,0,q,"all (`hdb`rdb~mpriv[`requestservertypes] fq fdatewithin today[]-1 0;`hdb`rdb~mpriv[`requestservertypes] fq fdatein today[]-2 0)",1,,a range that ends today and a list with today and a past day need both
+true,0,0,q,"(enlist(=;`sym;enlist`AAPL))~(mpriv[`dropdatefilter] fq fdatesym[]) 2",1,,dropdatefilter keeps the other constraints
+true,0,0,q,"(fq())~mpriv[`dropdatefilter] fq fdateeq today[]",1,,dropdatefilter leaves no where clause when date is the only one
 comment,0,0,q,,1,,cleanupcache and deleteoldcache on a component cache folder gone that holds a token file
 run,0,0,q,reinit basecfg[]; clearroot[]; gone:mkgone[],1,,init and make the folder
 run,0,0,q,resetcalls[]; mpriv[`cleanupcache] gone,1,,clean up a failed component cache
@@ -287,6 +306,15 @@ run,0,0,q,"resetcalls[]; r:runwrite[]; b:thebuild[]",1,,build the request
 true,0,0,q,"all (hascomps[b;`cache1`cache2];ended b)",1,,each component cache has start and end tokens and data and the build is completed
 true,0,0,q,"all (rdbrows[]~get ` sv b,`cache1`data;hdbrows[]~get ` sv b,`cache2`data)",1,,cache1 comes from the rdb with the date filter dropped and cache2 from the hdb with it kept
 true,0,0,q,"all (not `myfirstcache in key CACHEFOLDER;1=count (key CACHEFOLDER) where (key CACHEFOLDER) like ""asynccache_*"")",1,,request mode makes no link and the cache request is kept
+comment,0,0,q,,1,,detectandwritecache in request mode with functional selects: cache1 asks for today and cache2 for yesterday and today
+run,0,0,q,"reinit asrequest twocomp[""x"";""y""]; clearroot[]",1,,init in request mode and start from an empty folder
+run,0,0,q,"reqargs[0D00:00:01;`cache1`cache2!(freq fdateeq today[];freq fdatewithin today[]-1 0)]",1,,a cache request of two functional selects
+run,0,0,q,"resetcalls[]; r:runwrite[]; b:thebuild[]; fdata:bdata b",1,,build the request and read both component caches
+true,0,0,q,"all (hascomps[b;`cache1`cache2];ended b)",1,,each component cache has start and end tokens and data and the build is completed
+true,0,0,q,"all (logged[`info;""requesting data for component cache cache1 from rdb""];logged[`info;""requesting data for component cache cache2 from hdb, rdb""])",1,,cache1 needs only the rdb and cache2 needs both
+true,0,0,q,"all (0=count select from calls where lvl=`error;rdbrows[]~fdata 0;2=count fdata 1)",1,,no error is logged; cache1 is the rdb's rows; cache2 is the hdb's and the rdb's keyed results merged on sym as TorQ's raze does
+run,0,0,q,"clearroot[]; reqargs[0D00:00:01;`cache1`cache2!(sreq dateeq today[];sreq datewithin today[]-1 0)]; resetcalls[]; r:runwrite[]; sdata:bdata thebuild[]",1,,build the same request as qsql strings
+true,0,0,q,fdata~sdata,1,,the functional selects give the same data as the equivalent strings
 comment,0,0,q,,1,,shipped defaults
 true,0,0,q,EXPECTEDDEFAULTS~shippeddefaults[],1,,the settings file declares every tunable with TorQ's defaults
 true,0,0,q,not `interval in key shippeddefaults[],1,,the settings file has no interval default because it is required in static mode

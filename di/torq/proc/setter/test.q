@@ -279,6 +279,13 @@ datein:{[ds] "date in "," " sv string ds};
 datewithin:{[ds] "date within "," " sv string ds};
 datesym:{[] (dateeq today[]),", sym = `AAPL"};
 
+/ the same queries as functional selects on trade: the where clause is the list of constraints that ?[t;c;b;a] takes
+fq:{[c] (?;`trade;c;0b;())};
+fdateeq:{[d] enlist(=;`date;d)};
+fdatein:{[ds] enlist(in;`date;ds)};
+fdatewithin:{[ds] enlist(within;`date;ds)};
+fdatesym:{[] ((=;`date;today[]);(=;`sym;enlist`AAPL))};
+
 / the state of the cache folder
 ended:{[d] not null readtok[d;`end]};
 buildcount:{[] count (key CACHEFOLDER) where (key CACHEFOLDER) like "myfirstcache_*"};
@@ -288,6 +295,14 @@ hascomps:{[b;cs] all {all `start`end`data in key ` sv x,y}[b] each cs};
 / what a request-mode cache holds: today from the rdb with the date filter dropped and yesterday from the hdb
 rdbrows:{[] `sym xkey select sym,px from TRADE};
 hdbrows:{[] `sym xkey select sym,px from TRADE where date=today[]-1};
+
+/ a request for one component cache as a functional select and as the equivalent qsql string, both a select by sym from trade
+/ freq takes the list of constraints and sreq the where clause text
+freq:{[c] enlist[`query]!enlist (?;`trade;c;(enlist`sym)!enlist`sym;())};
+sreq:{[w] enlist[`query]!enlist reqq w};
+
+/ the data of the two component caches of a build
+bdata:{[b] get each (` sv b,`cache1`data;` sv b,`cache2`data)};
 
 / the size in MB of the two big results joined
 bigmb:{[] string (-22!BIGTBL,BIGTBL)%1024*1024};

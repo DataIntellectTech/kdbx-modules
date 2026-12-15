@@ -243,9 +243,16 @@ isdatefilter:{[constraint]
   $[1<count constraint;`date~constraint 1;0b]
   };
 
+tofunctional:{[query]
+  / a request query as a functional select: qsql strings are parsed, functional forms are returned as they are
+  / the where clause is left as a list of constraints, the shape ?[t;c;b;a] takes, so value runs it on the rdb or hdb
+  if[10h=type query;parsed:parse query;:@[parsed;2;:;raze parsed 2]];
+  query
+  };
+
 requestservertypes:{[query]
   / the server types a request query needs: the hdb if it asks for before today, and the rdb if it asks for today
-  datefilter:c where isdatefilter each c:raze (parse query) 2;
+  datefilter:c where isdatefilter each c:(tofunctional query) 2;
   dates:raze {$[enlist~first x;1_x;x]} each last each datefilter;
   today:.z.m.eod[`getday] .z.p;
   `hdb`rdb where (today > min dates;0 < count ?[([] date:enlist today);datefilter;0b;()])
@@ -253,8 +260,8 @@ requestservertypes:{[query]
 
 dropdatefilter:{[query]
   / a request query with its date filter dropped, as a functional select for the rdb
-  parsed:parse query;
-  @[parsed;2;:;c where not isdatefilter each c:raze parsed 2]
+  parsed:tofunctional query;
+  @[parsed;2;:;c where not isdatefilter each c:parsed 2]
   };
 
 reject:{[component;why]
@@ -264,14 +271,18 @@ reject:{[component;why]
   };
 
 checkdates:{[component;query]
-  / 1b if a request query is a select that filters on date first, on a date, list of dates or date range of at most maxdatespan days;
-  / otherwise logs why and returns 0b
-  / the date-first check is on the query text, so the date constraint must be written as where date in, = or within
-  if[(not query like "* where date in *") and (not query like "* where date = *") and (not query like "* where date within *");
-    :reject[component;"does not filter on a date first"]];
-  parsed:parse query;
+  / 1b if a request query is a qsql string or functional select that filters on date first, on a date, list of dates or date range of at most
+  / maxdatespan days; otherwise logs why and returns 0b
+  / for a string the date-first check is on the query text, so the date must be written as where date in, = or within;
+  / for a functional select the first constraint must filter on date with =, within or in
+  if[not type[query] in 0 10h;:reject[component;"is not a qsql string or a functional select"]];
+  datefirst:$[10h=type query;
+    any query like/:("* where date in *";"* where date = *";"* where date within *");
+    $[count c:query 2;isdatefilter[first c] and (first first c) in (=;within;in);0b]];
+  if[not datefirst;:reject[component;"does not filter on a date first"]];
+  parsed:tofunctional query;
   if[not ((?)~first parsed) and type[parsed 3] in -1 99h;:reject[component;"is not a select"]];
-  constraints:raze parsed 2;
+  constraints:parsed 2;
   constraints:constraints where (first each constraints) in (=;within;in);
   d:raze {$[enlist~first x;1_x;x]} each last each constraints where `date~/:constraints[;1];
   dates:d where -14h=type each d;

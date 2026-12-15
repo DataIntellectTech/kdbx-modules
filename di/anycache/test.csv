@@ -42,4 +42,6 @@ run,0,0,q,"p:ac[`requestnewcache][ARGS]",1,,write a request
 true,0,0,q,-11h=type p,1,,it returns a symbol
 true,0,0,q,"(string p) like "":"",CACHEROOT,""/myfirstcache/asynccache_*/args""",1,,the path is the args file of a new asyncprocessname_timestamp folder under the cachename folder
 true,0,0,q,ARGS~get p,1,,the request reads back as written
+run,0,0,q,"p:ac[`requestnewcache][FARGS]",1,,write a request of functional selects
+true,0,0,q,FARGS~get p,1,,the functional selects read back as written and not as strings
 after,0,0,q,teardown[],1,,remove the fixture files

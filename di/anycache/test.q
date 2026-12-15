@@ -39,5 +39,9 @@ buildfixture:{[]
 QUERIES:("select from trade where date = 2026.10.28";"select from quote where date = 2026.10.28");
 ARGS:`cache1`cache2!{enlist[`query]!enlist x} each QUERIES;
 
+/ the same request as functional selects, the list (?;table;where;by;columns) with its arguments already evaluated
+FQUERIES:((?;`trade;((=;`date;2026.10.28);(=;`sym;enlist`AAPL));0b;());(?;`quote;((=;`date;2026.10.28);(=;`sym;enlist`AAPL));0b;()));
+FARGS:`cache1`cache2!{enlist[`query]!enlist x} each FQUERIES;
+
 / remove everything the tests wrote
 teardown:{[] system "rm -rf ",CACHEROOT;};

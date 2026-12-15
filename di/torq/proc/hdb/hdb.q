@@ -12,7 +12,9 @@ init:{[config;deps]
   .z.m.log:deps`log;
   .z.m.dir:resolvedir config`dir;
   .z.m.log[`info][`hdb;"mounting hdb from ",string .z.m.dir];
-  system "l ",1_string .z.m.dir;
+  / as TorQ, a failed mount (e.g. a dir the wdb has not created yet) is logged and the hdb starts with no tables;
+  / reload mounts it once it exists
+  @[system;"l ",1_string .z.m.dir;{[e] .z.m.log[`error][`hdb;"failed to mount ",(1_string .z.m.dir),": ",e,". Starting with no tables"]}];
   .z.m.log[`info][`hdb;"loaded tables: ",", " sv string tables[]];
   / publish reload at root for IPC callers
   set[`.hdb.reload;reload];

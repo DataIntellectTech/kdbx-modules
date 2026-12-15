@@ -17,7 +17,7 @@ value"loghandles::exec tbl!handle from currlog";
  };
 
 / 1b if this process writes its own logs; .stplg.dldir is set only then
-.stplg.logging:{(value `..createlogs) or .sctp.loggingmode=`create};
+.stplg.logging:{@[value;`..createlogs;0b] or .sctp.loggingmode=`create};
 
 .stplg.gentimeformat:{(raze string "dv"$x) except ".:"};
 

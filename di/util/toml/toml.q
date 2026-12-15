@@ -1,5 +1,5 @@
 / TOML subset parser to a q dict: bare or "quoted" keys, # comments, one level of [section], and
-/ strings, longs, floats, booleans and flat arrays; anything else signals; no init or deps
+/ strings, longs, floats, booleans and flat arrays, which may span lines; anything else signals; no init or deps
 
 keychars:.Q.a,.Q.A,.Q.n,"_-";   / chars allowed in a bare key; anything else must be "quoted"
 
@@ -54,8 +54,9 @@ parsescalar:{[tok]
   v};
 
 splitcommas:{[s]
-  / split an array's inner text on commas outside strings
-  1_'_[;s] where (s=",") and not instrmask s:",",s};
+  / split an array's inner text on commas outside strings; one trailing comma is allowed, as TOML
+  r:1_'_[;s] where (s=",") and not instrmask s:",",s;
+  $[(1<count r) and 0=count trimstr last r;-1_r;r]};
 
 parsevalue:{[v]
   / a "[ ... ]" array as a list of scalars, else a single scalar
@@ -66,6 +67,18 @@ parsevalue:{[v]
     inner:trimstr 1_-1_v;
     :$[0=count inner;();parsescalar each splitcommas inner]];
   parsescalar v};
+
+opensarray:{[l]
+  / 1b if l is a key = value line whose value opens an array not closed on the line
+  if[(count l)=eq:firstunquoted["=";l];:0b];
+  v:trimstr (1+eq)_l;
+  ("["=first v) and (count v)=firstunquoted["]";v]};
+
+joinarrays:{[lines]
+  / join an array that spans lines (comments already stripped) onto its key line; signals if it is never closed
+  r:{[a;l] $[a 1;(@[a 0;-1+count a 0;,;" ",l];(count l)=firstunquoted["]";l]);(a[0],enlist l;opensarray l)]}/[(();0b);lines];
+  if[r 1;'"di.util.toml: unterminated array (no closing ]): ",last r 0];
+  r 0};
 
 addkv:{[d;k;v]
   / add k->v, signalling on a duplicate key or section
@@ -92,7 +105,7 @@ parsetoml:{[text]
   if[not 10h=abs type text;'"di.util.toml: parsetoml expects a char string; got type ",string type text];
   lines:trimstr each stripcomment each "\n" vs $[10h=type text;text;enlist text];
   / a (::) entry keeps the values a general list, so a leading section can't make them a table
-  acc:addline/[((enlist`)!enlist(::);`;()!());lines where 0<count each lines];
+  acc:addline/[((enlist`)!enlist(::);`;()!());joinarrays lines where 0<count each lines];
   ` _ $[null acc 1;acc 0;addkv[acc 0;acc 1;acc 2]]};
 
 parsefile:{[path]

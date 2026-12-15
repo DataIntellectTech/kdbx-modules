@@ -35,6 +35,18 @@ true,0,0,q,1 2 3~rarr`nums,1,1,an integer array parses to a long vector
 true,0,0,q,"(""xx"";""yy"")~rarr`strs",1,1,a string array parses to a list of strings
 true,0,0,q,0=count rarr`empty,1,1,an empty array parses to an empty list
 true,0,0,q,expescarr~(tml.parsetoml fescarr)`a,1,1,an escaped quote in an array element does not mis-split the comma
+comment,,,,,,,arrays over several lines (TOML allows newlines, comments and a trailing comma inside an array)
+true,0,0,q,"(""EURUSD"";""USDJPY"";""GBPUSD"")~(tml.parsetoml fmultiarr)`syms",1,1,an array over several lines with comments and a trailing comma parses
+true,0,0,q,1j~(tml.parsetoml fmultiarr)`n,1,1,the key after a multi-line array is parsed
+true,0,0,q,1.08 151.2 1.27~(tml.parsetoml fmultinums)`prices,1,1,a float array whose ] is on the last element's line parses
+true,0,0,q,"(`syms`rate!((""aa"";""bb"");200j))~(tml.parsetoml fmultisec)`feed",1,1,a multi-line array inside a section keeps the section's later keys
+true,0,0,q,1j~(tml.parsetoml fmultisec)[`other]`x,1,1,and the next section is parsed
+true,0,0,q,expmultibr~(tml.parsetoml fmultibr)`a,1,1,"brackets and # inside strings neither open, close nor comment the array"
+true,0,0,q,"""[x""~(tml.parsetoml fopenstr)`s",1,1,a [ inside a string value does not start a multi-line array
+true,0,0,q,"1 2~(tml.parsetoml ""x = [1, 2,]"")`x",1,1,a trailing comma on one line is allowed
+fail,0,0,q,tml.parsetoml fmultiopen,1,1,a multi-line array that is never closed is rejected
+true,0,0,q,"(@[tml.parsetoml;fmultiopen;{x}]) like ""di.util.toml: unterminated array*""",1,1,with an unterminated array error
+fail,0,0,q,"tml.parsetoml ""x = [,]""",1,1,a lone comma is not an array
 comment,,,,,,,escapes
 true,0,0,q,expesc~(tml.parsetoml fescapes)`s,1,1,the \n \t \" escapes are expanded
 true,0,0,q,7=count (tml.parsetoml fescapes)`s,1,1,the unescaped string has the expected length

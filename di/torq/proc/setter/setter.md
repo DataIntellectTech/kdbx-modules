@@ -12,8 +12,8 @@ write a request, is the separate module `di.anycache`; see `di/anycache/anycache
 - Injected: `log` (`info`, `warn`, `error`), `timer` (`addjob`) and `servers` (`startup`, `gethandlebytype`). `init`
   errors if one is missing or lacks those functions, and is idempotent. The setter sets no `.z.*` handler, so it
   needs no `handlers`.
-- Loaded with `use`: `di.util.cfg` (reading settings), `di.os` (deleting folders, Windows paths) and `di.eodtime` (today's
-  date for request queries).
+- Loaded with `use`: `di.util.cfg` (reading settings), `di.os` (deleting folders, Windows paths) and
+  `di.eodtime` (today's date for request queries).
 - Root: the gateway must answer `.gw.asyncexecjpt`. The setter reaches it through `servers`' `gethandlebytype`,
   and the gateway reaches the rdb and hdb.
 
@@ -55,18 +55,32 @@ A component cache's `datasource` is the server types its static query runs on, s
 and `staticmode` is that query. `init` does not check the entries: a component without a `datasource`, or
 without a `staticmode` in static mode, fails when it is built, with the error `type`.
 
-In an app these go in `appconfig/settings/setter.q`, or `setter1.q` for one instance, on top of the defaults.
-Use a `.q` file, not a `.toml`, for the `anycache` key: `componentcaches` is nested two levels, and
-`di.util.toml` reads neither dotted section names nor inline tables. Each `name:value` must be on one line:
+In an app these go in `appconfig/settings/setter.q`, or `setter1.q` for one instance, on top of the defaults, as
+described under Setting up an app below. For example:
 
 ```q
 mode:"static"
-interval:"0D00:05"
+interval:0D00:05
 anycache:`cachename`asyncprocessname`cacherootdir`componentcaches!("myfirstcache";"asynccache";"anycachedata";`cache1`cache2!(`datasource`staticmode!("rdb";"select by sym from trade");`datasource`staticmode!("rdb";"select by sym from quote")))
 ```
 
-The flat tunables in the table above can also go in a `.toml`; if a `.q` and a `.toml` of the same name set the
-same key, the `.toml` wins.
+## Setting up an app
+
+An app adds three things for the setter to run, as in TorqX-POC:
+
+1. `appconfig/settings/setter.q`: the `anycache` setting must be here, on one line, as `di.util.toml` can't read
+   its nested `componentcaches`. The other settings can go in `setter.q` or `setter.toml`, as for other
+   processes, with the `.toml` winning if both set a key. Set `interval` for static mode, and `mode:"request"`
+   for request mode. The example is under Config above.
+2. `appconfig/process.csv`: a `setter` row, such as `localhost,5316,setter,setter1,1,`.
+3. `deps.toml`: `di.torq.proc.setter`, `di.torq` (a release that has the `setter` proctype) and `di.eodtime` (a
+   release that exports `getday`), each at its minimum version. Add `di.anycache` too if the app uses the getter.
+
+A gateway, with the rdb and hdb behind it, must already be running (see Dependencies). The setter waits for it
+(`startupdeps`), so start the gateway first.
+
+**Known issue:** with the gateway's `permissioned = true` the setter hangs. TorQ's gateway does the same, and it
+is tracked separately.
 
 ## Root names
 
@@ -74,9 +88,6 @@ Published under TorQ's names so IPC clients, such as a KX Dashboard, work unchan
 `.anycache.setter.detectandwritecache`, `.anycache.setter.flushcaches`, `.anycache.setter.getcache`,
 `.anycache.setter.cachebuilds` and `.anycache.setter.latestcache`. `init` sets them before the timers and
 connections, so they exist even if connecting fails.
-
-`di/torq/permissions/default.q` has no grants for `.gw.asyncexec*` or `.anycache.*`, and TorQ's
-`config/permissions` has none for anycache either, so none are added.
 
 ## Exports
 
@@ -106,13 +117,17 @@ connections, so they exist even if connecting fails.
 6. Calls `servers`' `startup` with the config and the `connections` list.
 
 Both jobs use `di.timer`'s mode 3: the next run is one period after the previous run ends, as in TorQ's
-`.timer.repeat`. A second `init` adds no jobs. If `startup` fails, the error is signalled after the jobs are
-added; a retry returns "already initialised", so the jobs are not added twice and the connection is not retried.
+`.timer.repeat`.
+
+A second `init` adds no jobs. If `startup` fails, the error is signalled after the jobs are added. A retry returns
+"already initialised", so the connection is not retried.
 
 ## Static and request mode
 
-**Static.** Each run of `detectandwritecache` starts a new main build when there is none, or when the newest
-started more than `interval` ago (see the quirks below), and otherwise resumes the newest. For each component
+A build is one run that saves every component cache; in request mode it is made for one request.
+
+**Static.** Each run of `detectandwritecache` starts a new main build when there is none, or when the newest is
+older than `interval` minus 3 seconds (see the quirks below), and otherwise resumes the newest. For each component
 cache that has no `end` yet it sends the `staticmode` query to the gateway, with the `datasource` as the server
 types, and saves the result. When every component is saved the build is completed: its `end` is written, the
 `<cachename>` link moves to it, and everything else in the cache folder is deleted except the request folders.
@@ -125,8 +140,8 @@ for today, both for a range that spans them. The rdb is sent the query with its 
 build completes the setter keeps the newest `cachestokeep` builds and the newest `cachestokeep` requests, and
 deletes the rest. Request mode makes no `<cachename>` link.
 
-A request query must be a select, as a qsql string or as a functional select, that filters on `date` with `=`,
-`in` or `within`, on valid dates, not all in the future, covering at most `maxdatespan` days. Otherwise the
+A request query must be a select, as a qsql string or as a functional select, that filters on `date` first, with
+`=`, `in` or `within`, on valid dates, not all in the future, covering at most `maxdatespan` days. Otherwise the
 component is not built and the reason is logged as an error. A query that is neither a string nor a list is
 rejected as "is not a qsql string or a functional select".
 
@@ -136,7 +151,7 @@ level, and the date check signals `type`.
 
 If a component fails, this run's component folders are removed and no `end` is written. The setter logs the
 error `main cache build failed, not completing <build>`. In static mode the next run resumes that build, or
-starts a new one if `interval` has passed since it started. In request mode the next run starts a new build.
+starts a new one as described above. In request mode the next run starts a new build.
 
 ## Limits
 
@@ -181,8 +196,7 @@ These are as TorQ behaves, so a TorQ setup moves over unchanged:
 - Any `mode` other than the exact string `"request"` is static, so a misspelt mode builds on a timer.
 - The date check on a string reads the query text: it must contain `where date in`, `where date =` or
   `where date within`, with single spaces, so the date must be the first constraint. Otherwise it is rejected as
-  not filtering on a date first. For a functional select the first constraint must filter on date with `=`, `in`
-  or `within`.
+  not filtering on a date first.
 - `maxresultmb` and `flushhours` are used as given, not cast, so set them as numbers. `cachestokeep`, `maxrows`,
   `maxdatespan` and the timespans are converted, and a bad value is an error naming the setting.
 - Static `completecache` deletes every entry in the cache folder except the newest build, the `<cachename>`
@@ -197,8 +211,9 @@ These are as TorQ behaves, so a TorQ setup moves over unchanged:
   gateway's `querytimeout` error arrives.
 - A new static build starts when the newest started more than `interval` minus 3 seconds ago. The slack is in
   `getlatestcache`.
-- TorQ's `not isrequest or NT` reads as `not (isrequest or NT)`, so `ln` runs only in static mode off Windows.
-  The port keeps that: request mode makes no link, and static mode on Windows makes a junction.
+- No `<cachename>` link is made in request mode; static mode makes it on Linux and on Windows (see Disk layout).
+- No permission grants are added for `.gw.asyncexec*` or `.anycache.*` in `di/torq/permissions/default.q`, as
+  TorQ's `config/permissions` has none for anycache.
 
 ## Differences from TorQ
 

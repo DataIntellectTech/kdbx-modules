@@ -9,15 +9,16 @@ Ported from `TorQ/code/common/getter.q`.
 ## Dependencies
 
 - Injected: `log`, a dict with `info`, `warn` and `error` functions, as `di.util.log`'s `logdict` holds under
-  `` `log ``. `init` errors if it is missing or lacks a function. The getter logs nothing today, so the
-  functions are stored and not called.
+  `` `log ``. `init` errors if it is missing or lacks a function, as in the other modules. TorQ's getter logged
+  nothing and this one logs nothing, so the functions are stored and not called.
 - Loaded with `use`: `di.util.cfg`, to resolve `cacherootdir`.
 - Root: writes `.anycache.cache.<component>`, one variable per component cache, for `loadcaches`.
 
 ## Config
 
-`init` reads one key of its config dict, `anycache`, a dict with the same four keys the setter reads, so both
-modules can be given the same setting:
+`init` reads one key of its config dict, `anycache`: the same dict, with the same four keys, that the setter
+reads. Give a process that uses the getter the same setting as the setter, and make sure it sees the same
+`cacherootdir` on disk. `setter.md` has the format and an example:
 
 | key | meaning |
 |---|---|
@@ -28,7 +29,7 @@ modules can be given the same setting:
 
 All four are required and have no default, and there is no other setting. `cachename`, `asyncprocessname` and
 `cacherootdir` may be strings or symbols. Every value is converted before any is stored, so a bad one leaves
-the module untouched. See `setter.md` for an example of the `anycache` setting.
+the module untouched.
 
 ## Exports
 
@@ -54,12 +55,12 @@ q2:"select from quote where date = 2026.10.28, sym=`AAPL"
 a.requestnewcache `cache1`cache2!{enlist[`query]!enlist x} each (q1;q2)
 ```
 
-A functional select is the list `(?;table;where;by;columns)` with the arguments `?[t;c;b;a]` takes:
+A functional select is the list `(?;table;where;by;columns)` with the arguments `?[t;c;b;a]` takes. Use it in
+place of the strings above:
 
 ```q
 q1:(?;`trade;((=;`date;2026.10.28);(=;`sym;enlist`AAPL));0b;())
 q2:(?;`quote;((=;`date;2026.10.28);(=;`sym;enlist`AAPL));0b;())
-a.requestnewcache `cache1`cache2!{enlist[`query]!enlist x} each (q1;q2)
 ```
 
 Its arguments must already be evaluated, so symbol literals are enlisted. Raw `parse` output is not accepted.
@@ -78,8 +79,6 @@ a query that is not a qsql string or functional select filtering on a date. The 
 - A missing dependency or key is an error from `init` that names the module and the key.
 - A relative `cacherootdir` resolves under `TORQXDATAHOME`. TorQ used it as written, so a relative path was
   relative to the working directory.
-- TorQ's getter logged nothing and this one logs nothing, but `init` requires the `log` dependency, as the
-  other modules do.
 - `getcachefromdisk` is gone: it was `get hsym filepath`, and `loadcaches` now calls `get` itself.
 
 ## Testing
@@ -102,6 +101,7 @@ logging:use`di.util.log
 config:(enlist`anycache)!enlist `cachename`asyncprocessname`cacherootdir`componentcaches!("myfirstcache";"asynccache";"/data/anycache";
   `cache1`cache2!(`datasource`staticmode!("rdb";"select by sym from trade");`datasource`staticmode!("rdb";"select by sym from quote")))
 a.init[config;logging.logdict]
+/ loadcaches needs a completed static build, made by the setter
 a.loadcaches[]
 .anycache.cache.cache1
 a.requestnewcache (enlist`cache1)!enlist enlist[`query]!enlist "select from trade where date = 2026.10.28"

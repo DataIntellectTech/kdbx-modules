@@ -23,7 +23,7 @@ before,0,0,q,autostub:.m.di.0dataaccess.submitshards,1,,the auto-delivering subm
 before,0,0,q,"two:{[o;r1;r2] .m.di.0dataaccess.submitshards:{[reqid;shards;timeout]pendreqid::reqid}; (da`getdata) dq,o; (da`shardresult)[pendreqid;""q"";r1]; (da`shardresult)[pendreqid;""q"";r2]; sent}",1,,"getdata over two shards, one result delivered from each; returns what the client is sent"
 
 comment,,,,,,,exports - both entry points plus the shared lifecycle
-true,0,0,q,`init`getdata`getdatafull`getdatato`execquery`setpartitions`erroropen`shardresult`sharderror`removerequests`version~key da,1,,module exports its api
+true,0,0,q,`init`getdata`getdatafull`getdatato`execquery`setpartitions`setschemas`erroropen`shardresult`sharderror`removerequests`version~key da,1,,module exports its api
 true,0,0,q,0<count da`version,1,,version string present
 true,0,0,q,all `shardresult`sharderror in key `.dataaccess,1,,init published the local-postback entry points at root
 
@@ -190,6 +190,16 @@ true,0,0,q,"(chk dq,enlist[`freeformcolumn]!enlist""a:(first `max`min) price"") 
 true,0,0,q,"""Parameter:freeformcolumn reads .secret.pw, which is not allowed. Only columns, .z.d and .z.p can be named""~chk dq,enlist[`freeformcolumn]!enlist""x:count `.secret.pw`y""",1,,20: a symbol list cannot name a global
 true,0,0,q,"""Parameter:aggregations cannot be used in conjunction with parameter(s):freeformcolumn""~chk dq,`aggregations`freeformcolumn!((`cnt;`count;`i);""sym"")",1,,8: not both freeformcolumn and aggregations
 true,0,0,q,"""Trying to order by column(s): zz that is not defined in the columns argument""~chk dq,`freeformcolumn`ordering!(""mid:price*2"";(`desc;`zz))",1,,15: but not other columns
+comment,,,,,,,"with advertised schemas a name must be a column of the table, as TorQ's checkcolumns and checktablename"
+run,0,0,q,"(da`setschemas)[`trade`quote!(`time`sym`price`size;(::))];notcol:{""Column(s) ,`quote presented in "",(-3!x),"" is not a valid column for `trade""}",1,,trade has a schema; quote is advertised without one
+true,0,0,q,"(notcol each `columns`grouping`filters`aggregations`timebar`instrumentcolumn)~{chk dq,x} each (enlist[`columns]!enlist`quote;`grouping`aggregations!(`quote;(`n;`count;`i));enlist[`filters]!enlist(enlist`quote)!enlist(=;`a);enlist[`aggregations]!enlist(`x;`sum;`quote);`aggregations`timebar!((`n;`count;`i);(10;`minute;`quote));`instrumentcolumn`instruments!(`quote;`a))",1,,a typed parameter cannot name another table
+true,0,0,q,"(notcol each `freeformcolumn`freeformby`freeformwhere)~{chk dq,x} each (enlist[`freeformcolumn]!enlist""n:count quote"";enlist[`freeformby]!enlist""s:quote"";enlist[`freeformwhere]!enlist""price>count quote"")",1,,nor a free-form string
+true,0,0,q,"""Table:`nosuch doesn't exist""~chk @[dq;`tablename;:;`nosuch]",1,,a table no backend advertises is refused
+true,0,0,q,"all ()~/:{chk dq,x} each (enlist[`columns]!enlist`time`price`date`i;enlist[`aggregations]!enlist(`n;`count;`i);enlist[`freeformwhere]!enlist""sym=`quote"";enlist[`freeformwhere]!enlist""sym in `a`b, price>0"";enlist[`freeformcolumn]!enlist""x:.z.p"";enlist[`freeformcolumn]!enlist""n:count i"";enlist[`freeformcolumn]!enlist""s:`int$size,x:5 xbar price"";enlist[`freeformby]!enlist""d:date"")",1,,"columns, i, the partition column, symbol literals and .z.p are accepted"
+true,0,0,q,"()~chk @[dq;`tablename;:;`quote],enlist[`columns]!enlist`anything",1,,a table without a schema has its columns unchecked
+true,0,0,q,"(da`setschemas)[enlist[`trade]!enlist`time`price];()~chk dq",1,,the default instrument column is not checked when the request does not use it
+fail,0,0,q,"(da`setschemas)[`trade`quote!`time`sym]",1,,setschemas refuses columns that are not symbol lists
+run,0,0,q,"(da`setschemas)[()!()]",1,,no schemas again for the rows below
 comment,,,,,,,checkinputs normalises the request it accepts
 true,0,0,q,"(""p""$2000.01.01;""p""$2000.01.01D23:59:59.999999999)~(.m.di.0dataaccess.checkinputs `tablename`starttime`endtime!(`trade;2000.01.01;2000.01.01))`starttime`endtime",1,,a date start is the start of that day and a date end its last nanosecond
 true,0,0,q,"(enlist`sym)~(.m.di.0dataaccess.checkinputs dq,enlist[`columns]!enlist`sym)`columns",1,,a single column becomes a list

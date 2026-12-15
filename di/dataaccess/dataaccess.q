@@ -287,6 +287,25 @@ checknames:{[k;s]
     '"Parameter:",string[k]," reads ",string[first n],", which is not allowed. Only columns can be named"];
   };
 
+tablecols:{[t]
+  / the names a request on t may use; (::), unchecked, when its columns are unknown
+  s:.z.m.schemas;
+  if[0=count s;:(::)];
+  if[not t in key s;'"Table:",(-3!t)," doesn't exist"];
+  $[(::)~c:s t;(::);distinct c,`i,.z.m.partitioncolumn]
+  };
+
+checkcolumns:{[t;ok;k;s]
+  / a name that isn't a column is read as a global on the backend
+  if[(::)~ok;:()];
+  if[count n:distinct ((),s) except ok;'"Column(s) ",(-3!n)," presented in ",(-3!k)," is not a valid column for ",-3!t];
+  };
+
+ffnames:{[x]
+  / a free-form tree's names: its symbol atoms, not a dict's keys (output names) or symbol lists (literals)
+  $[-11h=type x;enlist x;99h=type x;raze ffnames each value x;0h=type x;raze ffnames each x;`$()]
+  };
+
 checkfilters:{[f]
   / filter keys are columns; a single condition is enlisted, TorQ's rule: unless every item is a general list
   if[not 11h=type key f;'"Filters parameter key must be of type 11h"];
@@ -386,6 +405,7 @@ checkinputs:{[d]
   if[count m:where 1<count each group k;'fmt[m]," parameter(s) used more than once"];
   / timebar's shape is checked by checktimebar, as TorQ
   checktype[d] each k except `timebar;
+  ok:tablecols d`tablename;
   st:normtime[0b;d`starttime];
   et:normtime[1b;d`endtime];
   if[st>et;'"Starttime parameter must be <= endtime parameter"];
@@ -403,11 +423,15 @@ checkinputs:{[d]
   ic:getopt[d;`instrumentcolumn;.z.m.instrumentcolumn];
   checknames'[`tablename`columns`grouping`aggregations`filters`timebar`instrumentcolumn;
     (d`tablename;c;g;raze a[;2];key f;$[count tb;tb 1;`$()];ic)];
+  / ic defaults to sym, so it's checked only when the request uses it
+  checkcolumns[d`tablename;ok]'[`columns`grouping`aggregations`filters`timebar`instrumentcolumn;
+    (c;g;raze a[;2];key f;$[count tb;tb 1;`$()];$[any `instrumentcolumn`instruments in k;ic;`$()])];
   / instruments is a filter on the instrument column, ahead of any other filter on it
   if[`instruments in k;f[ic]:(enlist($[-11h=type d`instruments;=;in];d`instruments)),$[ic in key f;f ic;()]];
   fw:$[`freeformwhere in k;parseff[`freeformwhere;d`freeformwhere];()];
   fb:$[`freeformby in k;parseff[`freeformby;d`freeformby];(`$())!()];
   fc:$[`freeformcolumn in k;parseff[`freeformcolumn;d`freeformcolumn];(`$())!()];
+  checkcolumns[d`tablename;ok]'[`freeformwhere`freeformby`freeformcolumn;(ffnames each (fw;fb;fc)) except\:`.z.d`.z.p];
   / by keys in TorQ's order: timebar, grouping, freeformby, then the partition and instrument columns first
   b:$[0<count[a]+count[fc]+count fb;distinct (1_tb),g,key fb;`$()];
   h:(.z.m.partitioncolumn,ic) inter b;
@@ -515,6 +539,18 @@ setpartitions:{[parts]
   .z.m.log[`info][`setpartitions;"partition coverage refreshed: ",(", " sv string exec servertype from parts)];
   };
 
+checkschemas:{[s]
+  if[not $[(()!())~s;1b;(99h=type s) and 11h=type key s;all {((::)~x) or 11h=type x} each value s;0b];
+    '"di.dataaccess: schemas must be a dict of table -> column symbols or (::)"];
+  };
+
+/ replace the table!columns getdata checks names against, (::) when unknown
+setschemas:{[s]
+  checkschemas s;
+  .z.m.schemas:s;
+  .z.m.log[`info][`setschemas;"table schemas refreshed: ",$[count s;fmt key s;"none"]];
+  };
+
 init:{[deps]
   if[99h<>type deps;'"di.dataaccess: deps must be a dict with `log and `timer keys"];
   if[not `log in key deps;'"di.dataaccess: log dependency is required"];
@@ -522,6 +558,7 @@ init:{[deps]
   if[not all `info`warn`error in key deps`log;'"di.dataaccess: log dict needs `info`warn`error"];
   if[not `timer in key deps;'"di.dataaccess: timer dependency is required"];
   if[`partitions in key deps;checkpartitions deps`partitions];
+  if[`schemas in key deps;checkschemas deps`schemas];
   if[`eodtime in key deps;
     e:deps`eodtime;
     if[not $[99h=type e;all `getpartition`getpartitionstart in key e;0b];
@@ -535,6 +572,7 @@ init:{[deps]
   .z.m.requestkeeptime:getopt[deps;`requestkeeptime;0D00:30];
   .z.m.resultcallback:getopt[deps;`resultcallback;`.dataaccess.shardresult];
   .z.m.partitions:getopt[deps;`partitions;defaultpartitions];
+  .z.m.schemas:getopt[deps;`schemas;()!()];
   .z.m.timecolumn:getopt[deps;`timecolumn;`time];
   .z.m.partitioncolumn:getopt[deps;`partitioncolumn;`date];
   .z.m.instrumentcolumn:getopt[deps;`instrumentcolumn;`sym];

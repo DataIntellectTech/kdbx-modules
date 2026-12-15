@@ -54,8 +54,9 @@ update.
 ### `.proc.getattributes[]` (published at root, not exported)
 
 What the hdb advertises to a gateway for attribute routing, published at root as `.proc.getattributes`:
-`` `partition`tables!(.Q.pv;tables`.) `` (an empty date list when the database is not partitioned). It is read on
-each call, so it follows `reload`.
+`` `partition`tables`schema!(.Q.pv;tables`.;table!columns) `` (an empty date list when the database is not
+partitioned). The gateway checks getdata's table and column names against `schema`; a partitioned table's columns
+include `date`. It is read on each call, so it follows `reload`.
 
 ## Dependency
 

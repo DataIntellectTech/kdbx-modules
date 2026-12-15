@@ -93,7 +93,7 @@ neg[h](`.gw.asyncexec;"select from trade where date=2026.12.05";`partition`table
 ```
 
 Backends advertise a dict through `.proc.getattributes[]`: di.torq.proc.rdb and di.torq.proc.hdb publish
-`` `partition`tables ``, and app code may replace it with other keys. di.torq.servers reads it on connect, and
+`` `partition`tables`schema ``, and app code may replace it with other keys. di.torq.servers reads it on connect, and
 `reloadend` reads it again from every backend; a backend whose call fails keeps the attributes it had. A backend
 without `.proc.getattributes` (the idb) reports `()!()`, on connect and at `reloadend` alike, so it isn't warned
 about, and only matches a dict with no attribute keys.
@@ -106,6 +106,10 @@ or with any that are not dates, it falls back to the rdb from the current partit
 the gateway logs a warning naming it. Each date covers its partition as the tickerplant rolls it; a date `starttime` or
 `endtime` is a calendar day, as TorQ. So the rdb, hdb and gateway are upgraded together: getdata needs di.torq.proc.rdb
 0.7.0 and di.torq.proc.hdb 0.3.0 or later once either advertises.
+
+`getdata` checks names against the advertised `tables` and `schema`: the gateway joins each table's columns across
+backends and passes them to di.dataaccess (`setschemas`) with the partitions. With no `tables` nothing is checked, and
+without a `schema` (rdb before 0.8.0, hdb before 0.4.0) only the table; the gateway warns of both.
 
 Differences from TorQ:
 

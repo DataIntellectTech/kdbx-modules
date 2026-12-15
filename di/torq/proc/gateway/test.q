@@ -58,6 +58,13 @@ rollbackends:{[hd;rd]
   .m.di.0serverselect.setattributes'[7 10i;{(enlist`partition)!enlist x} each (hd;rd)];
   };
 
+/ the hdb's (handle 7) and the rdb's (10) attributes with tables and their columns; quote's columns are the hdb's alone
+SCHEMAATT:(`partition`tables`schema!(enlist .z.d-1;`trade`quote;`trade`quote!(`date`time`sym`price;`time`bid));
+  `partition`tables`schema!(enlist .z.d;`trade`r;enlist[`trade]!enlist`time`sym`price`size))
+gwschemas:{[] .m.di.0torq.0proc.0gateway.advertisedschemas[]}
+/ whether the gateway logged a warning matching s
+warnedwith:{[s] 0<count select from calls where lvl=`warn,msg like s}
+
 / fire the hook exactly as di.torq.servers' retryrows does - with the connected rows
 fireconnectcustom:{[] (value `.servers.connectcustom) BACKENDS; }
 

@@ -61,8 +61,8 @@ reapplyattrs:{[t;attrs]
 / drop the first n rows (the prior day, per the EOD snapshot) from root table t
 dropfirstnrows:{[t;n] @[`.;t;n _]}
 
-/ attributes advertised to a gateway as .proc.getattributes: the dates held and the root tables
-getattributes:{[] `partition`tables!(.z.m.partition;tables`.)}
+/ attributes advertised to a gateway as .proc.getattributes: the dates held, the root tables and each one's columns
+getattributes:{[] t:tables`.; `partition`tables`schema!(.z.m.partition;t;t!{cols `.[x]} each t)}
 
 / reload[date] - called by the wdb: drop the rows counted at end of day, reapply attributes, gc and clear the snapshot
 reload:{[date]

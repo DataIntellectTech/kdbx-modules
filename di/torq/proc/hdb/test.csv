@@ -11,7 +11,7 @@ true,0,0,q,`widgets in tables[],1,,the fixture table was mounted
 true,0,0,q,3=count widgets,1,,mounted table has the expected row count
 true,0,0,q,0<count select from calls where lvl=`info,1,,init logged at least one info message
 true,0,0,q,`reload in key `.hdb,1,,init published reload at the real root namespace .hdb
-true,0,0,q,"(`partition`tables!(`date$();tables`.))~.proc.getattributes`",1,,init published .proc.getattributes: no partitions in a flat database
+true,0,0,q,"(`partition`tables`schema!(`date$();t;t!{cols `.[x]} each t:tables`.))~.proc.getattributes`",1,,init published .proc.getattributes: no partitions in a flat database
 
 run,0,0,q,delete widgets from `.,1,,drop the in-memory table to prove reload actually remounts it
 run,0,0,q,.hdb.reload[],1,,call the published root-level reload entry point
@@ -41,6 +41,7 @@ true,0,0,q,(hsym`$FIXTUREDIR)~.m.di.0torq.0proc.0hdb.dir,1,,and resolved against
 run,0,0,q,setuppartfixture[],1,,create a partitioned database with one date
 run,0,0,q,hdb.init[partdircfg[];mockdeps[]],1,,init on the partitioned database
 true,0,0,q,(enlist 2026.01.01)~(.proc.getattributes`)`partition,1,,.proc.getattributes advertises the loaded date
+true,0,0,q,(`date`price)~(.proc.getattributes`)[`schema;`trades],1,,and a partitioned table's columns with date
 run,0,0,q,leavepartfixture[],1,,return to the start directory before the fixture is removed
 
 after,0,0,q,teardownfixture[],1,,remove the temp fixture directory

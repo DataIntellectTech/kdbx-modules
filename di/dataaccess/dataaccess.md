@@ -123,13 +123,19 @@ Swap the routing coverage table at runtime (same-shape table as above; columns v
 as a module export; di.torq.proc.gateway calls it at EOD `reloadend`. Call it yourself if your stack rolls
 partitions on a schedule the gateway doesn't drive.
 
+## `setschemas[s]`
+
+Swap the table!columns getdata checks names against (`(::)` when a table's columns are unknown). Also an `init`
+option, `schemas` (default `()!()`); di.torq.proc.gateway sets it with the partitions.
+
 ## Scope / deferred
 
 - **In**: `count`/`sum`/`min`/`max`/`avg`/`wavg`/`vwap` (all map-reduce correctly across shards);
   `` `date `` + plain grouping columns; `filters`, `columns`, `ordering`, `sublist` and input checks; rollover refresh of
   `partitions` (`setpartitions`, driven by the gateway at EOD).
 - **Attribute routing**: di.dataaccess routes from the `partitions` table it is given; di.torq.proc.gateway builds
-  that table from the dates its backends advertise through `.proc.getattributes`.
+  that table from the dates its backends advertise through `.proc.getattributes`, and the `schemas` from the
+  tables and columns they advertise there.
 - **In** too: `instruments`, `timebar` and the free-form options, as TorQ.
 - **Deferred**: TorQ's `timecolumn`, `renamecolumn`, `postprocessing`, `join`, `procs`, `getquery`, `dryrun`,
   `optimisation`, the remaining aggregations (`cor`, `cov`, `dev`, `distinct`, `first`, `last`, `med`, `prd`,
@@ -137,8 +143,11 @@ partitions on a schedule the gateway doesn't drive.
 
 ### Limits
 
-- No column or type checks: the gateway has no schemas, so a bad column comes back as the backend's error.
-  Follow-up: backends advertise their schemas in `.proc.getattributes`.
+- As TorQ, a table not in `schemas` is refused, and a typed or free-form name must be a column, `i` or the partition
+  column (`instrumentcolumn` only when the request passes it or `instruments`). With no schemas nothing is checked,
+  and with `(::)` only the table.
+- No type checks or table allowlist (TorQ's `tableproperties.csv`), and a column only some backends hold errors on
+  the others.
 - Free-form strings may only call TorQ's operators and aggregations, arithmetic, `xbar`, `$` and `enlist`, each named
   directly, and may name no dotted global other than `.z.d` and `.z.p` (additions to TorQ). Typed parameters may name
   no dotted global either. Filter values are data: functions are refused, and lists are passed as values. Aggregation

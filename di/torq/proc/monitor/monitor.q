@@ -4,6 +4,8 @@ cfg:use`di.util.cfg;
 named:cfg`named;
 astimespan:cfg`astimespan;
 asyncutil:use`di.asyncutil;
+html:use`di.html;
+hbmod:use`di.torq.heartbeat;
 
 opt:{[config;k;dflt] $[k in key config;config k;dflt]};
 
@@ -18,8 +20,8 @@ requireinit:{[ctx]
 
 subscribedhandles:0 0Ni;
 
-/ off until processes publish logmsg
-logmsgsubscriber:0b;
+logmsgsubscriber:1b;
+logmsgexcludetypes:`tickerplant`chainedtp`segmentedtp`segmentedchainedtp;
 
 runid:0i;
 
@@ -87,12 +89,14 @@ subscribenew:{[hs]
   subscribe each (hs where not null hs) except subscribedhandles;
   };
 
-livehandles:{[] exec w from .servers.SERVERS where not null w};
+/ live handles to processes that publish logmsg; q-sql reads locals, not module names
+livehandles:{[] x:logmsgexcludetypes;exec w from .servers.SERVERS where not null w,not proctype in x};
 
 / wraps .servers.connectcustom
 connectcustom:{[f;connectiontab]
   .z.m.log[`info][`monitor;"created outgoing connections"];
-  subscribenew connectiontab`w;
+  x:logmsgexcludetypes;
+  subscribenew exec w from connectiontab where not proctype in x;
   f connectiontab;
   };
 
@@ -104,10 +108,13 @@ addprocscustom:{[f;connectiontab;procs]
   f[connectiontab;procs];
   };
 
-/ wraps root upd
+/ wraps root upd: logmsg rows are kept, and both tables are pushed to the web page; heartbeats after the
+/ previous upd stores them
 upd:{[f;t;x]
   if[t=`logmsg;`logmsg insert x];
   f[t;x];
+  if[t=`heartbeat;pushheartbeat x];
+  if[t=`logmsg;(html`pub)[`logmsg;x];(html`pub)[`lmchart;lmchart[]]];
   };
 
 / --- check config ----------------------------------------------------------------------------
@@ -358,6 +365,53 @@ resulttrue:{[p;r]
   `status`result!(0h;"The variable ",(string p`varname)," is returning ",(string r`result)," but should be returning ",string p`result)
   };
 
+/ --- web page: TorQ's monitor UI, served by di.html ------------------------------------------
+
+/ heartbeats, errors and warnings first
+hbdata:{[] 0!`error`warning xdesc (hbmod`gethb)[]};
+/ the last 20 log messages, newest first
+lmdata:{[] 0!`time xdesc -20 sublist get`logmsg};
+/ error counts in 5 minute buckets
+lmchart:{[] 0!select errcount:count i by 0D00:05 xbar time from `logmsg where loglevel=`ERR};
+/ error counts in x minute buckets; 0 is 1
+bucketlmchartdata:{[x] x:`minute$$[x=0;1;x];0!select errcount:count i by (0D00:00+x) xbar time from `logmsg where loglevel=`ERR};
+
+/ the page's first call: subscribe it and send the three panels
+start:{[x]
+  (html`wssub) each `heartbeat`logmsg`lmchart;
+  :(html`dataformat)["start";`hbtable`lmtable`lmchart!(hbdata[];lmdata[];lmchart[])];
+  };
+
+/ the error chart in x minute buckets
+bucketlmchart:{[x] (html`dataformat)["bucketlmchart";enlist bucketlmchartdata x]};
+
+/ push heartbeat rows x to the page: as received if flagged, else the stored rows of their processes
+pushheartbeat:{[x]
+  h:(hbmod`gethb)[];
+  (html`pub)[`heartbeat;$[all `warning`error in cols x;x;0!select from h where procname in x`procname]];
+  };
+
+/ processwarning and processerror: push the stored rows of newly flagged processes x
+pushflagged:{[x] h:(hbmod`gethb)[];if[count x;(html`pub)[`heartbeat;0!select from h where procname in exec procname from x]];};
+
+/ run after di.torq.heartbeat's init, which sets its hooks from config
+sethbhooks:{[x] (hbmod`sethooks) `processwarning`processerror!(pushflagged;pushflagged);};
+
+/ this module's directory
+mark:{[]};
+moddir:{[] f:first -3#value mark;(1+last where f="/")#f};
+
+/ serve the page from dir and register what it subscribes to and calls; the root monitorui returns the page;
+/ under di.torq it runs after heartbeat and permissions are wired
+initui:{[dir;deps]
+  (html`init)[enlist[`home]!enlist dir;`log`handlers#deps];
+  (html`addtables)`heartbeat`logmsg`lmchart;
+  (html`allow)[`start;start];
+  (html`allow)[`bucketlmchart;bucketlmchart];
+  @[`.;`monitorui;:;{[x] (html`readpagereplaceHP)"index.html"}];
+  sethbhooks[];
+  };
+
 / --- init ------------------------------------------------------------------------------------
 
 / called by name over IPC, as in TorQ
@@ -401,13 +455,17 @@ init:{[config;deps]
   .z.m.cleartrackinterval:named[`cleartrackinterval;astimespan`second;opt[config;`cleartrackinterval;0D01:00:00]];
   .z.m.agecheck:named[`agecheck;astimespan`second;opt[config;`agecheck;0D12:00:00]];
   .z.m.lagtime:named[`lagtime;astimespan`second;opt[config;`lagtime;0D00:01:00]];
-  .z.m.logmsgsubscriber:named[`logmsgsubscriber;cfg`asbool;opt[config;`logmsgsubscriber;0b]];
+  .z.m.logmsgsubscriber:named[`logmsgsubscriber;cfg`asbool;opt[config;`logmsgsubscriber;1b]];
+  .z.m.logmsgexcludetypes:(cfg`astoklist)opt[config;`logmsgexcludetypes;logmsgexcludetypes];
+  htmldir:$[count d:opt[config;`htmldir;""];(cfg`resolvedir)[(cfg`apphome)[];d];moddir[],"html"];
   / registered marks init done, for requireinit and a second init
   .z.m.log:deps`log;
   .z.m.registered:1b;
   inittables[];
   publishroot[];
   registerjobs deps;
+  / after di.torq's permissions, which may own .z.ws
+  $[100h<=type @[value;`.proc.addinitlist;0b];.proc.addinitlist(initui htmldir;deps);initui[htmldir;deps]];
   initcheck[];
   conns:(cfg`astoklist)opt[config;`connections;`ALL];
   (deps[`servers]`startup)[config,enlist[`connections]!enlist $[`ALL in conns;`ALL;conns]];

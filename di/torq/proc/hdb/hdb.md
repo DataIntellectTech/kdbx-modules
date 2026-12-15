@@ -10,7 +10,9 @@ what it does once launched.
 
 ### `resolvedir[dir]`
 
-Resolves a possibly-relative `dir:` setting to an absolute handle. An absolute path
+Resolves a possibly-relative `dir:` setting to an absolute handle, through di.util.cfg's
+`resolvedir`. `dir` may be a symbol or a string, with or without a leading `:`, so a `.q`
+`` `:hdb `` and a `.toml` `dir = "hdb"` resolve alike. An absolute path
 (one starting with `/`) is used as-is; a relative one is joined against
 `TORQXDATAHOME` - where runtime data lives (the hdb is data, not code/config), falling
 back to `TORQXAPPHOME` when unset - not `TORQXHOME` (the `di.torq` framework checkout),
@@ -103,8 +105,9 @@ when another process calls the published `.hdb.reload[]` over a real connection
 
 `test.csv`/`test.q` (k4unit) cover: init failing without a `log` dependency, init with
 an absolute `dir` (sidesteps needing `TORQXAPPHOME` at all), the published
-`.hdb.reload[]` actually remounting after a table is dropped, and init with a relative
-`dir` to exercise `resolvedir`'s `TORQXAPPHOME` join. Run in a fresh q session (this
+`.hdb.reload[]` actually remounting after a table is dropped, init with a relative
+`dir` to exercise `resolvedir`'s `TORQXAPPHOME` join, and `.toml`-style string `dir`s with no
+leading `:`, absolute and relative. Run in a fresh q session (this
 suite calls `setenv`, so don't interleave it with other modules' tests in one shared
 process):
 

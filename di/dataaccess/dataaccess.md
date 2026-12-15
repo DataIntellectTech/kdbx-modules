@@ -139,8 +139,10 @@ partitions on a schedule the gateway doesn't drive.
 
 - No column or type checks: the gateway has no schemas, so a bad column comes back as the backend's error.
   Follow-up: backends advertise their schemas in `.proc.getattributes`.
-- Free-form strings may only call TorQ's operators and aggregations, arithmetic, `xbar`, `$` and `enlist`, and may
-  name no global other than `.z.d` and `.z.p` (additions to TorQ). `columns` and `filters` are not checked this way.
+- Free-form strings may only call TorQ's operators and aggregations, arithmetic, `xbar`, `$` and `enlist`, each named
+  directly, and may name no dotted global other than `.z.d` and `.z.p` (additions to TorQ). Typed parameters may name
+  no dotted global either. Filter values are data: functions are refused, and lists are passed as values. Aggregation
+  input columns are symbols.
 - Free-form results without `aggregations` are razed, as TorQ: a group in both the RDB and HDB comes back twice.
 - A one-item `instruments` list uses `in` (TorQ's `=` signals `'length`).
 - `xbarfunc` is sent to the backends inside the query; TorQ builds it on each backend.

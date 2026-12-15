@@ -95,4 +95,4 @@ execute:{[func;age]
     add[func;getid[];`add]]};
 
 / get the cache performance
-getperf:{update function:funcs[id] from perf}
+getperf:{update function:.z.M.funcs[id] from perf}

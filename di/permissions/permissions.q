@@ -120,7 +120,8 @@ pdict:{[f;a]
            allargs[til count pargs]:pargs;
            allargs[where 101h=type each allargs]:a;
            params!allargs];
-        101h<>type fp:value[value[f]][1]; fp!a;
+        / only a lambda has parameter names: value of a keyword is its opcode, which would be applied as a handle
+        100h=type vf:value f; $[101h<>type fp:value[vf][1]; fp!a; ((),(`$string til ca))!a];
         ((),(`$string til ca))!a
        ];
   d
@@ -359,7 +360,8 @@ init:{[config;deps]
   / readonly swaps eval for reval, as TorQ's writeaccess.q does for the whole process
   ro:named[`readonly;asbool;opt[`readonly;0b]];
   .z.m.val:$[ro;reval;eval];
-  .z.m.valp:$[ro;{reval parse x};value];
+  / a list is wrapped as a constant so reval hands it to value: symbol arguments stay symbols, as with readonly off
+  .z.m.valp:$[ro;{reval $[10h=type x;parse x;(value;enlist x)]};value];
   / runmode baked in: 1b checks and evaluates, 0b returns the boolean only
   .z.m.expr:mainexpr[;;.z.m.runmode;.z.m.permissivemode];
   .z.m.allowedfn:mainexpr[;;0b;0b];

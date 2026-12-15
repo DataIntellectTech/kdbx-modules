@@ -33,6 +33,10 @@ Only export the functions which should be called externally.
 
 Avoid `\d` namespace switches.
 
+This applies to modules. An app's custom process file (a feed or loader loaded with `\l`, not `use`) is not a
+module and has no namespace of its own, so it wraps its code in `\d .<proctype>` ... `\d .`; see the `torqx-app`
+skill in TorqX-POC.
+
 ## Injectable Dependencies
 
 Pass dependencies as a single dict to `init` — this keeps the signature stable as more injectables are added. All dependencies are required; `init` must error immediately with a clear message if any are absent. Store each injected function in `.z.m` and always call it through `.z.m` at call sites.

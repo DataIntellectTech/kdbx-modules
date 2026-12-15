@@ -11,13 +11,15 @@ arriving in time. A port of TorQ's `code/common/heartbeat.q`. di.torq wires it i
 | `upd` (root) | wrapped when `heartbeatsubscribeenabled`: heartbeat rows go to `storeheartbeat`, then every table to the previous `upd` |
 | `.servers.connectcustom` (root) | wrapped when `heartbeatsubscribeenabled`: subscribes to newly connected processes |
 
-Exports `init`, `version` and TorQ's public functions:
+Exports `init`, `version`, TorQ's public functions, and `gethb` and `sethooks`:
 
 | Name | What |
 |---|---|
 | `storeheartbeat[t]` | upserts the last heartbeat per process into `hb` and clears its flags |
 | `addprocs[types;names]` | seeds `hb` with processes expected to heartbeat |
 | `warningperiod`/`errorperiod` | `heartbeatwarningtolerance`/`heartbeaterrortolerance` times `heartbeatpublishinterval` |
+| `gethb[]` | `hb`, TorQ's `.hb.hb` |
+| `sethooks[d]` | replaces `processwarning` and/or `processerror` with the functions in `d`, e.g. after `init`; other keys error |
 
 The rest is module-private and reached as `.m.di.0torq.0heartbeat.*`:
 
@@ -56,7 +58,8 @@ Optional, defaulting to `{[x]}`:
 | `processwarning` | called with the rows newly in warning, every check |
 | `processerror` | called with the rows newly in error, every check |
 
-Both default to no-ops, where TorQ published to the html layer.
+Both default to no-ops, where TorQ published to the html layer. The monitor sets both with
+`sethooks` to push flagged processes to its web page.
 
 ## init[config;deps]
 

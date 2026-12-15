@@ -9,6 +9,7 @@ assym:cfg`assym;
 astoklist:cfg`astoklist;
 named:cfg`named;
 astimespan:cfg`astimespan;
+asbool:cfg`asbool;
 
 / di.eodtime init dict from the tickerplants' roll settings, parsed as they parse them (di.torq.proc.segmentedtp)
 rolldeps:{[config;logdep]
@@ -212,6 +213,8 @@ init:{[config;deps]
   / calling user. Independent of di.permissions' own `enabled`, as TorQ's .gw.permissioned is
   / independent of .pm.enabled - a gateway may be permissioned while a backend is not.
   .z.m.permissioned:$[`permissioned in key config;`boolean$config`permissioned;0b];
+  / wire kxdash.q so KX Dashboards can query the gateway, as TorQ's .kxdash.enabled
+  .z.m.kxdash:$[`kxdash in key config;named[`kxdash;asbool;config`kxdash];0b];
   / the tickerplants' roll, so getdata's partitions line up with theirs
   .z.m.roll:use`di.eodtime;
   (.z.m.roll`init)[rolldeps[config;deps`log]];
@@ -255,6 +258,10 @@ init:{[config;deps]
   (hl`register)[`.z.po;`;`gateway;10;{[wh] (.z.m.ad`addclientdetails)[wh]}];
   (hl`register)[`.z.pc;`;`gateway;10;{[wh] (.z.m.ad`removeserverhandle)[wh]; (.z.m.ad`removeclienthandle)[wh]; (.z.m.srvsel`setserveractive)[wh;0b]}];
   (hl`register)[`.z.pc;`;`gatewayheld;10;dropheld];
+  / kxdash (kxdash.q): under di.torq the wiring is deferred through .proc.addinitlist, so it runs after
+  / initpermissions (di.permissions owns .z.ps first) and before the .z.ps wrappers (clients, querylog, zpsignore),
+  / and its hook sits inside them; without di.torq it runs at once
+  if[.z.m.kxdash;$[100h<=type @[value;`.proc.addinitlist;0b];.proc.addinitlist (wirekxdash;hl);wirekxdash hl]];
 
   / publish the client entry points and the eod reload gate at root
   set[`.gw.asyncexec;asyncexec];

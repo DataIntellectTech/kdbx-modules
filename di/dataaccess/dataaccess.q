@@ -85,10 +85,10 @@ buildshardquery:{[servertype;tab;aggd;rs;re;tc;pc]
 
 filtertree:{[ce;cond]
   / one filter condition, (op;value) or (not;op;value), as a where-clause entry on column expression ce;
-  / symbol values are enlisted so q reads them as values, not column names
+  / symbol and list values are enlisted so the backend reads them as values, not column names or calls
   n:3=count cond;
   v:last cond;
-  t:(cond n;ce;$[11h=abs type v;enlist v;v]);
+  t:(cond n;ce;$[(11h=abs type v) or 0h=type v;enlist v;v]);
   :$[n;(not;t);t];
   };
 
@@ -272,10 +272,19 @@ checkcond:{[cond]
   if[n and not (not)~first cond;'"Filters parameter values containing three elements must have the first element being the not keyword"];
   op:cond n;
   v:last cond;
+  / a value is data: a function would be sent to the backend in the query
+  if[100h<=type v;'"Filter values must be data, not functions"];
   if[not op in allowedops;'"Allowed operators are: =, ~, <>, <, >, <=, >=, in, within, like. The last three may be preceeded with 'not' e.g. (not;within;80 100)"];
   if[n and not op in notops;'"The 'not' keyword may only preceed the operators within, in and like."];
   if[(op~(within)) and 2<>count v;'"(not)within statements within the filter parameter must contain exactly two values associated with it"];
   if[(op in oneops) and 1<>count v;'"The use of equalities and inequalities in the filter parameter warrants only one value"];
+  };
+
+checknames:{[k;s]
+  / a typed parameter names only columns: a dotted name is a global on the backend
+  s:(),s;
+  if[count n:s where "."=first each string s;
+    '"Parameter:",string[k]," reads ",string[first n],", which is not allowed. Only columns can be named"];
   };
 
 checkfilters:{[f]
@@ -302,6 +311,8 @@ checkaggs:{[a]
     '"unsupported agg fn(s): ",(", " sv string bad),"; supported: ",", " sv string key aggspecs];
   if[count bad:distinct fns where not (count each a[;2])=1+fns in `wavg`vwap;
     '"Incorrect number of input(s) entred for the following aggregations ",fmt bad];
+  / input columns are symbols: a general list in the tree would be called on the backend
+  if[not all (type each a[;2]) in -11 11h;'"Aggregation input columns must be symbols"];
   };
 
 checkorderable:{[o;c;b;a;fc]
@@ -338,16 +349,20 @@ checkffwhere:{[s;conds]
   };
 
 checkfns:{[k;t]
-  / a free-form tree holds only allowed functions, wherever they sit, and names no global other than .z.d and .z.p:
-  / a dotted name is not a column
-  if[$[-11h=type t;("."=first string t) and not t in `.z.d`.z.p;0b];
-    '"Parameter:",string[k]," reads ",string[t],", which is not allowed. Only columns, .z.d and .z.p can be named"];
+  / a free-form tree holds only allowed functions, wherever they sit, calls only through them, and names no global other
+  / than .z.d and .z.p, in a symbol or a symbol list: a dotted name is not a column
+  s:$[type[t] in -11 11h;(),t;`$()];
+  if[count n:s where ("."=first each string s) and not s in `.z.d`.z.p;
+    '"Parameter:",string[k]," reads ",string[first n],", which is not allowed. Only columns, .z.d and .z.p can be named"];
   if[(100h<=type t) and not any t~/:freeformfns;
     '"Parameter:",string[k]," uses ",(-3!t),", which is not allowed. Allowed: ",fmt freeformnames];
   if[0h<>type t;:()];
   if[-11h=type first t;
     '"Parameter:",string[k]," uses ",string[first t],", which is not allowed. Allowed: ",fmt freeformnames];
   checkfns[k] each t;
+  / a call's head is a function, checked above: a symbol or expression there calls whatever it works out to
+  if[(1<count t) and 100h>type f:first t;
+    '"Parameter:",string[k]," uses ",(-3!f),", which is not allowed. Allowed: ",fmt freeformnames];
   };
 
 parseff:{[k;s]
@@ -386,6 +401,8 @@ checkinputs:{[d]
   f:getopt[d;`filters;()!()];
   f:$[0<count f;checkfilters f;()!()];
   ic:getopt[d;`instrumentcolumn;.z.m.instrumentcolumn];
+  checknames'[`tablename`columns`grouping`aggregations`filters`timebar`instrumentcolumn;
+    (d`tablename;c;g;raze a[;2];key f;$[count tb;tb 1;`$()];ic)];
   / instruments is a filter on the instrument column, ahead of any other filter on it
   if[`instruments in k;f[ic]:(enlist($[-11h=type d`instruments;=;in];d`instruments)),$[ic in key f;f ic;()]];
   fw:$[`freeformwhere in k;parseff[`freeformwhere;d`freeformwhere];()];

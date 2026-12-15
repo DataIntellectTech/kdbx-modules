@@ -52,8 +52,8 @@ array-of-tables (`[[x]]`).
 
 Export is conservative — the internal helpers (`trimstr`, `isquoted`, `instrmask`, `firstunquoted`,
 `stripcomment`, `splitassign`, `unquotekey`, `parsekey`, `unescape`, `parsescalar`, `splitcommas`,
-`parsevalue`, `opensarray`, `joinarrays`, `sectname`, `addkv`, `addline`) are not exported. No `version` export / `VERSION` file yet — deferred
-to the di.torq.depcheck rollout, as in di.torq.config/di.servers.
+`parsevalue`, `opensarray`, `joinarrays`, `sectname`, `addkv`, `addline`) are not exported. There is no `version` export: the
+version is in the `VERSION` file, which di.torq.depcheck reads.
 
 ## di.torq.config integration contract
 

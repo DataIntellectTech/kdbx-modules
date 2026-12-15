@@ -67,11 +67,38 @@ autodetect:{[]
   `proctype`procname!(best`proctype;best`procname)
   }
 
-/ builds the logging dependency dict, using di.util.log unless overridden
+/ builds the logging dependency dict, using di.util.log unless overridden; each level also goes to publishlog
 buildlogdep:{[overrides]
   modname:$[`log in key overrides;overrides`log;`di.util.log];
   lg:use modname;
-  `info`warn`error!(lg`info;lg`warn;lg`error)
+  `info`warn`error!(logto[lg`info;`info];logto[lg`warn;`warn];logto[lg`error;`error])
+  }
+
+/ log with f, then offer the line to publishlog at level l
+logto:{[f;l;c;m] f[c;m];publishlog[l;c;m]}
+
+/ TorQ's logmsg: log lines at logmsglevels are published as the root logmsg table, for the monitor
+logmsglevels:`symbol$()
+logmsgschema:([]time:`timestamp$();sym:`symbol$();proctype:`symbol$();host:`symbol$();loglevel:`symbol$();id:`symbol$();message:())
+/ TorQ's loglevel names
+logmsgcodes:`info`warn`error!`INF`WARN`ERR
+
+/ publish one log line once pubsub is initialised; a failed publish is dropped, as logging it would publish again
+publishlog:{[l;c;m]
+  if[not l in logmsglevels;:()];
+  if[not @[value;`.ps.initialised;0b];:()];
+  row:`time`sym`proctype`host`loglevel`id`message!(.z.p;logmsgproc;logmsgtype;.z.h;logmsgcodes l;c;m);
+  .[.ps.publish;(`logmsg;enlist row);{[e]}];
+  }
+
+/ set the levels published and create the root logmsg table, before pubsub is initialised
+initlogmsg:{[config]
+  l:$[`logmsglevels in key config;((use`di.util.cfg)`astoklist) config`logmsglevels;`symbol$()];
+  if[count b:l except key logmsgcodes;'"di.torq: logmsglevels: unknown level(s) ",(", " sv string b),"; use info, warn, error"];
+  .z.m.logmsgproc:config`procname;
+  .z.m.logmsgtype:config`proctype;
+  .z.m.logmsglevels:l;
+  if[count[l] and not `logmsg in tables`.;@[`.;`logmsg;:;logmsgschema]];
   }
 
 / builds the timer dependency dict, using di.timer unless overridden; addjob is di.timer's addjob.custom
@@ -348,6 +375,7 @@ init:{[proctype;procname;overrides]
   initchecks[];
   / app code, after the process module's init and before runhook
   loadappcode[logdep;config;proctype;procname];
+  initlogmsg config;
   initheartbeat[config;deps];
   / initialise pubsub
   if[@[value;`.ps.loaded;0b];.ps.initialise[]];

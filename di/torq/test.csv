@@ -34,6 +34,16 @@ run,0,0,q,".m.di.0torq.buildtimerdep[()!();enlist[`timerlogcall]!enlist 0b;r[`de
 true,0,0,q,not .m.di.0timer.logcall,1,,timerlogcall off runs di.timer jobs directly
 run,0,0,q,".m.di.0torq.buildtimerdep[()!();enlist[`timerlogcall]!enlist 1b;r[`deps]`log]",1,,restore timerlogcall on
 true,0,0,q,".m.di.0torq.heartbeatwired and `heartbeat in .stpps.t",1,,heartbeat wired and its root table registered by .ps.initialise
+true,0,0,q,"(`warn`error~.m.di.0torq.logmsglevels) and `logmsg in .stpps.t",1,,builtin default.q publishes warn and error log lines and logmsg is registered by .ps.initialise
+run,0,0,q,"psorig:.ps.publish;PUBS:();.ps.publish:{[t;x] `PUBS set PUBS,enlist (t;x)};r[`deps][`log][`info][`ctx;""fine""];r[`deps][`log][`warn][`ctx;""careful""];r[`deps][`log][`error][`ctx;""oops""]",1,,log at each level with .ps.publish captured
+true,0,0,q,"(`logmsg`logmsg;`WARN`ERR;`hdb`hdb;`hdb`hdb;`ctx`ctx;(""careful"";""oops""))~(PUBS[;0];PUBS[;1;0;`loglevel];PUBS[;1;0;`sym];PUBS[;1;0;`proctype];PUBS[;1;0;`id];PUBS[;1;0;`message])",1,,warn and error are published as TorQ's WARN and ERR logmsg rows; info is not
+true,0,0,q,"(cols logmsg)~cols PUBS[0;1]",1,,a row has the logmsg columns
+run,0,0,q,".ps.publish:{[t;x] '""down""};r[`deps][`log][`error][`ctx;""oops""]",1,,a failed publish is dropped without signalling
+run,0,0,q,"PUBS:();.ps.publish:{[t;x] `PUBS set PUBS,enlist (t;x)};.m.di.0torq.initlogmsg `logmsglevels`procname`proctype!(`symbol$();`hdb;`hdb);r[`deps][`log][`error][`ctx;""oops""]",1,,no levels
+true,0,0,q,"()~PUBS",1,,publish nothing
+fail,0,0,q,".m.di.0torq.initlogmsg `logmsglevels`procname`proctype!(`warn`bad;`hdb;`hdb)",1,,an unknown level errors
+run,0,0,q,".m.di.0torq.initlogmsg `logmsglevels`procname`proctype!(""warn error"";`hdb;`hdb);.ps.publish:psorig",1,,levels as a string; restore .ps.publish
+true,0,0,q,"`warn`error~.m.di.0torq.logmsglevels",1,,are read as symbols
 true,0,0,q,99h=type .clients.clients,1,,init wired client tracking (.clients.clients exists)
 run,0,0,q,"ctorig:(.m.di.0clienttracking.hit;.m.di.0clienttracking.hite); .m.di.0clienttracking.hit:{HITS+::1;x}; .m.di.0clienttracking.hite:{HITE+::1;'x}; HITS::HITE::UPD::0; tgt:{[x] x}; upd:{[t;x] UPD+::1}; .u.upd:upd",1,,count client-tracking hits and upd calls
 run,0,0,q,.z.ps (`tgt;1),1,,a non-upd async message

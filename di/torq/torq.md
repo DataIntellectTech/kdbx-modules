@@ -83,7 +83,8 @@ into `init` can specify a different module name under the `` `log ``/`` `timer `
 injected `log` dep, through which di.timer logs failed jobs, and the `timerlogcall` setting as di.timer's
 `logcall`) and reshapes its exported `addjob` (a dict of
 `custom`/`default`/`simple` variants) down to the one signature the DI contract
-expects.
+expects. Each `log` function also offers its line to `publishlog` (see
+[Log messages](#log-messages-logmsg)).
 
 ### Process-type dispatch
 
@@ -298,6 +299,23 @@ so a tickerplant records connections only and its `.z.ps` stays unwrapped. An ap
 section **replaces the whole builtin section, not just the keys it sets**. An app that adds
 `[clients]` to a tickerplant for any reason (to change `RETAIN`, say) must restate
 `opencloseonly = true`, or the tickerplant's publish path goes back through client tracking.
+
+### Log messages (logmsg)
+
+As in TorQ (`.lg.publish`), every process publishes its warning and error log lines as the root
+`logmsg` table, which the monitor subscribes to and shows on its web page. Each `log` dep function
+logs, then offers the line to `publishlog`, which publishes a row once `.ps.initialised`:
+`time sym proctype host loglevel id message`, with `sym` the procname, `id` the log context and
+`loglevel` TorQ's `INF`, `WARN` or `ERR`. A publish that fails is dropped rather than logged, as
+logging it would publish again; lines logged before pubsub is initialised are not published.
+
+| setting | default | meaning |
+|---|---|---|
+| `logmsglevels` | `` `warn`error `` | levels published, any of `info`, `warn`, `error`; empty for none |
+
+The four tickerplant types set `logmsglevels` empty, as TorQ's never loaded the code that publishes
+`logmsg`. With levels set, `di.torq.init` creates the root `logmsg` table before `.ps.initialise`, so
+it is published; without, there is no `logmsg` table.
 
 ### Report checks
 

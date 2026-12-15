@@ -1,0 +1,60 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+before,0,0,q,html:use`di.html,1,,load module
+before,0,0,q,"system ""l di/html/test.q""",1,,load mock deps and fixture helpers
+before,0,0,q,writepage[],1,,write the fixture page
+comment,0,0,q,,1,,exports and dependency checks
+true,0,0,q,`init`addtables`pub`sub`wssub`allow`dataformat`readpagereplaceHP`version~key html,1,,export holds the public api and version only
+true,0,0,q,(first read0 `:di/html/VERSION)~html`version,1,,version is read from VERSION
+true,0,0,q,"errlike[{html.init[()!();()]};""*deps must be a dict*""]",1,,init with deps that are not a dict says so
+true,0,0,q,"errlike[{html.init[()!();`log _ mockdeps[]]};""*log dependency is required*""]",1,,init without a log dependency says so
+true,0,0,q,"errlike[{html.init[()!();`handlers _ mockdeps[]]};""*handlers dependency is required*""]",1,,init without a handlers dependency says so
+comment,0,0,q,,1,,init
+run,0,0,q,"OWNER:`permissions;html.init[()!();mockdeps[]];OWNER:`",1,,init while another module owns .z.ws
+true,0,0,q,"(0=count handlers) and logged[`warn;""*.z.ws is owned by permissions""]",1,,registers nothing and warns
+run,0,0,q,"html.init[enlist[`home]!enlist FIXDIR;mockdeps[]]",1,,init with a page directory
+true,0,0,q,"(`.z.ws`exec`html;`.z.wc``html;`.z.pc``html)~flip value flip `event`phase`nm#handlers",1,,.z.ws owned; .z.wc and .z.pc observed
+true,0,0,q,FIXDIR~.h.HOME,1,,.h.HOME is the page directory
+true,0,0,q,"(enlist ""x"";""text/html"")~(.h.tx[`non] ""x"";.h.ty`non)",1,,.non responses are the string as html
+run,0,0,q,"html.init[()!();mockdeps[]]",1,,a second init
+true,0,0,q,3=count handlers,1,,registers nothing again
+true,0,0,q,FIXDIR~.h.HOME,1,,and keeps .h.HOME without a home key
+comment,0,0,q,,1,,pub/sub
+run,0,0,q,html.addtables`trade`keyedt`nosuch,1,,register tables
+run,0,0,q,html.addtables`trade,1,,register a table again
+true,0,0,q,`trade`keyedt`nosuch~mpriv`t,1,,each table once
+true,0,0,q,"(`trade;@[0#trade;`sym;`g#])~html.sub[`trade;`]",1,,sub returns an unkeyed table's empty schema with a grouped sym
+true,0,0,q,"(`keyedt;keyedt)~html.sub[`keyedt;`]",1,,sub returns a keyed table's rows
+true,0,0,q,"(`nosuch;())~html.sub[`nosuch;`]",1,,sub to a registered name that is no table returns ()
+true,0,0,q,"errlike[{html.sub[`other;`]};""other""]",1,,sub to an unregistered table signals its name
+run,0,0,q,html.sub[`trade;`a],1,,subscribe the same handle again
+true,0,0,q,"(enlist(0i;`a))~mpriv[`w]`trade",1,,one row per handle
+run,0,0,q,html.wssub`trade,1,,wssub
+true,0,0,q,"(enlist(0i;`))~mpriv[`w]`trade",1,,subscribes to every row
+true,0,0,q,"(::)~html.wssub`trade",1,,and returns nothing
+true,0,0,q,"3=count html.sub[`;`]",1,,sub to ` subscribes every table
+run,0,0,q,"setpriv[`modifier;(mpriv`modifier),enlist[`trade]!enlist capture];html.pub[`trade;trade]",1,,publish through a capturing modifier
+true,0,0,q,"enlist[(`upd;`trade;trade)]~SENT",1,,subscribers get (`upd;table;data)
+run,0,0,q,"html.pub[`trade;0#trade]",1,,publish no rows
+true,0,0,q,1=count SENT,1,,sends nothing
+true,0,0,q,"(-8!.j.j `name`data!(""upd"";`tablename`tabledata!(`keyedt;flip `sym`price!(`a`b;1 2f))))~(mpriv[`modifier][`keyedt])(`upd;`keyedt;keyedt)",1,,the default modifier serialises the upd message as json
+run,0,0,q,"(first exec func from handlers where event=`.z.pc) 0i",1,,close the handle through the registered .z.pc observer
+true,0,0,q,"all 0=count each mpriv[`w]`trade`keyedt`nosuch",1,,it is removed from every table
+comment,0,0,q,,1,,json formatting
+true,0,0,q,"(enlist ""2026-12-14T10:00:00Z"")~(mpriv`jsformat)[1#trade]`time",1,,timestamps become ISO 8601 strings
+true,0,0,q,"(enlist 1797206400000j)~(mpriv`jsformat)[([]d:enlist 2026.12.14)]`d",1,,dates become milliseconds since 1970
+true,0,0,q,"(enlist 1796083200000j)~(mpriv`jsformat)[([]m:enlist 2026.12m)]`m",1,,months become milliseconds since 1970 at their first day
+true,0,0,q,"(36000000 36000000 36000000j)~raze value first (mpriv`jsformat)[([]t:enlist 10:00:00.000;u:enlist 10:00:00;v:enlist 10:00)]",1,,times seconds and minutes become milliseconds since midnight
+true,0,0,q,"(`a`b;1 2f)~(mpriv`jsformat)[trade]`sym`price",1,,other columns are unchanged
+true,0,0,q,"(`name`data!(""start"";enlist[`t]!enlist (mpriv`jsformat) trade))~html.dataformat[""start"";enlist[`t]!enlist trade]",1,,dataformat names the message and formats each table
+comment,0,0,q,,1,,browser calls
+true,0,0,q,"errlike[{html.allow[`x;1]};""*not a function*""]",1,,allow refuses a non-function
+run,0,0,q,"html.allow[`start;{[x] `started}];html.allow[`add2;{[x;y] x+y}]",1,,allow two functions
+true,0,0,q,"`started~(mpriv`evaluate) .j.k""{\""func\"":\""start\""}""",1,,a call with no arguments
+true,0,0,q,"3f~(mpriv`evaluate) .j.k""{\""func\"":\""add2\"",\""a\"":1,\""b\"":2}""",1,,the other values are the arguments in order
+true,0,0,q,"errlike[{(mpriv`evaluate) .j.k""{\""func\"":\""system\"",\""a\"":\""ls\""}""};""*function not allowed: system*""]",1,,a function not allowed signals
+true,0,0,q,"logged[`error;""*function not allowed: system*""]",1,,and is logged
+true,0,0,q,"errlike[{(mpriv`evaluate) .j.k""{\""a\"":1}""};""*no func in dictionary*""]",1,,a request without func signals
+comment,0,0,q,,1,,pages
+true,0,0,q,"(""KDBCONNECT.init(\"""",(string mpriv`host),""\"","",string[system""p""],"");\n"")~html.readpagereplaceHP""page.html""",1,,readpagereplaceHP fills in this process's host and port
+true,0,0,q,"(FIXDIR,""/none.html: not found"")~html.readpagereplaceHP""none.html""",1,,a missing page says so
+after,0,0,q,"system ""rm -rf "",FIXDIR",1,,remove the fixture

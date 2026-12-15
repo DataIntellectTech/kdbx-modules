@@ -4,16 +4,18 @@ The monitor process type: runs scheduled checks against other processes and keep
 root tables for IPC clients. Heartbeats are left to `di.torq.heartbeat`, which the monitor's settings
 switch to subscribe to every process, bar the tickerplant types in `heartbeatexcludetypes`, which
 send none. The latest heartbeat of each process is in
-`.m.di.0torq.0heartbeat.hb` (TorQ's `.hb.hb`).
+`.m.di.0torq.0heartbeat.hb` (TorQ's `.hb.hb`). It also collects every process's warning and error log
+lines (`logmsg`) and serves TorQ's web page showing both.
 
-Ported from `TorQ/code/processes/monitor.q` and `TorQ/code/monitor/checkmonitor.q`. Not ported: the
-web UI and the Datadog result checker. `.checks.*` from `monitoringchecks.q` is not ported: nothing
+Ported from `TorQ/code/processes/monitor.q`, `TorQ/code/monitor/checkmonitor.q` and TorQ's `html/`.
+Not ported: the Datadog result checker. `.checks.*` from `monitoringchecks.q` is not ported: nothing
 in TorQ uses it, and its HTML message output suits the reporter more than the monitor.
 
 ## Dependencies
 
 - Injected: `log`, `timer`, `handlers`, `servers`. `init` errors if any is missing, and is idempotent.
-- `use`d: `di.util.cfg`, `di.asyncutil`.
+- `use`d: `di.util.cfg`, `di.asyncutil`, `di.html` (the web page) and `di.torq.heartbeat` (its `gethb`
+  and `sethooks`).
 
 ## Config
 
@@ -29,7 +31,9 @@ Defaults are in `di/torq/settings/monitor.q`.
 | `cleartrackinterval` | `0D01:00:00` | how often old `checktracker` rows are cleared |
 | `agecheck` | `0D12:00:00` | age of a `checktracker` row that gets cleared |
 | `connections` | `` `ALL `` | processes to connect to |
-| `logmsgsubscriber` | `0b` | subscribe to `logmsg`; off until processes publish log messages |
+| `logmsgsubscriber` | `1b` | subscribe to every process's `logmsg` |
+| `logmsgexcludetypes` | `` `tickerplant`chainedtp`segmentedtp`segmentedchainedtp `` | proctypes not subscribed to for `logmsg`: they publish none |
+| `htmldir` | `""` | the web page's directory, under `TORQXAPPHOME`; empty for `html/` in this module |
 
 ## The check csv
 
@@ -46,9 +50,31 @@ datacount|tradecount|rdb1;rdb2|{[p] count trade}|checkcount|`varname`count`cond!
 ## Root names
 
 Published under TorQ's names so TorQ clients work unchanged: the exports below, `checkresulthandler`
-(the postback target), the result checkers, and the tables `checkconfig`, `checkstatus`, `checktracker`
-and `logmsg`. `di/torq/permissions/default.q` grants `checkresulthandler` to `systemuser`, since
+(the postback target), the result checkers, the tables `checkconfig`, `checkstatus`, `checktracker`
+and `logmsg`, and `monitorui` (the web page). `di/torq/permissions/default.q` grants `checkresulthandler` to `systemuser`, since
 postbacks arrive with a null user.
+
+## Web page
+
+TorQ's page, copied into `html/`: a heartbeat table, the last 20 log messages and a chart of errors per
+bucket of minutes. Open it at
+
+```
+http://<monitorhost>:<monitorport>/.non?monitorui[]
+```
+
+- `monitorui[]` reads `html/index.html` and fills in the monitor's port, so the page opens a websocket
+  back to the monitor, on the host the page was loaded from. Its css, js and images are served from the same directory, which is
+  `.h.HOME`.
+- On connecting, the page calls `start`, which subscribes it to `heartbeat`, `logmsg` and `lmchart` and
+  returns all three. After that, heartbeats are pushed as they arrive, a process's row again when
+  `di.torq.heartbeat` flags it in warning or error, and each log message with the updated chart.
+  Changing the chart's bucket calls `bucketlmchart`.
+- Those two are the only functions the page can call (`di.html` refuses any other name).
+- Under di.torq the page is set up through `.proc.addinitlist`, after heartbeats and permissions are
+  wired. Its heartbeat hooks replace any `processwarning` or `processerror` in config.
+- With `di.permissions` enabled the page is off: it refuses websockets, as TorQ's permissions did, so
+  `di.html` logs a warning and the monitor runs without it.
 
 ## Exports
 
@@ -77,7 +103,15 @@ postbacks arrive with a null user.
   added a null row to `checkstatus`.
 - `copyconfig` copies the check it is given; TorQ always copied the last one.
 - A missing check csv is logged and the monitor starts with no checks.
-- `logmsg` subscription is off by default; TorQ always subscribed.
+- `logmsg` is not subscribed to on the tickerplant types (`logmsgexcludetypes`), which publish none.
+  TorQ subscribed to every process.
+- The page can call only `start` and `bucketlmchart`. TorQ's `.html.evaluate` ran any function a
+  browser named.
+- `monitorui[]` reads the page on each request, so an edit shows on reload. TorQ read it once at
+  start-up.
+- The page's one change: its websocket goes to the host the page was loaded from
+  (`window.location.hostname`). TorQ filled in the monitor's host name as the server saw it, which a
+  browser may not resolve (on WSL, `<host>.localdomain` is unknown to Windows).
 
 TorQ bugs fixed, each covered by a test that fails without the fix:
 
@@ -108,7 +142,7 @@ TorQ bugs fixed, each covered by a test that fails without the fix:
   `checkconfig` back in the csv's format, would fix this.
 - Publish check results over `di.pubsub` (as an unkeyed table, on each result or only when `status`
   changes), so dashboards and alerting can subscribe rather than poll. TorQ only pushed heartbeats
-  and log messages to its web UI. Best designed alongside the web UI and Datadog checker.
+  and log messages to its web page, as this one does. Best designed alongside the Datadog checker.
 
 ## Example
 

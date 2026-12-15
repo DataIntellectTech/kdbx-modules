@@ -17,17 +17,17 @@ true,0,0,q,"errlike[{mon[`init][basecfg[],enlist[`logmsgsubscriber]!enlist ""jun
 true,0,0,q,not mpriv`registered,1,,a failed init registers nothing
 true,0,0,q,initerr {mon[`currentstatus] 0Ni},1,,the init guard still holds after a failed init
 comment,0,0,q,,1,,shipped defaults
-true,0,0,q,`configcsv`configstored`runcheckinterval`checkinginterval`cleartrackinterval`agecheck`lagtime`connections`logmsgsubscriber`heartbeatsubscribeenabled`heartbeatsubscribetypes~key shippeddefaults[],1,,the settings file declares every tunable
+true,0,0,q,`configcsv`configstored`runcheckinterval`checkinginterval`cleartrackinterval`agecheck`lagtime`connections`logmsgsubscriber`logmsgexcludetypes`htmldir`heartbeatsubscribeenabled`heartbeatsubscribetypes~key shippeddefaults[],1,,the settings file declares every tunable
 true,0,0,q,"(""appconfig/monitorconfig.csv"";"""";0D00:00:05;0D00:00:07;0D01:00:00;0D12:00:00;0D00:01:00)~value 7#shippeddefaults[]",1,,the shipped defaults match the code defaults
-true,0,0,q,not shippeddefaults[]`logmsgsubscriber,1,,logmsg subscription is off by default
+true,0,0,q,"(1b;`tickerplant`chainedtp`segmentedtp`segmentedchainedtp;"""")~shippeddefaults[]`logmsgsubscriber`logmsgexcludetypes`htmldir",1,,logmsg subscription is on by default except to tickerplants; the page is the module's own
 true,0,0,q,(1b;`ALL)~shippeddefaults[]`heartbeatsubscribeenabled`heartbeatsubscribetypes,1,,the monitor subscribes to every process's heartbeats
 comment,0,0,q,,1,,init
 run,0,0,q,resetcalls[],1,,clear the log
 run,0,0,q,mon[`init][basecfg[];mockdeps[]],1,,init with the fixture csv
 true,0,0,q,"(`monitorrunnow`monitorcheckruntime`monitorcleartracker;0D00:00:05 0D00:00:07 0D01:00:00;2 2 2h;(();0D00:01:00;0D12:00:00))~scheduled`id`period`mode`params",1,,"init registered runnow, checkruntime (given lagtime) and cleartracker (given agecheck) at the default intervals, each rescheduled from its actual start as TorQ's .timer.repeat"
-true,0,0,q,`.z.pc`.z.exit~handlers`event,1,,init registered .z.pc and .z.exit handlers
+true,0,0,q,`.z.pc`.z.exit`.z.ws`.z.wc`.z.pc~handlers`event,1,,init registered .z.pc and .z.exit handlers and di.html's websocket handlers
 true,0,0,q,enlist[`ALL]~startups,1,,init started connections to every process
-true,0,0,q,"logged[`info;""*logmsgsubscriber=0b""]",1,,init logs that logmsg subscription is off
+true,0,0,q,"logged[`info;""*logmsgsubscriber=1b""]",1,,init logs that logmsg subscription is on
 true,0,0,q,3=count checkconfig,1,,"the csv row on two processes becomes two checks, plus the bad row"
 true,0,0,q,`peer1`peer2`peer1~exec process from checkconfig,1,,one check per process
 true,0,0,q,1 2 3i~exec checkid from checkconfig,1,,checkids count from 1
@@ -39,7 +39,7 @@ comment,0,0,q,,1,,init is idempotent
 run,0,0,q,"mon[`init][basecfg[],enlist[`lagtime]!enlist 0D00:05;mockdeps[]]",1,,a second init with a different lagtime
 true,0,0,q,3=count scheduled,1,,adds no timer jobs
 true,0,0,q,0D00:01~mpriv`lagtime,1,,and changes no settings
-true,0,0,q,2=count handlers,1,,registers no handlers
+true,0,0,q,5=count handlers,1,,registers no handlers
 true,0,0,q,3=count checkconfig,1,,and does not reload the csv
 comment,0,0,q,,1,,config csv
 run,0,0,q,"mpriv[`readmonitoringconfig] `$"":"",FIXDIR,""/nosuch.csv""",1,,a missing csv
@@ -184,9 +184,32 @@ true,0,0,q,(enlist `logmsg)~updcalls,1,,and the wrapped upd still runs
 run,0,0,q,upd[`trade;([]a:1 2)],1,,another table
 true,0,0,q,1=count logmsg,1,,is not stored
 true,0,0,q,`logmsg`trade~updcalls,1,,but is passed on
+comment,0,0,q,,1,,web page
+true,0,0,q,".h.HOME like ""*/di/torq/proc/monitor/html""",1,,.h.HOME is the module's html directory
+true,0,0,q,"(0<count monitorui[] ss ""<title>Process Monitor</title>"") and all 0=count each monitorui[] ss/: (""MYKDBSERVER"";""MYKDBPORT"")",1,,the root monitorui returns the page with this process's host and port filled in
+true,0,0,q,"(get each `.m.di.0torq.0heartbeat.processwarning`.m.di.0torq.0heartbeat.processerror)~2#enlist mpriv`pushflagged",1,,heartbeat warnings and errors are pushed to the page
+run,0,0,q,"SENT:();@[`.m.di.0html.modifier;`heartbeat`logmsg`lmchart;:;{[x] `SENT set SENT,enlist x;""""}]",1,,capture what the page would be sent
+run,0,0,q,"r:mpriv[`start][]",1,,the page calls start
+true,0,0,q,"(""start"";`hbtable`lmtable`lmchart)~(r`name;key r`data)",1,,start returns the three panels
+true,0,0,q,"(3#enlist enlist(0i;`))~.m.di.0html.w`heartbeat`logmsg`lmchart",1,,and subscribes the page to them
+true,0,0,q,"(enlist 1)~exec errcount from mpriv[`lmchart][]",1,,the chart counts the error
+run,0,0,q,"upd[`logmsg;enlist `time`sym`proctype`host`loglevel`id`message!(.z.p;`rdb1;`rdb;`h;`WARN;`x;""careful"")]",1,,a warning arrives
+true,0,0,q,"(`upd`upd;`logmsg`lmchart)~flip 2#'SENT",1,,the row and the chart are pushed
+true,0,0,q,"`WARN`ERR~exec loglevel from mpriv[`lmdata][]",1,,the log table is newest first
+true,0,0,q,"(enlist 1)~exec errcount from mpriv[`bucketlmchartdata] 0",1,,the chart counts errors only and a 0 bucket is 1 minute
+true,0,0,q,"""bucketlmchart""~mpriv[`bucketlmchart][5]`name",1,,bucketlmchart names its reply
+run,0,0,q,"SENT:();hbr:([]time:enlist .z.p;sym:`rdb;procname:`rdb1;counter:1j;pid:1i;host:`h;port:1i);(use`di.torq.heartbeat)[`storeheartbeat] hbr;upd[`heartbeat;hbr]",1,,a stored heartbeat arrives
+true,0,0,q,"(`upd;`heartbeat;`rdb1;0b)~(SENT[0;0];SENT[0;1];first SENT[0;2]`procname;first SENT[0;2]`warning)",1,,its stored row is pushed with the flags
+true,0,0,q,"`heartbeat~last updcalls",1,,and the wrapped upd still runs
+run,0,0,q,"SENT:();upd[`heartbeat;update warning:1b,error:0b from hbr]",1,,a flagged heartbeat row arrives
+true,0,0,q,"1b~first SENT[0;2]`warning",1,,it is pushed as received
+run,0,0,q,"SENT:();mpriv[`pushflagged] 2!0#update status:0h from hbr",1,,no newly flagged processes
+true,0,0,q,"()~SENT",1,,push nothing
+run,0,0,q,"mpriv[`pushflagged] 2!update status:1h from hbr",1,,a newly flagged process
+true,0,0,q,"`rdb1~first SENT[0;2]`procname",1,,pushes its stored row
 comment,0,0,q,,1,,logmsg subscriptions
 run,0,0,q,flush[],1,,clear the peer's queue
-run,0,0,q,.servers.connectcustom select from .servers.SERVERS,1,,a new connection with logmsgsubscriber off
+run,0,0,q,setpriv[`logmsgsubscriber;0b];.servers.connectcustom select from .servers.SERVERS,1,,a new connection with logmsgsubscriber off
 true,0,0,q,not PH in mpriv`subscribedhandles,1,,is not subscribed to
 true,0,0,q,"()~PH""subs""",1,,the peer received no subscription
 run,0,0,q,setpriv[`logmsgsubscriber;1b],1,,turn logmsgsubscriber on

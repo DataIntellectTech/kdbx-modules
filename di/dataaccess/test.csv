@@ -186,6 +186,8 @@ true,0,0,q,"(chk dq,enlist[`freeformwhere]!enlist""price>system\""ls\"""") like 
 true,0,0,q,"(chk dq,enlist[`freeformcolumn]!enlist""a:(first (system;\""\"")) \""ls\"""") like ""Parameter:freeformcolumn uses .,*""",1,,a function anywhere in the tree is checked, not only a call's head
 true,0,0,q,"""Parameter:freeformcolumn reads .secret.pw, which is not allowed. Only columns, .z.d and .z.p can be named""~chk dq,enlist[`freeformcolumn]!enlist""sym,x:.secret.pw""",1,,20: a free-form string cannot read a global
 true,0,0,q,"()~chk dq,enlist[`freeformwhere]!enlist""date=.z.d""",1,,20: but .z.d and .z.p can be named
+true,0,0,q,"all ()~/:{chk dq,x} each (enlist[`freeformwhere]!enlist""price>=1,size<=2,sym<>`a"";enlist[`freeformcolumn]!enlist""b:price>=8"")",1,,"20: >=, <= and <> are accepted"
+true,0,0,q,"(>=)~first first .m.di.0dataaccess.parseff[`freeformwhere;""price>=1""]",1,,20: and sent as the operator
 true,0,0,q,"(chk dq,enlist[`freeformcolumn]!enlist""a:(first `max`min) price"") like ""Parameter:freeformcolumn uses *""",1,,20: a call's head is a function, not an expression
 true,0,0,q,"""Parameter:freeformcolumn reads .secret.pw, which is not allowed. Only columns, .z.d and .z.p can be named""~chk dq,enlist[`freeformcolumn]!enlist""x:count `.secret.pw`y""",1,,20: a symbol list cannot name a global
 true,0,0,q,"""Parameter:aggregations cannot be used in conjunction with parameter(s):freeformcolumn""~chk dq,`aggregations`freeformcolumn!((`cnt;`count;`i);""sym"")",1,,8: not both freeformcolumn and aggregations

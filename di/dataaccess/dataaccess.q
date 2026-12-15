@@ -253,6 +253,13 @@ freeformnames:`$" " vs "= ~ <> < > <= >= in within like not avg cor count cov de
   " + - * % neg abs xbar $ enlist";
 freeformfns:(=;~;<>;<;>;<=;>=;in;within;like;not;avg;cor;count;cov;dev;distinct;first;last;max;med;min;prd;sum;var;wavg;wsum;
   +;-;*;%;neg;abs;xbar;$;enlist);
+/ parse leaves >=, <= and <> as compositions (not <, not >, not =)
+compops:first each parse each ("a>=b";"a<=b";"a<>b");
+
+normops:{[x]
+  / a composition parse leaves for >=, <= or <> becomes the operator, so it's checked and sent as one
+  $[99h=type x;key[x]!normops each value x;0h<>type x;x;any m:compops~\:x;(>=;<=;<>) first where m;normops each x]
+  };
 
 / each free-form parameter's query around its string, and the path to its part of the parse tree
 freeformquery:`freeformwhere`freeformby`freeformcolumn!(("select from t where ";"";2 0);("select by ";" from t";1#3);("select ";" from t";1#4));
@@ -389,7 +396,7 @@ parseff:{[k;s]
   if[(k=`freeformby) and "!" in s;
     '"Freeformby parameter must not be entered as dictionary. Parameter should be entered in the following format: sym:sym, source:src"];
   p:freeformquery k;
-  t:.[@[parse;p[0],s,p 1;{'"Parameter:",x," could not be parsed: ",y}string k];p 2];
+  t:normops .[@[parse;p[0],s,p 1;{'"Parameter:",x," could not be parsed: ",y}string k];p 2];
   if[k=`freeformwhere;checkffwhere[s;t]];
   checkfns[k] each t;
   :t;

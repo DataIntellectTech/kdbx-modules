@@ -19,7 +19,7 @@ map-reduce vs a bare `raze`).
   the gateway's already-registered servers and callbacks.
 - **Injected** (`init` deps dict): `log`, `timer` (required) + optional `partitions`,
   `timecolumn` (default `` `time ``), `partitioncolumn` (default `` `date ``), `instrumentcolumn` (default `` `sym ``), `cp`,
-  `requestkeeptime`, `resultcallback`, `eodtime` (see The roll).
+  `requestkeeptime`, `resultcallback`, `eodtime` (see The roll), `schemas` (see `setschemas`).
 
 ## `getdata[dict]` and `getdatafull[dict; postback; timeout; sync]`
 
@@ -145,13 +145,13 @@ option, `schemas` (default `()!()`); di.torq.proc.gateway sets it with the parti
 
 - As TorQ, a table not in `schemas` is refused, and a typed or free-form name must be a column, `i` or the partition
   column (`instrumentcolumn` only when the request passes it or `instruments`). With no schemas nothing is checked,
-  and with `(::)` only the table.
+  and with `(::)` only the table. Free-form strings may use a column's fields and foreign keys (`time.minute`,
+  `sym.name`): the column is checked. Typed parameters take plain column names.
 - No type checks or table allowlist (TorQ's `tableproperties.csv`), and a column only some backends hold errors on
   the others.
 - Free-form strings may only call TorQ's operators and aggregations, arithmetic, `xbar`, `$` and `enlist`, each named
-  directly, and may name no dotted global other than `.z.d` and `.z.p` (additions to TorQ). Typed parameters may name
-  no dotted global either. Filter values are data: functions are refused, and lists are passed as values. Aggregation
-  input columns are symbols.
+  directly, and may name no dotted global other than `.z.d` and `.z.p` (additions to TorQ). Filter values are data:
+  functions are refused, and lists are passed as values. Aggregation input columns are symbols.
 - Free-form results without `aggregations` are razed, as TorQ: a group in both the RDB and HDB comes back twice.
 - A one-item `instruments` list uses `in` (TorQ's `=` signals `'length`).
 - `xbarfunc` is sent to the backends inside the query; TorQ builds it on each backend.

@@ -281,9 +281,9 @@ checkcond:{[cond]
   };
 
 checknames:{[k;s]
-  / a typed parameter names only columns: a dotted name is a global on the backend
+  / a typed parameter names only columns: a dotted name is a global, or another table's column, on the backend
   s:(),s;
-  if[count n:s where "."=first each string s;
+  if[count n:s where "." in/: string s;
     '"Parameter:",string[k]," reads ",string[first n],", which is not allowed. Only columns can be named"];
   };
 
@@ -431,7 +431,9 @@ checkinputs:{[d]
   fw:$[`freeformwhere in k;parseff[`freeformwhere;d`freeformwhere];()];
   fb:$[`freeformby in k;parseff[`freeformby;d`freeformby];(`$())!()];
   fc:$[`freeformcolumn in k;parseff[`freeformcolumn;d`freeformcolumn];(`$())!()];
-  checkcolumns[d`tablename;ok]'[`freeformwhere`freeformby`freeformcolumn;(ffnames each (fw;fb;fc)) except\:`.z.d`.z.p];
+  / a dotted name is a field of a column, e.g. time.minute: the column is checked
+  checkcolumns[d`tablename;ok]'[`freeformwhere`freeformby`freeformcolumn;
+    {`$first each "." vs' string x} each (ffnames each (fw;fb;fc)) except\:`.z.d`.z.p];
   / by keys in TorQ's order: timebar, grouping, freeformby, then the partition and instrument columns first
   b:$[0<count[a]+count[fc]+count fb;distinct (1_tb),g,key fb;`$()];
   h:(.z.m.partitioncolumn,ic) inter b;

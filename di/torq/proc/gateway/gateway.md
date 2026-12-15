@@ -115,7 +115,8 @@ Differences from TorQ:
 
 - a dict query goes to the matched server types, one server each, where TorQ sends it to the matched servers;
 - getdata uses the active servers of each type, with their dates joined, where TorQ uses the first server of each type;
-- getdata has no per-table `tables` check and no int-partition handling;
+- getdata refuses a table no backend advertises but routes by time only, where TorQ also leaves out the servers
+  whose tables lack it; and it has no int-partition handling;
 - a getdata after every advertised date goes to the latest type, where TorQ errors;
 - the rdb's attributes are read at `reloadend`, not pushed by the rdb at end of day;
 - the idb advertises no partition, where TorQ's advertises its current partition and loses today to the rdb by

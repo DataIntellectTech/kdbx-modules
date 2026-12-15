@@ -28,6 +28,16 @@ run,0,0,q,resetcalls[],1,,reset call log
 run,0,0,q,hdb.init[absdirstringcfg[];mockdeps[]],1,,init with dir as a plain q string - simulates a .toml-sourced settings value
 true,0,0,q,`widgets in tables[],1,,resolvedir normalized the string to a symbol internally and mounted correctly
 
+run,0,0,q,delete widgets from `.,1,,drop it again before testing a .toml-style absolute dir
+run,0,0,q,hdb.init[absdirtomlcfg[];mockdeps[]],1,,init with an absolute dir string without a leading colon - as a .toml dir
+true,0,0,q,`widgets in tables[],1,,the absolute .toml-style dir mounted the fixture
+true,0,0,q,(hsym`$FIXTUREDIR)~.m.di.0torq.0proc.0hdb.dir,1,,and resolved to the fixture dir unchanged
+
+run,0,0,q,delete widgets from `.,1,,drop it again before testing a .toml-style relative dir
+run,0,0,q,hdb.init[reldirtomlcfg[];mockdeps[]],1,,init with a relative dir string without a leading colon - as dir = "hdb" in .toml
+true,0,0,q,`widgets in tables[],1,,the relative .toml-style dir mounted the fixture
+true,0,0,q,(hsym`$FIXTUREDIR)~.m.di.0torq.0proc.0hdb.dir,1,,and resolved against TORQXAPPHOME without dropping its first character
+
 run,0,0,q,setuppartfixture[],1,,create a partitioned database with one date
 run,0,0,q,hdb.init[partdircfg[];mockdeps[]],1,,init on the partitioned database
 true,0,0,q,(enlist 2026.01.01)~(.proc.getattributes`)`partition,1,,.proc.getattributes advertises the loaded date

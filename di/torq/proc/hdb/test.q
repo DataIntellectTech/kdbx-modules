@@ -26,6 +26,10 @@ reldircfg:{[] (enlist`dir)!enlist `:di_hdb_k4unit_fixture}
 / as absdircfg but with dir as a string, as from .toml settings
 absdirstringcfg:{[] (enlist`dir)!enlist ":",FIXTUREDIR}
 
+/ dir as a .toml string has it: no leading colon, absolute and relative
+absdirtomlcfg:{[] (enlist`dir)!enlist FIXTUREDIR}
+reldirtomlcfg:{[] (enlist`dir)!enlist "di_hdb_k4unit_fixture"}
+
 / a partitioned database with one date, for .proc.getattributes, inside the fixture directory teardownfixture removes
 PARTDIR:FIXTUREDIR,"/part"
 

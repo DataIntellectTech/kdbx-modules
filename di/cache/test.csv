@@ -2,12 +2,10 @@ action,ms,bytes,lang,code,repeat,minver,comment
 before,0,0,q,cac:use`di.cache,1,1,load package into session
 
 / Test 0: max variable config checks
-run,0,0,q,maxindividual:10,1,, set maxindiv
-run,0,0,q,maxsize:10,1,, set maxsize
+run,0,0,q,cac.setmaxsize[100],1,, run setmaxsize
 run,0,0,q,cac.setmaxindiv[200],1,, run setmaxindiv
-run,0,0,q,cac.setmaxsize[100],1,, run setmaxsize 
-true,0,0,q,100~ maxindividual,1,, Check maxindividual configed correctly by function
-true,0,0,q,100~ maxsize,1,, Check maxindividual configed correctly by function
+true,0,0,q,100~.m.di.0cache.maxsize,1,, Check maxsize configed correctly by function
+true,0,0,q,100~.m.di.0cache.maxindividual,1,, Check maxindividual is capped at maxsize
 
 / Test 1: Baseline Addition with Sleep
 run,0,0,q,system "t cac.execute[({system\"sleep 1\"; x+y};10;20);0D00:01]",1,1,Initial run with 1s sleep
@@ -48,8 +46,13 @@ true,0,0,q,dict ~ cac.execute[({x};dict);0D00:01],1,1,Check: Dictionary retrieve
 / Test 10: Oversized results
 
 run,0,0,q,oversizeddata:(1000000?1f),1,, Create ~8MB dataset (exceeds 5MB maxindividual)
-run,0,0,q,beforecount:count cac.cache,1,, Count cache entries before
+run,0,0,q,cac.setmaxindiv[5],1,, Set maxindividual to 5MB
+run,0,0,q,beforecount:count .m.di.0cache.cache,1,, Count cache entries before
 run,0,0,q,result1:cac.execute[({x};oversizeddata);0D01:00],1,, Execute with oversized data
 true,0,0,q,oversizeddata~result1,1,, Oversized result is still returned correctly
-true,0,0,q,beforecount=count cac.cache,1,, Cache count unchanged (not cached)
+true,0,0,q,beforecount=count .m.di.0cache.cache,1,, Cache count unchanged (not cached)
+
+/ Test 11: Performance log
+true,0,0,q,`add`hit`fail~distinct exec status from cac.getperf[],1,, getperf has an add and hit per cached call and a fail for the oversized one
+true,0,0,q,any (enlist ({x+1};1))~/:exec function from cac.getperf[],1,, getperf shows the function that was run
 

@@ -25,16 +25,24 @@ partof:{[t] (.z.m.roll`getpartition) t};
 partstart:{[d] (.z.m.roll`getpartitionstart) d};
 daystart:{[] partstart partof .z.p+(.z.m.roll`getdailyadjustment)[]};
 
+knownservers:{[]
+  / the active backends, and for a type with none up its last registered one, so a down type's range still routes to
+  / it and getdata says it's inactive
+  s:0!(.z.m.srvsel`getserverstable)[];
+  a:exec distinct servertype from s where active;
+  select from s where active or serverid in value exec max serverid by servertype from s where not servertype in a
+  };
+
 advertisedpartitions:{[]
-  / the partitions each active backend type advertises, for the types that advertise any; a per-table dict is razed
+  / the partitions each known backend type advertises, for the types that advertise any; a per-table dict is razed
   pd:{$[99h<>type x;`date$();`partition in key x;raze x`partition;`date$()]};
-  t:select servertype,d:pd each attributes from (.z.m.srvsel`getserverstable)[] where active;
+  t:select servertype,d:pd each attributes from knownservers[];
   :select from (select d:raze d by servertype from t) where 0<count each d;
   };
 
 advertisedschemas:{[]
   / getdata's table!columns: each advertised table with the union of the columns advertised for it, (::) if none
-  a:exec attributes from (.z.m.srvsel`getserverstable)[] where active;
+  a:exec attributes from knownservers[];
   a:a where {$[99h=type x;`tables in key x;0b]} each a;
   t:distinct raze {$[11h=abs type x`tables;(),x`tables;`$()]} each a;
   if[not count t;.z.m.log[`warn][`gateway;"no backend advertises tables: getdata checks no names"];:()!()];
@@ -60,8 +68,8 @@ buildpartitions:{[]
   / type covers all time before it and the latest all time after it. Without advertised dates, or with any that are
   / not dates, todaypartitions
   if[not count p:advertisedpartitions[];:todaypartitions[]];
-  / the rdb or hdb, with an active server but no partition, is left out of getdata, as from one older than this gateway
-  a:exec distinct servertype from (.z.m.srvsel`getserverstable)[] where active;
+  / the rdb or hdb, with a known server but no partition, is left out of getdata, as from one older than this gateway
+  a:exec distinct servertype from knownservers[];
   if[count m:(exec servertype from todaypartitions[]) inter a except exec servertype from p;
     .z.m.log[`warn][`gateway;"left out of getdata as they advertise no partition: ",", " sv string m]];
   if[not all 14h=type each exec d from p;

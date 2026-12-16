@@ -71,6 +71,13 @@ run,0,0,q,".m.di.0serverselect.setattributes[10i;`tables`schema!(`trade;5)]",1,,
 true,0,0,q,"(warnedwith""ignoring 1 malformed*"")&(`trade`quote!(`date`time`sym`price;`time`bid))~gwschemas[]",1,,"it is ignored, with a warning, not an error"
 run,0,0,q,".m.di.0serverselect.setattributes'[7 10i;SCHEMAATT];fireconnectcustom[]",1,,a backend connects: the hook refreshes the schemas
 true,0,0,q,"(`trade`quote`r!(`date`time`sym`price`size;`time`bid;::))~.m.di.0dataaccess.schemas",1,,the connect hook passes the schemas to di.dataaccess
+comment,,,,,,,"a down type keeps its last server's attributes, so its range still routes to it and getdata says it's inactive"
+run,0,0,q,.m.di.0serverselect.setserveractive[10i;0b];.m.di.0torq.0proc.0gateway.refreshrouting[],1,,the rdb goes down and routing is rebuilt (as at a reloadend)
+true,0,0,q,"(`r in key .m.di.0dataaccess.schemas)&`rdb~first exec servertype from gwparts[] where coverfrom<=.z.p,coverto>=.z.p",1,,"its table is still known, and today is still the rdb's"
+true,0,0,q,"((enlist`rdb)~exec servertype from .m.di.0dataaccess.getrouting . .z.p+0 1)&.m.di.0dataaccess.inactive[enlist`rdb]~""the following requested servers are currently inactive: rdb. Available servers include: hdb""",1,,so a getdata for today gets the inactive error
+run,0,0,q,".m.di.0serverselect.addserverfull[15i;`rdb2;`rdb;`;(enlist`partition)!enlist enlist .z.d+1]",1,,a newer rdb registers
+true,0,0,q,"(enlist .z.d+1)~first exec d from 0!.m.di.0torq.0proc.0gateway.advertisedpartitions[] where servertype=`rdb",1,,"while one is up, only the active rows count"
+run,0,0,q,.m.di.0serverselect.setserveractive'[15 10i;01b];.m.di.0torq.0proc.0gateway.refreshrouting[],1,,the first rdb is back
 
 comment,,,,,,,"kxdash: off by default; on under di.torq, its wiring waits in the deferred init list"
 run,0,0,q,gw[`init][cfg[];recdeps[]],1,,init without the kxdash setting
@@ -240,7 +247,7 @@ run,0,0,q,"GWBH[1]"".proc.getattributes:{ATT}""; GWH"".gw.reload[`reloadstart]""
 comment,,,,,,,getdata checks table and column names against the schemas the backends advertise
 run,0,0,q,"{x""ATT[`schema]:enlist[`trade]!enlist cols trade""} each GWBH; GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,rdb1 and hdb1 advertise trade's columns and the wdb's reload runs
 run,0,0,q,"C1:gwget gwdict[`timestamp$.z.d-1;.z.p;enlist[`columns]!enlist`quote]",1,,a getdata naming a column trade does not have
-true,0,0,q,"((enlist""error: Column(s) ,`quote presented in `columns is not a valid column for `trade"")~C1`replies)&0 0~C1`sent",1,,is refused with TorQ's message and nothing is sent
+true,0,0,q,"((enlist""error: Column(s) ,`quote presented in `columns is not a valid column for `trade"")~C1`replies)&0 0~C1`sent",1,,is refused and nothing is sent
 run,0,0,q,C3:gwgetdata[],1,,a getdata on trade's columns
 true,0,0,q,98h=type first C3`replies,1,,still returns rows
 run,0,0,q,"{x""ATT:`schema _ ATT""} each GWBH; GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,the backends stop advertising schemas

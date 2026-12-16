@@ -63,11 +63,12 @@ parsed once, at the input checks. On the RDB a `date` in it becomes the time col
 columns must be in `columns`, or be by keys (grouping, the timebar column, freeformby names) or aggregation names, or
 freeformcolumn names; a keyed result stays keyed.
 
-**Input checks** run before routing, with TorQ's wording. Column names are not checked (see Limits). A rejected request is answered `"error: <message>"` (via `postback` if given); with `sync=1b` the caller's call signals `"error: <message>"`.
+**Input checks** run before routing, with TorQ's wording. Names are checked against `schemas` (see Limits). A rejected request is answered `"error: <message>"` (via `postback` if given); with `sync=1b` the caller's call signals `"error: <message>"`.
 
 ### How it normalises + map-reduces
 1. **Route** (`getrouting`): clip `[starttime;endtime]` against the `partitions` coverage table
-   (one shard per reachable servertype, non-overlapping ranges).
+   (one shard per registered servertype, non-overlapping ranges). If a shard's type has no server up, the request
+   is answered with TorQ's `"error: the following requested servers are currently inactive: ..."` before it is sent.
 2. **Build** (`buildshardquery`, then `addoptions`): a **functional** select `?[t;wc;b;a]` per shard — a `within`
    time filter (after a partition-column filter on the HDB so kdb prunes partitions) and the **shard-level**
    aggregation (e.g. `count`); `addoptions` then adds the other where conditions, the date-normalised `by` and the

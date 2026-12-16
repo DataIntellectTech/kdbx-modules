@@ -115,6 +115,8 @@ Differences from TorQ:
 
 - a dict query goes to the matched server types, one server each, where TorQ sends it to the matched servers;
 - getdata uses the active servers of each type, with their dates joined, where TorQ uses the first server of each type;
+  as TorQ, a type with none up keeps its last server's attributes, so a request over its range gets TorQ's inactive
+  error at once;
 - getdata refuses a table no backend advertises but routes by time only, where TorQ also leaves out the servers
   whose tables lack it; and it has no int-partition handling;
 - a getdata after every advertised date goes to the latest type, where TorQ errors;

@@ -45,10 +45,19 @@ getopt:{[deps;k;dflt] $[k in key deps;deps k;dflt]};
 / --- routing (which servertypes + sub-ranges cover [starttime;endtime]) ---
 
 getrouting:{[starttime;endtime]
-  active:exec distinct servertype from (.z.m.serverselect`getservers)[`servertype;`;()!()];
-  parts:select from .z.m.partitions where servertype in active;
+  / every registered type, up or not: a down server's range still routes to it, so the request says it's inactive
+  known:exec distinct servertype from (.z.m.serverselect`getserverstable)[];
+  parts:select from .z.m.partitions where servertype in known;
   shards:select servertype,rangestart:coverfrom|starttime,rangeend:coverto&endtime from parts;
   select from shards where rangestart<rangeend
+  };
+
+/ the error for shards whose type has no server up, "" when all are up; it lists only the types getdata routes to
+inactive:{[st]
+  a:(exec distinct servertype from (.z.m.serverselect`getserverstable)[] where active) inter exec servertype from .z.m.partitions;
+  $[count m:distinct st except a;
+    "the following requested servers are currently inactive: ",(", " sv string m),". Available servers include: ",", " sv string a;
+    ""]
   };
 
 / --- per-backend functional query building (the date-normalisation seam) ---
@@ -483,6 +492,7 @@ getdatato:{[clienth;dict;postback;timeout;sync]
   aggd:$[0=count aggs;()!();(aggs[;0])!flip(aggs[;1];aggs[;2])];  / outcol!(fn;incol)
   shards:getrouting[d`starttime;d`endtime];
   if[0=count shards; :replyempty[clienth;postback;sync;()]];            / nothing covers the range -> empty
+  if[count e:inactive shards`servertype;:replyerror[clienth;postback;sync;e]];
   qs:buildshardquery[;d`tablename;aggd;;;.z.m.timecolumn;.z.m.partitioncolumn]'[shards`servertype;shards`rangestart;shards`rangeend];
   ts:datesrc[.z.m.timecolumn]'[shards`rangestart;shards`rangeend];
   qs:addoptions[;;.z.m.partitioncolumn;d;]'[shards`servertype;ts;qs];
@@ -515,6 +525,7 @@ execquery:{[query;starttime;endtime;joinfn;postback;timeout;sync]
   postback:normpostback postback;
   shards:getrouting[starttime;endtime];
   if[0=count shards; :replyempty[.z.w;postback;sync;enlist[]]];
+  if[count e:inactive shards`servertype;:replyerror[.z.w;postback;sync;e]];
   qs:buildstringshardquery[query;;]'[shards`rangestart;shards`rangeend];
   shards:shards,'flip(enlist`shardquery)!enlist qs;
   reqid:.z.m.requestid;

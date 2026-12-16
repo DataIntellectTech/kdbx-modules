@@ -1,3 +1,5 @@
 \l ::memstats.q
 
-export:([objsize;memusageall;memusagevars])
+version:first read0`:::VERSION;
+
+export:([objsize;memusageall;memusagevars;version])

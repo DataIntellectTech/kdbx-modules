@@ -147,3 +147,7 @@ time                          host   message                                    
 2025.07.16D08:54:36.543890200 hostname "{\"title\":\"Test_Event\",\"text\":\"This is a test\",\"priority\":\"normal\",\"tags\":\"test\",\"alert_type\":\"info\"}" "Test_Event" "This is a test" 1     "{\"status\":\"ok\",
 
 ```
+
+## Version
+
+`datadog.version` is the module version, read from the `VERSION` file.

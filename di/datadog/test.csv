@@ -1,5 +1,6 @@
 action,ms,bytes,lang,code,repeat,minver,comment
 before,0,0,q,datadog:use`di.datadog,1,,Initialize module
+true,0,0,q,(first read0 `:di/datadog/VERSION)~datadog`version,1,,version is read from VERSION
 run,0,0,q,resetmetriclog:{.m.di.0datadog.metriclog:0#.m.di.0datadog.metriclog},1,,Set a function to clear metric log table
 run,0,0,q,reseteventlog:{.m.di.0datadog.eventlog:0#.m.di.0datadog.eventlog},1,,Set a function to clear event log table
 run,0,0,q,resetmetriclog[],1,,Reset metric log table for next test

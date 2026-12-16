@@ -97,3 +97,7 @@ None.
 k4unit:use`di.k4unit
 k4unit.moduletest`di.api
 ```
+
+## Version
+
+`api.version` is the module version, read from the `VERSION` file.

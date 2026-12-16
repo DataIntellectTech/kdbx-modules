@@ -25,6 +25,9 @@ Supported — what real settings files need:
 - one level of `[section]` nesting — a section becomes a **sub-dict** keyed by the section name
 - scalar values: double-quoted strings (`\"` `\\` `\n` `\t` escapes), integers, floats,
   `true`/`false`, and flat arrays of any of those
+- arrays over several lines, as TOML allows: newlines, `#` comments and blank lines between elements, and one
+  trailing comma (`[1, 2,]`). The lines are joined onto the key's line before parsing; a `[` or `]` inside a string
+  does not open or close the array
 
 Deliberately **not** supported (out of scope for settings): nested inline tables (`{a=1,b=2}`),
 dotted keys (`a.b.c`), single-quoted literal strings, multi-line strings, datetimes, and
@@ -49,8 +52,8 @@ array-of-tables (`[[x]]`).
 
 Export is conservative — the internal helpers (`trimstr`, `isquoted`, `instrmask`, `firstunquoted`,
 `stripcomment`, `splitassign`, `unquotekey`, `parsekey`, `unescape`, `parsescalar`, `splitcommas`,
-`parsevalue`, `sectname`, `addkv`, `addline`) are not exported. No `version` export / `VERSION` file yet — deferred
-to the di.torq.depcheck rollout, as in di.torq.config/di.servers.
+`parsevalue`, `opensarray`, `joinarrays`, `sectname`, `addkv`, `addline`) are not exported. There is no `version` export: the
+version is in the `VERSION` file, which di.torq.depcheck reads.
 
 ## di.torq.config integration contract
 
@@ -74,7 +77,8 @@ wrong data:
 - a **dotted key or section** (`a.b`, `[a.b]` — nesting) — but a *quoted* `"a.b"` (key or section) is
   a legitimate literal name and is kept, unquoted
 - a **duplicate key / section** (or a key/section-name clash) — a TOML error, not silent last-wins
-- an **empty (missing) value** `k =`, and an **unterminated / malformed array** (`[` without a `]`)
+- an **empty (missing) value** `k =`, and an **unterminated / malformed array** (`[` without a `]`, on one line or
+  over several; a lone comma `[,]`)
 - an **unknown or dangling string escape** (`\x`, a trailing `\`)
 - an **array-of-tables** `[[x]]`, or a malformed section header (missing `]`)
 - a non-char input, or a 1-char input (a char atom) — handled/validated at the `parsetoml` entry so
@@ -98,7 +102,9 @@ k4unit.moduletest`di.util.toml
 ```
 
 `test.csv` (+ `test.q` fixtures) covers scalars and their types, policy-free strings, quoted keys,
-quote-aware comments, one-level sections (including a file that starts with one), arrays (int/string/empty), the `\n`/`\t`/`\"` escapes,
+quote-aware comments, one-level sections (including a file that starts with one), arrays (int/string/empty),
+arrays over several lines (comments, a trailing comma, inside a section, brackets in strings, never closed), the
+`\n`/`\t`/`\"` escapes,
 blank/comment-only input, a missing `=` signalling, `parsefile` (present + missing file), and
 `getapimeta`. TOML text lives in `test.q` as q string literals (cleaner than CSV-escaping the quotes
 inline). Runs from the repo root (`test.q` is loaded relative).

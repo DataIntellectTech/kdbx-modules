@@ -512,4 +512,6 @@ describe:{[]
   };
 
 / export public interface
-export:([run;arrivals;price;loadconfig;describe])
+version:first read0`:::VERSION;
+
+export:([run;arrivals;price;loadconfig;describe;version])

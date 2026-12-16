@@ -256,3 +256,7 @@ timer.disable[]
 // Restart scheduler loop again later
 timer.enable[]
 ``````
+
+## Version
+
+`timer.version` is the module version, read from the `VERSION` file.

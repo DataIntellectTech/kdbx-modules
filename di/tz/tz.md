@@ -63,3 +63,7 @@ q)tz.gmttolocal[`$"America/New_York";2025.07.22D10:19:48.386221575]
 q)tz.convert[`$"America/New_York";`$"Europe/London";2025.07.22D10:19:48.386221575]
 2025.07.22D15:19:48.386221575
 ```
+
+## Version
+
+`tz.version` is the module version, read from the `VERSION` file.

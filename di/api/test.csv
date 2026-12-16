@@ -1,5 +1,6 @@
 action,ms,bytes,lang,code,repeat,minver,comment
 before,0,0,q,api:use`di.api,1,1,load the module
+true,0,0,q,(first read0 `:di/api/VERSION)~api`version,1,,version is read from VERSION
 before,0,0,q,mylog:`info`warn`error!({[c;m]};{[c;m]};{[c;m]}),1,1,define a no-op binary logger {[c;m]}
 before,0,0,q,api.init[enlist[`log]!enlist mylog],1,1,init with the required log dependency
 comment,,,,,,,init - dependency validation

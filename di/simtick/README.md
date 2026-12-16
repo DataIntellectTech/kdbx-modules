@@ -135,6 +135,10 @@ q)result`quote
 | `simtick.loadconfig[filepath]` | Load presets from CSV |
 | `simtick.describe[]` | Return configuration schema as table |
 
+## Version
+
+`simtick.version` is the module version, read from the `VERSION` file.
+
 ## Presets
 
 | Preset | Description |

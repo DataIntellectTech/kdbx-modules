@@ -42,13 +42,13 @@ advertisedpartitions:{[]
 
 advertisedschemas:{[]
   / getdata's table!columns: each advertised table with the union of the columns advertised for it, (::) if none
-  a:exec attributes from knownservers[];
-  a:a where {$[99h=type x;`tables in key x;0b]} each a;
+  s:select procname,attributes from knownservers[] where {$[99h=type x;`tables in key x;0b]} each attributes;
+  a:s`attributes;
   t:distinct raze {$[11h=abs type x`tables;(),x`tables;`$()]} each a;
   if[not count t;.z.m.log[`warn][`gateway;"no backend advertises tables: getdata checks no names"];:()!()];
   / a schema that isn't table!column symbols is ignored
   v:{$[`schema in key x;$[(99h=type s) and 11h=type key s:x`schema;all 11h=type each value s;0b];1b]} each a;
-  if[count w:where not v;.z.m.log[`warn][`gateway;"ignoring ",string[count w]," malformed schema(s)"]];
+  if[count w:where not v;.z.m.log[`warn][`gateway;"ignoring malformed schema(s) from: ",", " sv string s[`procname] w]];
   c:{[a;t] distinct raze {[t;x] $[`schema in key x;$[t in key s:x`schema;s t;`$()];`$()]}[t] each a}[a where v] each t;
   if[count u:t where n:0=count each c;.z.m.log[`warn][`gateway;"no schema, so getdata checks no columns of: ",", " sv string u]];
   :t!@[c;where n;:;(::)];

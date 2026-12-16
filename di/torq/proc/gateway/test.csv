@@ -68,7 +68,7 @@ true,0,0,q,"(warnedwith""no backend advertises tables*"")&(()!())~gwschemas[]",1
 run,0,0,q,".m.di.0serverselect.setattributes'[7 10i;SCHEMAATT]",1,,the hdb and the rdb advertise their tables and columns
 true,0,0,q,"(warnedwith""no schema*: r"")&(`trade`quote`r!(`date`time`sym`price`size;`time`bid;::))~gwschemas[]",1,,"each table has the union of its columns; r, with none given, (::) with a warning"
 run,0,0,q,".m.di.0serverselect.setattributes[10i;`tables`schema!(`trade;5)]",1,,the rdb advertises a schema that is not a dict
-true,0,0,q,"(warnedwith""ignoring 1 malformed*"")&(`trade`quote!(`date`time`sym`price;`time`bid))~gwschemas[]",1,,"it is ignored, with a warning, not an error"
+true,0,0,q,"(warnedwith""ignoring malformed schema(s) from: rdb1"")&(`trade`quote!(`date`time`sym`price;`time`bid))~gwschemas[]",1,,"it is ignored, with a warning, not an error"
 run,0,0,q,".m.di.0serverselect.setattributes'[7 10i;SCHEMAATT];fireconnectcustom[]",1,,a backend connects: the hook refreshes the schemas
 true,0,0,q,"(`trade`quote`r!(`date`time`sym`price`size;`time`bid;::))~.m.di.0dataaccess.schemas",1,,the connect hook passes the schemas to di.dataaccess
 comment,,,,,,,"a down type keeps its last server's attributes, so its range still routes to it and getdata says it's inactive"

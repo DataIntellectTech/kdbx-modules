@@ -1,5 +1,6 @@
 action,ms,bytes,lang,code,repeat,minver,comment
 before,0,0,q,cac:use`di.cache,1,1,load package into session
+true,0,0,q,(first read0 `:di/cache/VERSION)~cac`version,1,,version is read from VERSION
 
 / Test 0: max variable config checks
 run,0,0,q,cac.setmaxsize[100],1,, run setmaxsize

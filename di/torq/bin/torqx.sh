@@ -219,9 +219,10 @@ stop_one() {
   echo "stopping $procname (pid $pid)..."
   kill $pid
   # if it was started in tmux, clean up its session too (harmless no-op otherwise). Covers both
-  # a live session and a lingering remain-on-exit dead pane.
+  # a live session and a lingering remain-on-exit dead pane. With no session kill-session exits 1;
+  # || true stops that becoming the exit status of a successful stop.
   if command -v tmux >/dev/null 2>&1; then
-    tmux kill-session -t "$(session_name "$procname")" 2>/dev/null
+    tmux kill-session -t "$(session_name "$procname")" 2>/dev/null || true
   fi
 }
 

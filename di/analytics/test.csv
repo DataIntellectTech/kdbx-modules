@@ -1,5 +1,6 @@
 action,ms,bytes,lang,code,repeat,minver,comment
 before,0,0,q,analytics:use`di.analytics,1,1,load module into session
+true,0,0,q,(first read0 `:di/analytics/VERSION)~analytics`version,1,,version is read from VERSION
 run,0,0,q,N:20;prob:0.2,1,,initialize testing parameters
 run,0,0,q,zerotable:table:`time xasc ([]time:N?.z.P;sym:N?`AMD`AAPL`MSFT`IBM;ask:N?100f;bid:N?100f;asize:N?500i;bsize:N?500i;ex:N?`NYSE`CME`LSE),1,,define testing table
 run,0,0,q,update ask:?[prob>N?1f;0n;ask] from `table,1,,add null values in testing table

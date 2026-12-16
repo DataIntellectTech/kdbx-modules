@@ -36,7 +36,8 @@ before,0,0,q,.dc.havetoml:@[{use`di.util.toml;1b};`;0b],1,,attempt di.util.toml 
 
 comment,,,,,,,checkonedep - dependency presence and version, exercised directly against live loaded modules
 true,0,0,q,".m.di.0torq.0depcheck.checkonedep[`di.doesnotexist;""1.0.0""]~enlist ""di.doesnotexist requires minimum version 1.0.0, not found""",1,,an undeclared/unloaded dependency is reported not found
-true,0,0,q,".m.di.0torq.0depcheck.checkonedep[`di.timer;""1.0.0""]~enlist ""di.timer requires minimum version 1.0.0, but di.timer exports no version""",1,,real di.timer (loaded, no version export) is reported as exporting no version
+true,0,0,q,".m.di.0torq.0depcheck.checkonedep[`di.timer;""9.9.9""]~enlist ""di.timer requires minimum version 9.9.9, found 0.1.0""",1,,real di.timer below the minimum is reported with its version
+true,0,0,q,"(first .m.di.0torq.0depcheck.checkonedep[`di.timer;""1""]) like ""di.timer has a declared minimum version of 1, which is not a valid*""",1,,a one-character minimum is a char atom and is reported invalid rather than signalling
 true,0,0,q,"(not .dc.havekafka) or .m.di.0torq.0depcheck.checkonedep[`di.kafka;""1.0.0""]~enlist ""di.kafka requires minimum version 1.0.0, but di.kafka exports no version""",1,,real di.kafka checked when present else a no-op pass
 true,0,0,q,(not .dc.havehandlers) or 0=count .m.di.0torq.0depcheck.checkonedep[`di.torq.handlers;"0.1.0"],1,,real di.torq.handlers checked when present else a no-op pass
 true,0,0,q,"(not .dc.havehandlers) or .m.di.0torq.0depcheck.checkonedep[`di.torq.handlers;""9.9.9""]~enlist ""di.torq.handlers requires minimum version 9.9.9, found 0.1.0""",1,,real di.torq.handlers checked when present else a no-op pass

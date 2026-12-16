@@ -25,11 +25,39 @@ partof:{[t] (.z.m.roll`getpartition) t};
 partstart:{[d] (.z.m.roll`getpartitionstart) d};
 daystart:{[] partstart partof .z.p+(.z.m.roll`getdailyadjustment)[]};
 
+knownservers:{[]
+  / the active backends, and for a type with none up its last registered one, so a down type's range still routes to
+  / it and getdata says it's inactive
+  s:0!(.z.m.srvsel`getserverstable)[];
+  a:exec distinct servertype from s where active;
+  select from s where active or serverid in value exec max serverid by servertype from s where not servertype in a
+  };
+
 advertisedpartitions:{[]
-  / the partitions each active backend type advertises, for the types that advertise any; a per-table dict is razed
+  / the partitions each known backend type advertises, for the types that advertise any; a per-table dict is razed
   pd:{$[99h<>type x;`date$();`partition in key x;raze x`partition;`date$()]};
-  t:select servertype,d:pd each attributes from (.z.m.srvsel`getserverstable)[] where active;
+  t:select servertype,d:pd each attributes from knownservers[];
   :select from (select d:raze d by servertype from t) where 0<count each d;
+  };
+
+advertisedschemas:{[]
+  / getdata's table!columns: each advertised table with the union of the columns advertised for it, (::) if none
+  s:select procname,attributes from knownservers[] where {$[99h=type x;`tables in key x;0b]} each attributes;
+  a:s`attributes;
+  t:distinct raze {$[11h=abs type x`tables;(),x`tables;`$()]} each a;
+  if[not count t;.z.m.log[`warn][`gateway;"no backend advertises tables: getdata checks no names"];:()!()];
+  / a schema that isn't table!column symbols is ignored
+  v:{$[`schema in key x;$[(99h=type s) and 11h=type key s:x`schema;all 11h=type each value s;0b];1b]} each a;
+  if[count w:where not v;.z.m.log[`warn][`gateway;"ignoring malformed schema(s) from: ",", " sv string s[`procname] w]];
+  c:{[a;t] distinct raze {[t;x] $[`schema in key x;$[t in key s:x`schema;s t;`$()];`$()]}[t] each a}[a where v] each t;
+  if[count u:t where n:0=count each c;.z.m.log[`warn][`gateway;"no schema, so getdata checks no columns of: ",", " sv string u]];
+  :t!@[c;where n;:;(::)];
+  };
+
+/ getdata's partitions and schemas from what the backends advertise, on connect and at reloadend
+refreshrouting:{[]
+  (.z.m.da`setpartitions)[.z.m.partitions:buildpartitions[]];
+  (.z.m.da`setschemas)[.z.m.schemas:advertisedschemas[]];
   };
 
 / di.dataaccess partition coverage from the clock: rdb holds the current partition, hdb earlier ones
@@ -40,8 +68,8 @@ buildpartitions:{[]
   / type covers all time before it and the latest all time after it. Without advertised dates, or with any that are
   / not dates, todaypartitions
   if[not count p:advertisedpartitions[];:todaypartitions[]];
-  / the rdb or hdb, with an active server but no partition, is left out of getdata, as from one older than this gateway
-  a:exec distinct servertype from (.z.m.srvsel`getserverstable)[] where active;
+  / the rdb or hdb, with a known server but no partition, is left out of getdata, as from one older than this gateway
+  a:exec distinct servertype from knownservers[];
   if[count m:(exec servertype from todaypartitions[]) inter a except exec servertype from p;
     .z.m.log[`warn][`gateway;"left out of getdata as they advertise no partition: ",", " sv string m]];
   if[not all 14h=type each exec d from p;
@@ -185,12 +213,12 @@ reloadstart:{[]
   .z.m.log[`info][`gateway;"eod reload start - holding multi-type queries until reloadend"];
   };
 
-/ eod reload end: refresh backends and partitions, then run what was held
+/ eod reload end: refresh backends, partitions and schemas, then run what was held
 reloadend:{[]
   .z.m.eod:0b;
   registerbackends[];
   refreshattributes[];
-  (.z.m.da`setpartitions)[.z.m.partitions:buildpartitions[]];
+  refreshrouting[];
   @[.z.m.ad`runqueued;::;{.z.m.log[`error][`gateway;"runqueued failed at reloadend: ",x]}];
   h:.z.m.held;
   .z.m.held:();
@@ -246,11 +274,12 @@ init:{[config;deps]
   (.z.m.svc`startup)[sconfig];
   registerbackends[];
   / register backends that connect later through di.torq.servers' retry or discovery
-  set[`.servers.connectcustom;{[rows] registerbackends[]; (.z.m.da`setpartitions)[.z.m.partitions:buildpartitions[]]}];
+  set[`.servers.connectcustom;{[rows] registerbackends[]; refreshrouting[]}];
 
-  / di.dataaccess on the same asyncdispatch, with partitions refreshed at reloadend
+  / di.dataaccess on the same asyncdispatch, with partitions and schemas refreshed at reloadend
   .z.m.da:use`di.dataaccess;
-  da:`log`timer`partitions`eodtime!(deps`log;deps`timer;.z.m.partitions:buildpartitions[];`getpartition`getpartitionstart#.z.m.roll);
+  da:`log`timer`partitions`schemas`eodtime!(deps`log;deps`timer;.z.m.partitions:buildpartitions[];.z.m.schemas:advertisedschemas[];
+    `getpartition`getpartitionstart#.z.m.roll);
   (.z.m.da`init)[da,adcfg];
 
   / track client connects; on close clean up the handle as a backend and as a client

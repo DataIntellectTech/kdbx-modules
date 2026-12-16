@@ -38,4 +38,6 @@ init:{
 
 init config.file
 
-export:([gmttolocal;localtogmt;convert;init])
+version:first read0`:::VERSION;
+
+export:([gmttolocal;localtogmt;convert;init;version])

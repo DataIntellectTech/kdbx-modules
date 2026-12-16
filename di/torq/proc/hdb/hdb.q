@@ -26,5 +26,5 @@ reload:{[]
   system "l ",1_string .z.m.dir;
   }
 
-/ attributes advertised to a gateway as .proc.getattributes: the partitions loaded and the root tables
-getattributes:{[] `partition`tables!(@[value;`.Q.pv;`date$()];tables`.)}
+/ attributes advertised to a gateway as .proc.getattributes: the partitions loaded, the root tables and each one's columns
+getattributes:{[] t:tables`.; `partition`tables`schema!(@[value;`.Q.pv;`date$()];t;t!{cols `.[x]} each t)}

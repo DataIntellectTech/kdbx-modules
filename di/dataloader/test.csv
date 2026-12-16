@@ -1,5 +1,6 @@
 action,ms,bytes,lang,code,repeat,minver,comment
 run,0,0,q,dataloader:use`di.dataloader,1,,Load in dataloader module
+true,0,0,q,(first read0 `:di/dataloader/VERSION)~dataloader`version,1,,version is read from VERSION
 run,0,0,q,os:use`di.os,1,,Load in os module for system commands
 run,0,0,q,"dlstartdir:hsym`$system""cd"";os.cd ` sv dlstartdir,`di`dataloader",1,,Cd to dataloader directory
 run,0,0,q,{if[os.isdir x;os.deldir x]}`:test,1,,Delete test directory if it already existed

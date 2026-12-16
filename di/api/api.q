@@ -61,5 +61,6 @@ getapimeta:{[]
     (`find;       1b; "registry entries matching a name pattern and public flag"; "[symbol|string: name pattern; boolean(list): public flags]"; "table: matching entries");
     (`f;          1b; "find[;01b] - all entries matching a name pattern";         "[symbol|string: name pattern]";                              "table: matching entries");
     (`p;          1b; "find[;1b] - public entries matching a name pattern";       "[symbol|string: name pattern]";                              "table: matching public entries");
-    (`getapimeta; 0b; "this module's api metadata rows";                          "[]";                                                         "table: metadata rows"));
+    (`getapimeta; 0b; "this module's api metadata rows";                          "[]";                                                         "table: metadata rows");
+    (`version;    0b; "the module version, read from the VERSION file";          "";                                                           "string: version"));
   };

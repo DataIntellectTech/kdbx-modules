@@ -370,3 +370,7 @@ in the code:
 - the endpoints of each segment have their distance **pinned to zero** rather than left to
   floating-point noise. Without this a segment can pick one of its own endpoints as the breakpoint
   and fail to shrink, which recurses forever at a tolerance of `0`.
+
+## Version
+
+`analytics.version` is the module version, read from the `VERSION` file.

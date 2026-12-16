@@ -136,3 +136,6 @@ time                          id status function
 
 ---
 
+## Version
+
+`cache.version` is the module version, read from the `VERSION` file.

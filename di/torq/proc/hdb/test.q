@@ -34,7 +34,7 @@ reldirtomlcfg:{[] (enlist`dir)!enlist "di_hdb_k4unit_fixture"}
 PARTDIR:FIXTUREDIR,"/part"
 
 / the directory the tests start in; \l moves into the database, so it is restored before teardownfixture removes it
-STARTDIR:first system "cd"
+STARTDIR:system "cd"
 
 setuppartfixture:{[] (hsym `$PARTDIR,"/2026.01.01/trades/") set ([]price:1 2f); }
 

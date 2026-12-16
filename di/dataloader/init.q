@@ -3,4 +3,6 @@
 / load util submodule
 util:use`.util
 / expose public function
-export:([loadallfiles;addsortparams;sortparams])
+version:first read0`:::VERSION;
+
+export:([loadallfiles;addsortparams;sortparams;version])

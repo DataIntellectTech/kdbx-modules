@@ -19,7 +19,7 @@ map-reduce vs a bare `raze`).
   the gateway's already-registered servers and callbacks.
 - **Injected** (`init` deps dict): `log`, `timer` (required) + optional `partitions`,
   `timecolumn` (default `` `time ``), `partitioncolumn` (default `` `date ``), `instrumentcolumn` (default `` `sym ``), `cp`,
-  `requestkeeptime`, `resultcallback`, `eodtime` (see The roll).
+  `requestkeeptime`, `resultcallback`, `eodtime` (see The roll), `schemas` (see `setschemas`).
 
 ## `getdata[dict]` and `getdatafull[dict; postback; timeout; sync]`
 
@@ -63,11 +63,12 @@ parsed once, at the input checks. On the RDB a `date` in it becomes the time col
 columns must be in `columns`, or be by keys (grouping, the timebar column, freeformby names) or aggregation names, or
 freeformcolumn names; a keyed result stays keyed.
 
-**Input checks** run before routing, with TorQ's wording. Column names are not checked (see Limits). A rejected request is answered `"error: <message>"` (via `postback` if given); with `sync=1b` the caller's call signals `"error: <message>"`.
+**Input checks** run before routing, with TorQ's wording. Names are checked against `schemas` (see Limits). A rejected request is answered `"error: <message>"` (via `postback` if given); with `sync=1b` the caller's call signals `"error: <message>"`.
 
 ### How it normalises + map-reduces
 1. **Route** (`getrouting`): clip `[starttime;endtime]` against the `partitions` coverage table
-   (one shard per reachable servertype, non-overlapping ranges).
+   (one shard per registered servertype, non-overlapping ranges). If a shard's type has no server up, the request
+   is answered with TorQ's `"error: the following requested servers are currently inactive: ..."` before it is sent.
 2. **Build** (`buildshardquery`, then `addoptions`): a **functional** select `?[t;wc;b;a]` per shard — a `within`
    time filter (after a partition-column filter on the HDB so kdb prunes partitions) and the **shard-level**
    aggregation (e.g. `count`); `addoptions` then adds the other where conditions, the date-normalised `by` and the
@@ -123,13 +124,19 @@ Swap the routing coverage table at runtime (same-shape table as above; columns v
 as a module export; di.torq.proc.gateway calls it at EOD `reloadend`. Call it yourself if your stack rolls
 partitions on a schedule the gateway doesn't drive.
 
+## `setschemas[s]`
+
+Swap the table!columns getdata checks names against (`(::)` when a table's columns are unknown). Also an `init`
+option, `schemas` (default `()!()`); di.torq.proc.gateway sets it with the partitions.
+
 ## Scope / deferred
 
 - **In**: `count`/`sum`/`min`/`max`/`avg`/`wavg`/`vwap` (all map-reduce correctly across shards);
   `` `date `` + plain grouping columns; `filters`, `columns`, `ordering`, `sublist` and input checks; rollover refresh of
   `partitions` (`setpartitions`, driven by the gateway at EOD).
 - **Attribute routing**: di.dataaccess routes from the `partitions` table it is given; di.torq.proc.gateway builds
-  that table from the dates its backends advertise through `.proc.getattributes`.
+  that table from the dates its backends advertise through `.proc.getattributes`, and the `schemas` from the
+  tables and columns they advertise there.
 - **In** too: `instruments`, `timebar` and the free-form options, as TorQ.
 - **Deferred**: TorQ's `timecolumn`, `renamecolumn`, `postprocessing`, `join`, `procs`, `getquery`, `dryrun`,
   `optimisation`, the remaining aggregations (`cor`, `cov`, `dev`, `distinct`, `first`, `last`, `med`, `prd`,
@@ -137,12 +144,15 @@ partitions on a schedule the gateway doesn't drive.
 
 ### Limits
 
-- No column or type checks: the gateway has no schemas, so a bad column comes back as the backend's error.
-  Follow-up: backends advertise their schemas in `.proc.getattributes`.
+- As TorQ, a table not in `schemas` is refused, and a typed or free-form name must be a column, `i` or the partition
+  column (`instrumentcolumn` only when the request passes it or `instruments`). With no schemas nothing is checked,
+  and with `(::)` only the table. Free-form strings may use a column's fields and foreign keys (`time.minute`,
+  `sym.name`): the column is checked. Typed parameters take plain column names.
+- No type checks or table allowlist (TorQ's `tableproperties.csv`), and a column only some backends hold errors on
+  the others.
 - Free-form strings may only call TorQ's operators and aggregations, arithmetic, `xbar`, `$` and `enlist`, each named
-  directly, and may name no dotted global other than `.z.d` and `.z.p` (additions to TorQ). Typed parameters may name
-  no dotted global either. Filter values are data: functions are refused, and lists are passed as values. Aggregation
-  input columns are symbols.
+  directly, and may name no dotted global other than `.z.d` and `.z.p` (additions to TorQ). Filter values are data:
+  functions are refused, and lists are passed as values. Aggregation input columns are symbols.
 - Free-form results without `aggregations` are razed, as TorQ: a group in both the RDB and HDB comes back twice.
 - A one-item `instruments` list uses `in` (TorQ's `=` signals `'length`).
 - `xbarfunc` is sent to the backends inside the query; TorQ builds it on each backend.

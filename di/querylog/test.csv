@@ -1,6 +1,7 @@
 action,ms,bytes,lang,code,repeat,minver,comment
 
 before,0,0,q,querylog:use`di.querylog,1,,Initialize module
+true,0,0,q,(first read0 `:di/querylog/VERSION)~querylog`version,1,,version is read from VERSION
 
 before,0,0,q,.test.resethandlers:{.z.pw:{[x;y] 1b}; .z.po:{}; .z.pc:{}; .z.wo:{}; .z.wc:{}; .z.ws:{neg[.z.w] x}; .z.pg:{value x}; .z.ps:{value x}; .z.pp:{}; .z.exit:{};},1,1,funtion to reset handles to default
 before,0,0,q,.test.clearusage:{.m.di.0querylog.querylog:0#.m.di.0querylog.querylog},1,1,function to clear usage table

@@ -5,7 +5,7 @@ before,0,0,q,reqs:{.m.di.0dataaccess.requests},1,,live requests table accessor
 before,0,0,q,sr:{.m.di.0dataaccess.shardresults},1,,live shard results dict accessor
 comment,,,,,,,setup - override hard deps with mocks so tests are deterministic
 before,0,0,q,".m.di.0dataaccess.asyncdispatch:`execquery`execqueryto!({[q;st;jf;pb;t;s]1};{[rt;q;st;jf;pb;t;s]1})",1,,mock di.asyncdispatch (the submitshards stub bypasses it anyway)
-before,0,0,q,".m.di.0dataaccess.serverselect:enlist[`getservers]!enlist{[no;lu;req]select servertype from .m.di.0dataaccess.partitions}",1,,mock di.serverselect - all configured partition types are reachable
+before,0,0,q,".m.di.0dataaccess.serverselect:enlist[`getserverstable]!enlist{[] select servertype,active:1b from .m.di.0dataaccess.partitions}",1,,mock di.serverselect - all configured partition types are reachable
 comment,,,,,,,setup - capturing logger and recording timer (required deps)
 before,0,0,q,logged:(),1,,log capture buffer of (level;ctx;msg) triples
 before,0,0,q,"mocklog:`info`warn`error!({[c;m]logged,:enlist(`info;c;m)};{[c;m]logged,:enlist(`warn;c;m)};{[c;m]logged,:enlist(`error;c;m)})",1,,capturing binary {[c;m]} logger
@@ -23,7 +23,7 @@ before,0,0,q,autostub:.m.di.0dataaccess.submitshards,1,,the auto-delivering subm
 before,0,0,q,"two:{[o;r1;r2] .m.di.0dataaccess.submitshards:{[reqid;shards;timeout]pendreqid::reqid}; (da`getdata) dq,o; (da`shardresult)[pendreqid;""q"";r1]; (da`shardresult)[pendreqid;""q"";r2]; sent}",1,,"getdata over two shards, one result delivered from each; returns what the client is sent"
 
 comment,,,,,,,exports - both entry points plus the shared lifecycle
-true,0,0,q,`init`getdata`getdatafull`getdatato`execquery`setpartitions`erroropen`shardresult`sharderror`removerequests`version~key da,1,,module exports its api
+true,0,0,q,`init`getdata`getdatafull`getdatato`execquery`setpartitions`setschemas`erroropen`shardresult`sharderror`removerequests`version~key da,1,,module exports its api
 true,0,0,q,0<count da`version,1,,version string present
 true,0,0,q,all `shardresult`sharderror in key `.dataaccess,1,,init published the local-postback entry points at root
 
@@ -169,7 +169,7 @@ true,0,0,q,"(chk dq,enlist[`filters]!enlist(enlist`p)!enlist(=;1 2)) like ""The 
 true,0,0,q,"""Filter values must be data, not functions""~chk dq,enlist[`filters]!enlist(enlist`p)!enlist(=;{x})",1,,"13: a filter value is data, not a function"
 true,0,0,q,"(within;`p;enlist(`myfn;1 2))~.m.di.0dataaccess.filtertree[`p;(within;(`myfn;1 2))]",1,,"13: a list value is a constant, not a call"
 true,0,0,q,"()~chk dq,enlist[`filters]!enlist(enlist`s)!enlist(in;(""ab"";""cd""))",1,,13: and is accepted
-true,0,0,q,"""Parameter:columns reads .secret.pw, which is not allowed. Only columns can be named""~chk dq,enlist[`columns]!enlist`.secret.pw",1,,a typed parameter names no dotted global
+true,0,0,q,"({""Parameter:columns reads "",x,"", which is not allowed. Only columns can be named""} each ("".secret.pw"";""quote.bid""))~{chk dq,enlist[`columns]!enlist x} each `.secret.pw`quote.bid",1,,a typed parameter names no dotted name
 true,0,0,q,"(chk dq,enlist[`ordering]!enlist enlist(5;`p)) like ""Ordering parameter must contain pairs of symbols*""",1,,14: ordering is pairs of symbols
 true,0,0,q,"(chk dq,enlist[`ordering]!enlist(`up;`p)) like ""The first item in each of the ordering*""",1,,14: direction is asc or desc
 true,0,0,q,"""Trying to order by column(s): p that is not defined in the columns argument""~chk dq,`columns`ordering!(`sym;(`desc;`p))",1,,"15: with columns, only those can be ordered"
@@ -186,10 +186,30 @@ true,0,0,q,"(chk dq,enlist[`freeformwhere]!enlist""price>system\""ls\"""") like 
 true,0,0,q,"(chk dq,enlist[`freeformcolumn]!enlist""a:(first (system;\""\"")) \""ls\"""") like ""Parameter:freeformcolumn uses .,*""",1,,a function anywhere in the tree is checked, not only a call's head
 true,0,0,q,"""Parameter:freeformcolumn reads .secret.pw, which is not allowed. Only columns, .z.d and .z.p can be named""~chk dq,enlist[`freeformcolumn]!enlist""sym,x:.secret.pw""",1,,20: a free-form string cannot read a global
 true,0,0,q,"()~chk dq,enlist[`freeformwhere]!enlist""date=.z.d""",1,,20: but .z.d and .z.p can be named
+true,0,0,q,"all ()~/:{chk dq,x} each (enlist[`freeformwhere]!enlist""price>=1,size<=2,sym<>`a"";enlist[`freeformcolumn]!enlist""b:price>=8"")",1,,"20: >=, <= and <> are accepted"
+true,0,0,q,"(>=)~first first .m.di.0dataaccess.parseff[`freeformwhere;""price>=1""]",1,,20: and sent as the operator
 true,0,0,q,"(chk dq,enlist[`freeformcolumn]!enlist""a:(first `max`min) price"") like ""Parameter:freeformcolumn uses *""",1,,20: a call's head is a function, not an expression
 true,0,0,q,"""Parameter:freeformcolumn reads .secret.pw, which is not allowed. Only columns, .z.d and .z.p can be named""~chk dq,enlist[`freeformcolumn]!enlist""x:count `.secret.pw`y""",1,,20: a symbol list cannot name a global
 true,0,0,q,"""Parameter:aggregations cannot be used in conjunction with parameter(s):freeformcolumn""~chk dq,`aggregations`freeformcolumn!((`cnt;`count;`i);""sym"")",1,,8: not both freeformcolumn and aggregations
 true,0,0,q,"""Trying to order by column(s): zz that is not defined in the columns argument""~chk dq,`freeformcolumn`ordering!(""mid:price*2"";(`desc;`zz))",1,,15: but not other columns
+comment,,,,,,,with advertised schemas a name must be a column of the table and the table must be advertised
+run,0,0,q,"(da`setschemas)[`trade`quote!(`time`sym`price`size;(::))];notcol:{""Column(s) ,`quote presented in "",(-3!x),"" is not a valid column for `trade""}",1,,trade has a schema; quote is advertised without one
+true,0,0,q,"(notcol each `columns`grouping`filters`aggregations`timebar`instrumentcolumn)~{chk dq,x} each (enlist[`columns]!enlist`quote;`grouping`aggregations!(`quote;(`n;`count;`i));enlist[`filters]!enlist(enlist`quote)!enlist(=;`a);enlist[`aggregations]!enlist(`x;`sum;`quote);`aggregations`timebar!((`n;`count;`i);(10;`minute;`quote));`instrumentcolumn`instruments!(`quote;`a))",1,,a typed parameter cannot name another table
+true,0,0,q,"(notcol each `freeformcolumn`freeformby`freeformwhere`freeformcolumn)~{chk dq,x} each (enlist[`freeformcolumn]!enlist""n:count quote"";enlist[`freeformby]!enlist""s:quote"";enlist[`freeformwhere]!enlist""price>count quote"";enlist[`freeformcolumn]!enlist""x:quote.bid"")",1,,nor a free-form string
+true,0,0,q,"""Table:`nosuch doesn't exist""~chk @[dq;`tablename;:;`nosuch]",1,,a table no backend advertises is refused
+true,0,0,q,"all ()~/:{chk dq,x} each (enlist[`columns]!enlist`time`price`date`i;enlist[`aggregations]!enlist(`n;`count;`i);enlist[`freeformwhere]!enlist""sym=`quote"";enlist[`freeformwhere]!enlist""sym in `a`b, price>0"";enlist[`freeformcolumn]!enlist""x:.z.p"";enlist[`freeformcolumn]!enlist""n:count i"";enlist[`freeformcolumn]!enlist""s:`int$size,x:5 xbar price"";enlist[`freeformby]!enlist""d:date"";`freeformby`aggregations!(""m:time.minute"";(`n;`count;`i));enlist[`freeformwhere]!enlist""time.hh>9"")",1,,"columns, i, the partition column, symbol literals and .z.p are accepted"
+true,0,0,q,"()~chk @[dq;`tablename;:;`quote],enlist[`columns]!enlist`anything",1,,a table without a schema has its columns unchecked
+true,0,0,q,"(da`setschemas)[enlist[`trade]!enlist`time`price];()~chk dq",1,,the default instrument column is not checked when the request does not use it
+fail,0,0,q,"(da`setschemas)[`trade`quote!`time`sym]",1,,setschemas refuses columns that are not symbol lists
+run,0,0,q,"(da`setschemas)[()!()]",1,,no schemas again for the rows below
+comment,,,,,,,"a down type's range still routes to it, so the request gets the inactive error and no request is made"
+run,0,0,q,"origss:.m.di.0dataaccess.serverselect;.m.di.0dataaccess.serverselect:enlist[`getserverstable]!enlist{[]([]servertype:`hdb`rdb`idb;active:101b)}",1,,"the rdb is registered but down; an idb is up, but getdata doesn't route to it"
+run,0,0,q,".m.di.0dataaccess.partitions:([]servertype:`hdb`rdb`ext;coverfrom:(-0Wp;t1;-0Wp);coverto:(t1-1;0Wp;0Wp));beforecount:count reqs[];downmsg:""the following requested servers are currently inactive: rdb. Available servers include: hdb""",1,,"hdb before t1, rdb from t1; ext is not registered; the inactive message, which leaves out the idb"
+true,0,0,q,(enlist`rdb)~exec servertype from .m.di.0dataaccess.getrouting[t1;t1+1],1,,the down rdb's range still routes to it
+true,0,0,q,"(beforecount~count reqs[])&downmsg~chk @[dq;`endtime;:;t1+1]",1,,a getdata over the rdb's range is refused before any request is made
+true,0,0,q,"downmsg~{errs::();.[da.execquery;(""select from t"";t0;t1+1;raze;();0Wn;0b);{}];last errs}[]",1,,so is an execquery
+true,0,0,q,"(()~chk dq)&(enlist`hdb)~exec servertype from .m.di.0dataaccess.getrouting[t0;t0+1]",1,,"an hdb-only range runs, leaving out the unregistered ext"
+run,0,0,q,".m.di.0dataaccess.serverselect:origss;.m.di.0dataaccess.partitions:([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp)",1,,restore the mock and full coverage
 comment,,,,,,,checkinputs normalises the request it accepts
 true,0,0,q,"(""p""$2000.01.01;""p""$2000.01.01D23:59:59.999999999)~(.m.di.0dataaccess.checkinputs `tablename`starttime`endtime!(`trade;2000.01.01;2000.01.01))`starttime`endtime",1,,a date start is the start of that day and a date end its last nanosecond
 true,0,0,q,"(enlist`sym)~(.m.di.0dataaccess.checkinputs dq,enlist[`columns]!enlist`sym)`columns",1,,a single column becomes a list

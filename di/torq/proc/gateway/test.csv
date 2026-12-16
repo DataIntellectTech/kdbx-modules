@@ -62,6 +62,23 @@ true,0,0,q,(oor[f+0D01:00;f+0D02:00])&(not oor[f+0D04:00;f+0D05:00])&(oor[.z.d-6
 run,0,0,q,gw[`init][cfg[];mockdeps[]],1,,init without roll settings
 true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;r);coverto:(-1+r:`timestamp$.z.d-2;0Wp))~gwparts[]",1,,partitions are calendar days as before
 
+comment,,,,,,,getdata's table schemas: the union of the columns each advertised table's advertisers give
+run,0,0,q,resetcalls[],1,,reset the capturing log
+true,0,0,q,"(warnedwith""no backend advertises tables*"")&(()!())~gwschemas[]",1,,"no backend advertises its tables: no schemas, with a warning"
+run,0,0,q,".m.di.0serverselect.setattributes'[7 10i;SCHEMAATT]",1,,the hdb and the rdb advertise their tables and columns
+true,0,0,q,"(warnedwith""no schema*: r"")&(`trade`quote`r!(`date`time`sym`price`size;`time`bid;::))~gwschemas[]",1,,"each table has the union of its columns; r, with none given, (::) with a warning"
+run,0,0,q,".m.di.0serverselect.setattributes[10i;`tables`schema!(`trade;5)]",1,,the rdb advertises a schema that is not a dict
+true,0,0,q,"(warnedwith""ignoring malformed schema(s) from: rdb1"")&(`trade`quote!(`date`time`sym`price;`time`bid))~gwschemas[]",1,,"it is ignored, with a warning, not an error"
+run,0,0,q,".m.di.0serverselect.setattributes'[7 10i;SCHEMAATT];fireconnectcustom[]",1,,a backend connects: the hook refreshes the schemas
+true,0,0,q,"(`trade`quote`r!(`date`time`sym`price`size;`time`bid;::))~.m.di.0dataaccess.schemas",1,,the connect hook passes the schemas to di.dataaccess
+comment,,,,,,,"a down type keeps its last server's attributes, so its range still routes to it and getdata says it's inactive"
+run,0,0,q,.m.di.0serverselect.setserveractive[10i;0b];.m.di.0torq.0proc.0gateway.refreshrouting[],1,,the rdb goes down and routing is rebuilt (as at a reloadend)
+true,0,0,q,"(`r in key .m.di.0dataaccess.schemas)&`rdb~first exec servertype from gwparts[] where coverfrom<=.z.p,coverto>=.z.p",1,,"its table is still known, and today is still the rdb's"
+true,0,0,q,"((enlist`rdb)~exec servertype from .m.di.0dataaccess.getrouting . .z.p+0 1)&.m.di.0dataaccess.inactive[enlist`rdb]~""the following requested servers are currently inactive: rdb. Available servers include: hdb""",1,,so a getdata for today gets the inactive error
+run,0,0,q,".m.di.0serverselect.addserverfull[15i;`rdb2;`rdb;`;(enlist`partition)!enlist enlist .z.d+1]",1,,a newer rdb registers
+true,0,0,q,"(enlist .z.d+1)~first exec d from 0!.m.di.0torq.0proc.0gateway.advertisedpartitions[] where servertype=`rdb",1,,"while one is up, only the active rows count"
+run,0,0,q,.m.di.0serverselect.setserveractive'[15 10i;01b];.m.di.0torq.0proc.0gateway.refreshrouting[],1,,the first rdb is back
+
 comment,,,,,,,"kxdash: off by default; on under di.torq, its wiring waits in the deferred init list"
 run,0,0,q,gw[`init][cfg[];recdeps[]],1,,init without the kxdash setting
 true,0,0,q,(0=count zpsregs[])&not `kxdash in key `.,1,,nothing is registered on .z.ps and .kxdash.dashexec is not published
@@ -226,6 +243,14 @@ run,0,0,q,"GWBH[1]""delete getattributes from `.proc""",1,,hdb1 no longer define
 run,0,0,q,"GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,the wdb's reload runs
 true,0,0,q,"(()!())~GWH""exec first attributes from .m.di.0serverselect.servers where servertype=`hdb""",1,,"the hdb's attributes are ()!(), not kept as on a failed call"
 run,0,0,q,"GWBH[1]"".proc.getattributes:{ATT}""; GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,hdb1 defines it again
+
+comment,,,,,,,getdata checks table and column names against the schemas the backends advertise
+run,0,0,q,"{x""ATT[`schema]:enlist[`trade]!enlist cols trade""} each GWBH; GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,rdb1 and hdb1 advertise trade's columns and the wdb's reload runs
+run,0,0,q,"C1:gwget gwdict[`timestamp$.z.d-1;.z.p;enlist[`columns]!enlist`quote]",1,,a getdata naming a column trade does not have
+true,0,0,q,"((enlist""error: Column(s) ,`quote presented in `columns is not a valid column for `trade"")~C1`replies)&0 0~C1`sent",1,,is refused and nothing is sent
+run,0,0,q,C3:gwgetdata[],1,,a getdata on trade's columns
+true,0,0,q,98h=type first C3`replies,1,,still returns rows
+run,0,0,q,"{x""ATT:`schema _ ATT""} each GWBH; GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,the backends stop advertising schemas
 
 comment,,,,,,,"KX Dashboards (kxdash is on in the fixture gateway, wired at once as there is no di.torq)"
 run,0,0,q,"K1:gwdash[dq[""count trade"";`rdb`hdb;""{sum x}""]]",1,,a dashexec count over the rdb and the hdb joined with sum

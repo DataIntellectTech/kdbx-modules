@@ -44,4 +44,15 @@ true,0,0,q,(enlist 2026.01.01)~(.proc.getattributes`)`partition,1,,.proc.getattr
 true,0,0,q,(`date`price)~(.proc.getattributes`)[`schema;`trades],1,,and a partitioned table's columns with date
 run,0,0,q,leavepartfixture[],1,,return to the start directory before the fixture is removed
 
+run,0,0,q,resetcalls[],1,,reset call log
+run,0,0,q,hdb.init[missingdircfg[];mockdeps[]],1,,init on a dir that does not exist does not error - the hdb starts with no tables
+true,0,0,q,1=count select from calls where lvl=`error,1,,the failed mount was logged once as an error
+true,0,0,q,"all (first exec msg from calls where lvl=`error) like/: (""failed to mount *"";""*notyet*"")",1,,and the error names the dir
+true,0,0,q,not `gadgets in tables[],1,,nothing was mounted
+true,0,0,q,`reload in key `.hdb,1,,reload is still published
+run,0,0,q,createmissingdir[],1,,create the dir with a table - as the wdb's first end of day does
+run,0,0,q,.hdb.reload[],1,,reload once the dir exists
+true,0,0,q,`gadgets in tables[],1,,reload mounted the dir
+run,0,0,q,leavepartfixture[],1,,return to the start directory before the fixture is removed
+
 after,0,0,q,teardownfixture[],1,,remove the temp fixture directory

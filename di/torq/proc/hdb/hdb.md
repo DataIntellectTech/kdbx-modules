@@ -28,7 +28,9 @@ a context where the original cwd assumption wouldn't hold.
 Requires a `log` dependency (nothing else - `di.torq.proc.hdb` doesn't register timers or
 `.z.*` handlers of its own, so it has no need for `timer`/`handlers`). Resolves
 `config`dir` via `resolvedir`, mounts it with `` system "l ",dir ``, and logs the
-tables that ended up loaded.
+tables that ended up loaded. If the mount fails, for example because the directory does not exist yet (a new app's
+hdb usually starts before the wdb's first end of day creates it), init logs the error and the hdb starts with no
+tables, as TorQ does; `reload` mounts the directory once it exists.
 
 The last thing `init` does is publish `reload` at a real root-level name,
 `` set[`.hdb.reload;reload] ``. This is necessary, not stylistic: `use`-loading a
@@ -49,7 +51,7 @@ restarting the hdb process outright.
 
 Re-runs the exact same `` system "l ",dir `` mount. Whatever was already loaded is
 replaced by whatever's on disk now - this is a full remount, not an incremental
-update.
+update. Unlike init, it signals an error to its caller if the mount fails.
 
 ### `.proc.getattributes[]` (published at root, not exported)
 
@@ -107,8 +109,9 @@ when another process calls the published `.hdb.reload[]` over a real connection
 `test.csv`/`test.q` (k4unit) cover: init failing without a `log` dependency, init with
 an absolute `dir` (sidesteps needing `TORQXAPPHOME` at all), the published
 `.hdb.reload[]` actually remounting after a table is dropped, init with a relative
-`dir` to exercise `resolvedir`'s `TORQXAPPHOME` join, and `.toml`-style string `dir`s with no
-leading `:`, absolute and relative. Run in a fresh q session (this
+`dir` to exercise `resolvedir`'s `TORQXAPPHOME` join, `.toml`-style string `dir`s with no
+leading `:`, absolute and relative, and init on a directory that does not exist yet (logged, no tables) followed by a
+reload once it does. Run in a fresh q session (this
 suite calls `setenv`, so don't interleave it with other modules' tests in one shared
 process):
 

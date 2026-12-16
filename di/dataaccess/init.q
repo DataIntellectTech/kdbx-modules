@@ -4,5 +4,5 @@
 
 version:first read0`:::VERSION
 
-export:([init;getdata;getdatafull;getdatato;execquery;setpartitions;erroropen;
+export:([init;getdata;getdatafull;getdatato;execquery;setpartitions;setschemas;erroropen;
   shardresult;sharderror;removerequests;version])

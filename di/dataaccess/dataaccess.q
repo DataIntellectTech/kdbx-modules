@@ -45,10 +45,19 @@ getopt:{[deps;k;dflt] $[k in key deps;deps k;dflt]};
 / --- routing (which servertypes + sub-ranges cover [starttime;endtime]) ---
 
 getrouting:{[starttime;endtime]
-  active:exec distinct servertype from (.z.m.serverselect`getservers)[`servertype;`;()!()];
-  parts:select from .z.m.partitions where servertype in active;
+  / every registered type, up or not: a down server's range still routes to it, so the request says it's inactive
+  known:exec distinct servertype from (.z.m.serverselect`getserverstable)[];
+  parts:select from .z.m.partitions where servertype in known;
   shards:select servertype,rangestart:coverfrom|starttime,rangeend:coverto&endtime from parts;
   select from shards where rangestart<rangeend
+  };
+
+/ the error for shards whose type has no server up, "" when all are up; it lists only the types getdata routes to
+inactive:{[st]
+  a:(exec distinct servertype from (.z.m.serverselect`getserverstable)[] where active) inter exec servertype from .z.m.partitions;
+  $[count m:distinct st except a;
+    "the following requested servers are currently inactive: ",(", " sv string m),". Available servers include: ",", " sv string a;
+    ""]
   };
 
 / --- per-backend functional query building (the date-normalisation seam) ---
@@ -253,6 +262,13 @@ freeformnames:`$" " vs "= ~ <> < > <= >= in within like not avg cor count cov de
   " + - * % neg abs xbar $ enlist";
 freeformfns:(=;~;<>;<;>;<=;>=;in;within;like;not;avg;cor;count;cov;dev;distinct;first;last;max;med;min;prd;sum;var;wavg;wsum;
   +;-;*;%;neg;abs;xbar;$;enlist);
+/ parse leaves >=, <= and <> as compositions (not <, not >, not =)
+compops:first each parse each ("a>=b";"a<=b";"a<>b");
+
+normops:{[x]
+  / a composition parse leaves for >=, <= or <> becomes the operator, so it's checked and sent as one
+  $[99h=type x;key[x]!normops each value x;0h<>type x;x;any m:compops~\:x;(>=;<=;<>) first where m;normops each x]
+  };
 
 / each free-form parameter's query around its string, and the path to its part of the parse tree
 freeformquery:`freeformwhere`freeformby`freeformcolumn!(("select from t where ";"";2 0);("select by ";" from t";1#3);("select ";" from t";1#4));
@@ -281,10 +297,29 @@ checkcond:{[cond]
   };
 
 checknames:{[k;s]
-  / a typed parameter names only columns: a dotted name is a global on the backend
+  / a typed parameter names only columns: a dotted name is a global, or another table's column, on the backend
   s:(),s;
-  if[count n:s where "."=first each string s;
+  if[count n:s where "." in/: string s;
     '"Parameter:",string[k]," reads ",string[first n],", which is not allowed. Only columns can be named"];
+  };
+
+tablecols:{[t]
+  / the names a request on t may use; (::), unchecked, when its columns are unknown
+  s:.z.m.schemas;
+  if[0=count s;:(::)];
+  if[not t in key s;'"Table:",(-3!t)," doesn't exist"];
+  $[(::)~c:s t;(::);distinct c,`i,.z.m.partitioncolumn]
+  };
+
+checkcolumns:{[t;ok;k;s]
+  / a name that isn't a column is read as a global on the backend
+  if[(::)~ok;:()];
+  if[count n:distinct ((),s) except ok;'"Column(s) ",(-3!n)," presented in ",(-3!k)," is not a valid column for ",-3!t];
+  };
+
+ffnames:{[x]
+  / a free-form tree's names: its symbol atoms, not a dict's keys (output names) or symbol lists (literals)
+  $[-11h=type x;enlist x;99h=type x;raze ffnames each value x;0h=type x;raze ffnames each x;`$()]
   };
 
 checkfilters:{[f]
@@ -370,7 +405,7 @@ parseff:{[k;s]
   if[(k=`freeformby) and "!" in s;
     '"Freeformby parameter must not be entered as dictionary. Parameter should be entered in the following format: sym:sym, source:src"];
   p:freeformquery k;
-  t:.[@[parse;p[0],s,p 1;{'"Parameter:",x," could not be parsed: ",y}string k];p 2];
+  t:normops .[@[parse;p[0],s,p 1;{'"Parameter:",x," could not be parsed: ",y}string k];p 2];
   if[k=`freeformwhere;checkffwhere[s;t]];
   checkfns[k] each t;
   :t;
@@ -386,6 +421,7 @@ checkinputs:{[d]
   if[count m:where 1<count each group k;'fmt[m]," parameter(s) used more than once"];
   / timebar's shape is checked by checktimebar, as TorQ
   checktype[d] each k except `timebar;
+  ok:tablecols d`tablename;
   st:normtime[0b;d`starttime];
   et:normtime[1b;d`endtime];
   if[st>et;'"Starttime parameter must be <= endtime parameter"];
@@ -403,11 +439,17 @@ checkinputs:{[d]
   ic:getopt[d;`instrumentcolumn;.z.m.instrumentcolumn];
   checknames'[`tablename`columns`grouping`aggregations`filters`timebar`instrumentcolumn;
     (d`tablename;c;g;raze a[;2];key f;$[count tb;tb 1;`$()];ic)];
+  / ic defaults to sym, so it's checked only when the request uses it
+  checkcolumns[d`tablename;ok]'[`columns`grouping`aggregations`filters`timebar`instrumentcolumn;
+    (c;g;raze a[;2];key f;$[count tb;tb 1;`$()];$[any `instrumentcolumn`instruments in k;ic;`$()])];
   / instruments is a filter on the instrument column, ahead of any other filter on it
   if[`instruments in k;f[ic]:(enlist($[-11h=type d`instruments;=;in];d`instruments)),$[ic in key f;f ic;()]];
   fw:$[`freeformwhere in k;parseff[`freeformwhere;d`freeformwhere];()];
   fb:$[`freeformby in k;parseff[`freeformby;d`freeformby];(`$())!()];
   fc:$[`freeformcolumn in k;parseff[`freeformcolumn;d`freeformcolumn];(`$())!()];
+  / a dotted name is a field of a column, e.g. time.minute: the column is checked
+  checkcolumns[d`tablename;ok]'[`freeformwhere`freeformby`freeformcolumn;
+    {`$first each "." vs' string x} each (ffnames each (fw;fb;fc)) except\:`.z.d`.z.p];
   / by keys in TorQ's order: timebar, grouping, freeformby, then the partition and instrument columns first
   b:$[0<count[a]+count[fc]+count fb;distinct (1_tb),g,key fb;`$()];
   h:(.z.m.partitioncolumn,ic) inter b;
@@ -450,6 +492,7 @@ getdatato:{[clienth;dict;postback;timeout;sync]
   aggd:$[0=count aggs;()!();(aggs[;0])!flip(aggs[;1];aggs[;2])];  / outcol!(fn;incol)
   shards:getrouting[d`starttime;d`endtime];
   if[0=count shards; :replyempty[clienth;postback;sync;()]];            / nothing covers the range -> empty
+  if[count e:inactive shards`servertype;:replyerror[clienth;postback;sync;e]];
   qs:buildshardquery[;d`tablename;aggd;;;.z.m.timecolumn;.z.m.partitioncolumn]'[shards`servertype;shards`rangestart;shards`rangeend];
   ts:datesrc[.z.m.timecolumn]'[shards`rangestart;shards`rangeend];
   qs:addoptions[;;.z.m.partitioncolumn;d;]'[shards`servertype;ts;qs];
@@ -482,6 +525,7 @@ execquery:{[query;starttime;endtime;joinfn;postback;timeout;sync]
   postback:normpostback postback;
   shards:getrouting[starttime;endtime];
   if[0=count shards; :replyempty[.z.w;postback;sync;enlist[]]];
+  if[count e:inactive shards`servertype;:replyerror[.z.w;postback;sync;e]];
   qs:buildstringshardquery[query;;]'[shards`rangestart;shards`rangeend];
   shards:shards,'flip(enlist`shardquery)!enlist qs;
   reqid:.z.m.requestid;
@@ -515,6 +559,18 @@ setpartitions:{[parts]
   .z.m.log[`info][`setpartitions;"partition coverage refreshed: ",(", " sv string exec servertype from parts)];
   };
 
+checkschemas:{[s]
+  if[not $[(()!())~s;1b;(99h=type s) and 11h=type key s;all {((::)~x) or 11h=type x} each value s;0b];
+    '"di.dataaccess: schemas must be a dict of table -> column symbols or (::)"];
+  };
+
+/ replace the table!columns getdata checks names against, (::) when unknown
+setschemas:{[s]
+  checkschemas s;
+  .z.m.schemas:s;
+  .z.m.log[`info][`setschemas;"table schemas refreshed: ",$[count s;fmt key s;"none"]];
+  };
+
 init:{[deps]
   if[99h<>type deps;'"di.dataaccess: deps must be a dict with `log and `timer keys"];
   if[not `log in key deps;'"di.dataaccess: log dependency is required"];
@@ -522,6 +578,7 @@ init:{[deps]
   if[not all `info`warn`error in key deps`log;'"di.dataaccess: log dict needs `info`warn`error"];
   if[not `timer in key deps;'"di.dataaccess: timer dependency is required"];
   if[`partitions in key deps;checkpartitions deps`partitions];
+  if[`schemas in key deps;checkschemas deps`schemas];
   if[`eodtime in key deps;
     e:deps`eodtime;
     if[not $[99h=type e;all `getpartition`getpartitionstart in key e;0b];
@@ -535,6 +592,7 @@ init:{[deps]
   .z.m.requestkeeptime:getopt[deps;`requestkeeptime;0D00:30];
   .z.m.resultcallback:getopt[deps;`resultcallback;`.dataaccess.shardresult];
   .z.m.partitions:getopt[deps;`partitions;defaultpartitions];
+  .z.m.schemas:getopt[deps;`schemas;()!()];
   .z.m.timecolumn:getopt[deps;`timecolumn;`time];
   .z.m.partitioncolumn:getopt[deps;`partitioncolumn;`date];
   .z.m.instrumentcolumn:getopt[deps;`instrumentcolumn;`sym];

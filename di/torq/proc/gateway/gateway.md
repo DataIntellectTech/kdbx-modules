@@ -93,7 +93,7 @@ neg[h](`.gw.asyncexec;"select from trade where date=2026.12.05";`partition`table
 ```
 
 Backends advertise a dict through `.proc.getattributes[]`: di.torq.proc.rdb and di.torq.proc.hdb publish
-`` `partition`tables ``, and app code may replace it with other keys. di.torq.servers reads it on connect, and
+`` `partition`tables`schema ``, and app code may replace it with other keys. di.torq.servers reads it on connect, and
 `reloadend` reads it again from every backend; a backend whose call fails keeps the attributes it had. A backend
 without `.proc.getattributes` (the idb) reports `()!()`, on connect and at `reloadend` alike, so it isn't warned
 about, and only matches a dict with no attribute keys.
@@ -107,11 +107,18 @@ the gateway logs a warning naming it. Each date covers its partition as the tick
 `endtime` is a calendar day, as TorQ. So the rdb, hdb and gateway are upgraded together: getdata needs di.torq.proc.rdb
 0.7.0 and di.torq.proc.hdb 0.3.0 or later once either advertises.
 
+`getdata` checks names against the advertised `tables` and `schema`: the gateway joins each table's columns across
+backends and passes them to di.dataaccess (`setschemas`) with the partitions. With no `tables` nothing is checked, and
+without a `schema` (rdb before 0.8.0, hdb before 0.4.0) only the table; the gateway warns of both.
+
 Differences from TorQ:
 
 - a dict query goes to the matched server types, one server each, where TorQ sends it to the matched servers;
 - getdata uses the active servers of each type, with their dates joined, where TorQ uses the first server of each type;
-- getdata has no per-table `tables` check and no int-partition handling;
+  as TorQ, a type with none up keeps its last server's attributes, so a request over its range gets TorQ's inactive
+  error at once;
+- getdata refuses a table no backend advertises but routes by time only, where TorQ also leaves out the servers
+  whose tables lack it; and it has no int-partition handling;
 - a getdata after every advertised date goes to the latest type, where TorQ errors;
 - the rdb's attributes are read at `reloadend`, not pushed by the rdb at end of day;
 - the idb advertises no partition, where TorQ's advertises its current partition and loses today to the rdb by

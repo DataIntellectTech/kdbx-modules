@@ -112,14 +112,15 @@ reloadenabled:{[]
 partition:{[] .m.di.0torq.0proc.0rdb.partition};
 setpartition:{[d] set[`.m.di.0torq.0proc.0rdb.partition;enlist d];};
 
-/ init holds today and getattributes reports it; a standalone end of day moves the partition on
+/ init holds today and getattributes reports it, with each root table's columns; a standalone end of day moves the partition on
 attributes:{[]
   freshrdb ()!();
   p:partition[];
   a:.m.di.0torq.0proc.0rdb.getattributes[];
   setpartition D;
   rdb.endofday D;
-  chk `today`attrs`moved!(p~enlist .z.d;(`partition`tables!(enlist .z.d;tables`.))~a;partition[]~enlist D+1)
+  chk `today`attrs`schema`moved!(p~enlist .z.d;(`partition`tables`schema!(enlist .z.d;t;t!{cols `.[x]} each t:tables`.))~a;
+    (`time`sym`price)~a[`schema;`trade];partition[]~enlist D+1)
   };
 
 / with reloadenabled the rdb holds both days until the wdb's reload drops the old one

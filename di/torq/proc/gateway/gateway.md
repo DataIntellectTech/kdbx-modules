@@ -64,8 +64,8 @@ D, 22:00 GMT in winter and 21:00 in summer. Times, a getdata's `starttime` and `
 
 ## EOD reload gate (published at root `.gw.reload`)
 
-The wdb calls `(`.gw.reload;`reloadstart)` before moving its partition into the hdb and
-`(`.gw.reload;`reloadend)` after the hdb/rdb have reloaded (di.torq.proc.wdb's `informgateway` already sends
+The wdb calls `(`.gw.reload;`reloadstart)` after moving its partition into the hdb and running `postreplay`, just
+before the hdb/rdb reload, and `(`.gw.reload;`reloadend)` after they have reloaded (di.torq.proc.wdb's `informgateway` already sends
 these — building this module makes that loop live). Between the two, as TorQ, a new query that could straddle the
 rdb-drop / hdb-reload window is **held** and answered after the reload; the client just waits:
 

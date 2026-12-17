@@ -77,7 +77,7 @@ init:{[config;deps]
       .z.m.log[`info][`stpexit;"STP shutdown unexpectedly, batchmode = `memorybatch, therefore flushing any remaining data to the on-disk log file"];
       .stplg.zts.memorybatch[];
       .z.m.log[`info][`stpexit;"Complete!"]];
-    if[.sctp.chainedtp and not .sctp.loggingmode=`create;:()];
+    if[not .stplg.logging[];:()];
     .z.m.log[`info][`stpexit;"Closing off log files"];
     .stpm.updmeta[.stplg.multilog][`close;.stpps.t;.z.p];
     .stplg.closelog each .stpps.t}];

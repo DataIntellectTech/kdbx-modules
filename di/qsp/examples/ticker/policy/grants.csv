@@ -10,8 +10,8 @@ entity,tbl,columns,filter
 trader,trade,*,
 trader,quote,*,
 trader,orders,*,clientId in clientsof qsp.USER
-trader,routes,*,orderId in exec orderId from select orderId from orders where clientId in clientsof qsp.USER
-trader,execs,*,orderId in exec orderId from select orderId from orders where clientId in clientsof qsp.USER
+trader,routes,*,orderId in ordersof clientsof qsp.USER
+trader,execs,*,orderId in ordersof clientsof qsp.USER
 trader,instruments,*,
 trader,venues,*,
 trader,algos,*,

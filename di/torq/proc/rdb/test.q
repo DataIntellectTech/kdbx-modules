@@ -151,6 +151,7 @@ starttp:{[]
   system "timeout 300 ",(first .z.X)," ",f," -p ",(string TPPORT)," -q </dev/null >/dev/null 2>&1 &";
   n:0;
   while[(null TPH) and 50>n+:1;`TPH set @[hopen;(`$"::",string TPPORT;200);{0Ni}];if[null TPH;system "sleep 0.1"]];
+  if[null TPH;'"starttp: the fake tickerplant did not start on port ",string TPPORT];
   };
 
 stoptp:{[] @[{neg[x]"exit 0";neg[x][]};TPH;::]; @[hclose;TPH;::]; `TPH set 0Ni;};

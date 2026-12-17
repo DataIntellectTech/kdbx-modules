@@ -1,0 +1,38 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+before,0,0,q,checks:use`di.torq.checks,1,,load module
+before,0,0,q,"system ""l di/torq/checks/test.q""",1,,load fixtures
+comment,0,0,q,,1,,exports
+true,0,0,q,`tablecount`hdbdatecheck`memorycheck`symwcheck`slowsubscriber`version~key checks,1,,exports the five checks and version
+true,0,0,q,(first read0 `:di/torq/checks/VERSION)~checks`version,1,,version is read from VERSION
+comment,0,0,q,,1,,helpers
+true,0,0,q,"""1,234,567""~mpriv[`numformat] 1234567",1,,numformat adds thousands separators
+true,0,0,q,"""<table><tr><td><b>a</b></td><td> | 1</td></tr></table>""~mpriv[`formatdict] enlist[`a]!enlist 1",1,,formatdict renders an html table
+true,0,0,q,"([]messages:())~mpriv[`result] """"",1,,a passing check returns an empty messages table
+comment,0,0,q,,1,,tablecount
+true,0,0,q,0=count checks.tablecount[`trade;0D00:00:05;T;`time;5],1,,passes with enough recent rows
+true,0,0,q,1=count r:checks.tablecount[`trade`quote;0D00:00:05;T;`time;5],1,,fails with one message when a table is short
+true,0,0,q,"(""The following tables have not received the required number of updates (5) in the last period of 0D00:00:05.000000000. The received count is shown below: <br/>"",mpriv[`formatdict] enlist[`quote]!enlist 0)~msgof r",1,,naming only the short table and its count as TorQ
+true,0,0,q,1=count checks.tablecount[`trade;0D00:00:05;T;`time;6],1,,the count is of rows strictly within the period
+comment,0,0,q,,1,,hdbdatecheck
+true,0,0,q,0=count checks.hdbdatecheck[D;enlist`t1],1,,passes when every table has rows for the date
+true,0,0,q,1=count r:checks.hdbdatecheck[D;`t1`t2],1,,fails when a table has none
+true,0,0,q,"(""One or more of the historical databases have no records.<br />The following tables have recieved no updates for 2026.01.02.<br/><br/>"",.Q.s enlist`t2)~msgof r",1,,naming the empty table as TorQ
+true,0,0,q,"(.Q.s enlist`t2)~neg[count .Q.s enlist`t2]#msgof checks.hdbdatecheck[D;`nosuch`t1`t2]",1,,a table that is not loaded is skipped and the empty one still named
+comment,0,0,q,,1,,memorycheck and symwcheck
+true,0,0,q,0=count checks.memorycheck 0W,1,,memorycheck passes under its limit
+true,0,0,q,"msgof[checks.memorycheck 0] like ""This process exceeded the warning level of 0 bytes of allocated memory at *""",1,,memorycheck fails over its limit
+true,0,0,q,"msgof[checks.memorycheck 0] like ""*GMT<br/>The output of .Q.w*""",1,,with the time and .Q.w[] as TorQ
+true,0,0,q,0=count checks.symwcheck 0W,1,,symwcheck passes under its limit
+true,0,0,q,"msgof[checks.symwcheck 0] like ""This process exceeded the warning for symbol size of 0 bytes at *""",1,,symwcheck fails over its limit
+comment,0,0,q,,1,,slowsubscriber
+true,0,0,q,0=count checks.slowsubscriber 0W,1,,passes with no queue over the limit
+run,0,0,q,backlog[],1,,queue 50MB to a busy peer
+true,0,0,q,1=count r:checks.slowsubscriber 1000000,1,,fails with a subscriber over the limit
+true,0,0,q,"msgof[r] like ""This alert is triggered when the subscription queue of a process grows too big.<br/>*""",1,,with TorQ's message
+true,0,0,q,"msgof[r] like (""*<td><b>"",(string SH),""</b></td>*"")",1,,naming the subscriber's handle
+comment,0,0,q,,1,,published by di.torq on every process
+run,0,0,q,tq:use`di.torq,1,,load di.torq
+run,0,0,q,.m.di.0torq.initchecks[],1,,run its initchecks
+true,0,0,q,all `tablecount`hdbdatecheck`memorycheck`symwcheck`slowsubscriber in key `.checks,1,,the checks are at root under .checks
+true,0,0,q,0=count .checks.memorycheck 0W,1,,and run from there
+after,0,0,q,teardown[],1,,stop the peer

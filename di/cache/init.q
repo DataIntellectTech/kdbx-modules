@@ -1,4 +1,6 @@
 / Load core functionality into root module namespace
 \l ::cache.q
 
-export:([getperf;execute;setmaxindiv;setmaxsize]) 
+version:first read0`:::VERSION;
+
+export:([getperf;execute;setmaxindiv;setmaxsize;version])

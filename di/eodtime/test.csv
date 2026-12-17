@@ -103,3 +103,14 @@ run,0,0,q,.test.cap:([] fn:`symbol$();msg:()),1,1,initialise log capture table
 run,0,0,q,eodtime.init[enlist[`log]!enlist caplog],1,1,init with capturing logger
 true,0,0,q,1=count select from .test.cap where fn=`info,1,1,one info entry captured on init
 true,0,0,q,any (.test.cap`msg) like "initialised*",1,1,log message confirms initialisation
+
+comment,,,,,,,"getpartition and getpartitionstart - the partition of a data-clock time, as the tickerplant rolls"
+run,0,0,q,eodtime.init[`rolltimezone`datatimezone`rolltimeoffset`log!(`$"GMT";`$"GMT";0D;logdep)],1,1,reinit gmt at midnight
+true,0,0,q,"(2026.12.10 2026.12.10;2026.12.10D00:00)~(eodtime.getpartition 2026.12.10D00:00 2026.12.10D23:59;eodtime.getpartitionstart 2026.12.10)",1,1,gmt at midnight is calendar days
+run,0,0,q,eodtime.init[`rolltimezone`datatimezone`rolltimeoffset`log!(`$"GMT";`$"GMT";0D03:12;logdep)],1,1,reinit gmt rolling at 03:12
+true,0,0,q,"(2026.12.09 2026.12.10;2026.12.10D03:12)~(eodtime.getpartition 2026.12.10D03:11:59 2026.12.10D03:12;eodtime.getpartitionstart 2026.12.10)",1,1,partition 12.10 starts at 03:12
+run,0,0,q,eodtime.init[`rolltimezone`datatimezone`rolltimeoffset`log!(`$"America/New_York";`$"GMT";0D17:00;logdep)],1,1,reinit new york rolling at 17:00
+true,0,0,q,"(2026.01.10D22:00 2026.07.10D21:00;2026.07.09 2026.07.10)~(eodtime.getpartitionstart 2026.01.10 2026.07.10;eodtime.getpartition 2026.07.10D20:59 2026.07.10D21:00)",1,1,17:00 new york is 22:00 gmt in winter and 21:00 in summer
+run,0,0,q,eodtime.init[`rolltimezone`datatimezone`rolltimeoffset`log!(`$"GMT";`$"Asia/Tokyo";0D;logdep)],1,1,reinit gmt roll with tokyo data times
+true,0,0,q,"(2026.12.10D09:00;2026.12.09 2026.12.10)~(eodtime.getpartitionstart 2026.12.10;eodtime.getpartition 2026.12.10D08:59 2026.12.10D09:00)",1,1,data times are converted to gmt first: partition 12.10 starts at 09:00 tokyo
+run,0,0,q,eodtime.init[`rolltimezone`datatimezone`rolltimeoffset`log!(`$"GMT";`$"GMT";0D;logdep)],1,1,restore gmt defaults

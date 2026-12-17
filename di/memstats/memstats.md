@@ -55,3 +55,7 @@ variable size sizeMB
 ..a      17   0
 
 ```
+
+## Version
+
+`memstats.version` is the module version, read from the `VERSION` file.

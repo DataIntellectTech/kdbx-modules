@@ -54,8 +54,8 @@ partitioncounthaschanged:{[]
   $[.z.m.partitionsize<>c:count key .z.m.idbdir;[.z.m.partitionsize:c;1b];0b]
   }
 
-/ clear the partition row-count cache
-clearrowcountcache:{[] set[`.Q.pn;.Q.pt!(count .Q.pt)#()]}
+/ clear the partition row-count caches; kdb-x refills .Q.pn from .Q.PN, so both are cleared
+clearrowcountcache:{[] e:.Q.pt!(count .Q.pt)#(); set[`.Q.pn;e]; set[`.Q.PN;e]}
 
 / reads savedir, hdbdir, the current partition and the writedown mode from the wdb
 setparametersfromwdb:{[config]
@@ -66,7 +66,8 @@ setparametersfromwdb:{[config]
     '"di.torq.proc.idb: no ",(string wt)," connection within ",(string t),"ms - cannot resolve savedir/hdbdir"];
   h:(.z.m.svc`gethandlebytype)[wt;`any];
   .z.m.log[`info][`init;"querying WDB, HDB locations, current partition and writedown mode from WDB"];
-  params:@[h;(each;value;`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode);{'"di.torq.proc.idb: could not read from the wdb: ",x}];
+  / a lambda, so a permissioned wdb evaluates it as q does and read grants on the four variables authorise it
+  params:@[h;({value each x};`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode);{'"di.torq.proc.idb: could not read from the wdb: ",x}];
   .z.m.savedir:hsym params 0;
   .z.m.currentpartition:params 2;
   .z.m.symfilepath:.Q.dd[hsym params 1;`sym];

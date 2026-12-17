@@ -27,6 +27,9 @@ else
   exit 1
 fi
 
+# the q command, defaulting to q as TorQ's torq.sh does
+export QCMD="${QCMD:-q}"
+
 # torqx_init.q's directory: $TORQXHOME/di/torq/bin if set, else this script's own directory
 TORQXBIN="${TORQXHOME:+$TORQXHOME/di/torq/bin}"
 : "${TORQXBIN:=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
@@ -48,6 +51,11 @@ getfield() {
   local fieldno
   fieldno=$(awk -F, -v col="$2" 'NR==1{for(i=1;i<=NF;i++) if($i==col) print i}' "$CSVPATH")
   awk -F, -v n="$1" -v f="$fieldno" 'NR==n{print $f}' "$CSVPATH"
+}
+
+hasfield() {
+  # $1 = column name -> true if process.csv's header has it (getfield on a missing column prints the whole row)
+  head -1 "$CSVPATH" | tr -d '\r' | tr ',' '\n' | grep -qx "$1"
 }
 
 findprocno() {
@@ -89,8 +97,26 @@ require_tmux() {
   fi
 }
 
+resolveport() {
+  # $1 = a port expression {VAR}, {VAR}+N or {VAR}-N, as TorQ's process.csv -> its value
+  local var op num
+  if [[ ! "$1" =~ ^\{([A-Za-z_][A-Za-z0-9_]*)\}(([+-])([0-9]+))?$ ]]; then
+    echo "ERROR: unsupported port '$1' in process.csv: use a number, {VAR}, {VAR}+N or {VAR}-N" >&2
+    return 1
+  fi
+  var="${BASH_REMATCH[1]}"; op="${BASH_REMATCH[3]:-+}"; num="${BASH_REMATCH[4]:-0}"
+  # printenv sees exported variables only, as the q processes do
+  local val
+  val=$(printenv "$var")
+  if [[ ! "$val" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: port '$1' in process.csv: $var is not exported as a number (export it in setenv.sh)" >&2
+    return 1
+  fi
+  echo $(( 10#$val $op 10#$num ))
+}
+
 resolverow() {
-  # $1 = procname -> sets PROCTYPE/PORT globals, or returns 1 if not found
+  # $1 = procname -> sets PROCTYPE/PORT/EXTRAS globals, or returns 1 if not found
   local procno
   procno=$(findprocno "$1")
   if [ -z "$procno" ]; then
@@ -99,6 +125,10 @@ resolverow() {
   fi
   PROCTYPE=$(getfield "$procno" proctype)
   PORT=$(getfield "$procno" port)
+  if [[ -n "$PORT" && ! "$PORT" =~ ^[0-9]+$ ]]; then PORT=$(resolveport "$PORT") || return 1; fi
+  # the optional extras column: extra q args for this process, as TorQ's process.csv
+  EXTRAS=""
+  if hasfield extras; then EXTRAS=$(getfield "$procno" extras | tr -d '\r'); fi
   return 0
 }
 
@@ -123,6 +153,8 @@ start_one() {
     portarg="-p $PORT"
   fi
   local logfile="$LOGDIR/torqx_${TORQXSTACKID}_${procname}.log"
+  # extras are shell words, as TorQ evals its start line: quotes group words and $VARS expand
+  eval "set -- $EXTRAS \"\$@\""
   if [ -n "$TMUX_MODE" ]; then
     start_one_tmux "$procname" "$portarg" "$logfile" "$@"
     return
@@ -130,7 +162,7 @@ start_one() {
   echo "starting $procname ($PROCTYPE)... log: $logfile"
   QINIT="$TORQXBIN/torqx_init.q" nohup $QCMD \
     -torqxstackid "$TORQXSTACKID" -proctype "$PROCTYPE" -procname "$procname" \
-    $portarg "$@" > "$logfile" 2>&1 &
+    $portarg "$@" >> "$logfile" 2>&1 &
   disown
 }
 
@@ -157,9 +189,11 @@ start_one_tmux() {
   # re-source setenv.sh inside the pane so the TORQX*/QPATH/PATH/QCMD vars are correct even if a
   # pre-existing tmux server handed us a stale environment. $extra args are embedded (the pane runs
   # a single bash -c string), then env applies the QHOME/QLIC policy above before exec'ing q.
-  local extra="$*"
+  # Each arg is quoted with %q so a word containing spaces stays one word in the pane.
+  local extra=""
+  if [ $# -gt 0 ]; then extra=$(printf '%q ' "$@"); fi
   tmux new-session -d -s "$sess" -c "$PWD" \
-    "bash -c 'source \"$SETENV\" && exec env $uflags QINIT=\"$TORQXBIN/torqx_init.q\" $aflags \$QCMD -torqxstackid \"\$TORQXSTACKID\" -proctype \"$PROCTYPE\" -procname \"$procname\" $portarg $extra'"
+    "bash -c 'source \"$SETENV\" && exec env $uflags QINIT=\"$TORQXBIN/torqx_init.q\" $aflags \${QCMD:-q} -torqxstackid \"\$TORQXSTACKID\" -proctype \"$PROCTYPE\" -procname \"$procname\" $portarg $extra'"
   # keep a crashed process's pane (and its stack trace) visible instead of the session vanishing
   tmux set-option -t "$sess" remain-on-exit on >/dev/null
   # tee the pane to the usual logfile so logs still exist in tmux mode
@@ -185,9 +219,10 @@ stop_one() {
   echo "stopping $procname (pid $pid)..."
   kill $pid
   # if it was started in tmux, clean up its session too (harmless no-op otherwise). Covers both
-  # a live session and a lingering remain-on-exit dead pane.
+  # a live session and a lingering remain-on-exit dead pane. With no session kill-session exits 1;
+  # || true stops that becoming the exit status of a successful stop.
   if command -v tmux >/dev/null 2>&1; then
-    tmux kill-session -t "$(session_name "$procname")" 2>/dev/null
+    tmux kill-session -t "$(session_name "$procname")" 2>/dev/null || true
   fi
 }
 
@@ -198,6 +233,9 @@ export_one() {
   if [ -n "$PORT" ] && [ "$PORT" != "0" ]; then
     portarg="-p $PORT"
   fi
+  # the row's extras as shell words, quoted for the unit's bash -lc line
+  local extras=""
+  if [ -n "$EXTRAS" ]; then extras=$(eval "printf '%q ' $EXTRAS"); fi
   local unitdir="$TORQXAPPHOME/systemd"
   mkdir -p "$unitdir"
   local unitfile="$unitdir/torqx-${TORQXSTACKID}-${procname}.service"
@@ -209,7 +247,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=${TORQXAPPHOME}
-ExecStart=/bin/bash -lc 'source "${TORQXAPPHOME}/setenv.sh" && exec env QINIT="${TORQXBIN}/torqx_init.q" \$QCMD -torqxstackid "\$TORQXSTACKID" -proctype ${PROCTYPE} -procname ${procname} ${portarg}'
+ExecStart=/bin/bash -lc 'source "${TORQXAPPHOME}/setenv.sh" && exec env QINIT="${TORQXBIN}/torqx_init.q" \${QCMD:-q} -torqxstackid "\$TORQXSTACKID" -proctype ${PROCTYPE} -procname ${procname} ${portarg} ${extras}'
 Restart=on-failure
 RestartSec=2
 
@@ -232,13 +270,20 @@ status_one() {
   if command -v tmux >/dev/null 2>&1; then
     panepid=$(tmux list-panes -t "$(session_name "$procname")" -F '#{pane_pid}' 2>/dev/null | head -1)
   fi
+  local state="down"
   if [ -n "$pid" ]; then
-    [ -n "$panepid" ] && [ "$pid" = "$panepid" ] && tmuxtag=" (tmux)"
-    printf "%-15s %-10s up    pid=%s%s\n" "$procname" "$PROCTYPE" "$pid" "$tmuxtag"
+    state="up"
+    [ -n "$panepid" ] && [ "$pid" = "$panepid" ] && tmuxtag="(tmux)"
   else
-    [ -n "$panepid" ] && tmuxtag=" (tmux session lingering)"
-    printf "%-15s %-10s down%s\n" "$procname" "$PROCTYPE" "$tmuxtag"
+    [ -n "$panepid" ] && tmuxtag="(tmux session lingering)"
   fi
+  # pgrep can match more than one process; list them on one row
+  pid="${pid//$'\n'/,}"
+  # a port of 0 means no port, as in start_one
+  local port="$PORT"
+  [ "$port" = "0" ] && port=""
+  # tab-separated; the status command aligns the columns
+  printf "%s\t%s\t%s\t%s\t%s\t%s\n" "$procname" "$PROCTYPE" "$state" "${pid:--}" "${port:--}" "$tmuxtag"
 }
 
 list_tmux_sessions() {
@@ -293,16 +338,20 @@ foreachtarget() {
 usage() {
   cat >&2 <<USAGE
 usage: torqx.sh {start|stop|restart|status|attach|export-systemd} [procname|all] [--tmux] [extra torqx_init.q args]
-  start [procname|all] [--tmux|-t] [-norun ...]  start one or all process.csv rows (all skips
+  start [procname|all] [--tmux] [-norun ...]  start one or all process.csv rows (all skips
                                        rows whose optional startwithall column is 0)
-                                       --tmux/-t: run in attachable tmux sessions (dev mode)
+                                       --tmux: run in attachable tmux sessions (dev mode)
                                        instead of background nohup+logfile
+                                       other flags, e.g. q's -t timer, are passed to the process
   stop [procname|all]                 stop one or all (also cleans up any tmux session)
   restart [procname|all] [--tmux] ... stop then start
-  status [procname|all]               show up/down (tags tmux-managed procs), no args means all
+  status [procname|all]               table of process, proctype, up/down, pid and port
+                                       (tags tmux-managed procs), no args means all
   attach [procname]                    attach to a process's tmux session; no arg lists sessions
   export-systemd [procname|all]       write systemd --user unit file(s) to
                                        \$TORQXAPPHOME/systemd/, no args means all
+  process.csv's optional extras column adds q args to that row's process, e.g. -parentproctype wdb
+  a process.csv port may be {VAR}, {VAR}+N or {VAR}-N, e.g. {KDBBASEPORT}+20
 
   dev-mode aliases (equivalent to the --tmux flag):
   devstart [procname|all] [args]      = start --tmux
@@ -341,13 +390,13 @@ case "$cmd" in
   devattach) cmd="attach" ;;
 esac
 
-# pre-scan the remaining args: pull out the --tmux/-t flag (which may appear anywhere) so it is
+# pre-scan the remaining args: pull out the --tmux flag (which may appear anywhere) so it is
 # NOT forwarded to torqx_init.q, and collect the rest as the positional target + passthrough args.
 target=""
 args=()
 for a in "$@"; do
   case "$a" in
-    --tmux|-t) TMUX_MODE=1 ;;
+    --tmux) TMUX_MODE=1 ;;
     *)
       if [ -z "$target" ] && [ "${a#-}" = "$a" ]; then
         target="$a"          # first non-flag token is the target (procname|all)
@@ -362,7 +411,9 @@ case "$cmd" in
   start)          foreachtarget start_one "$target" "${args[@]}" ;;
   stop)           foreachtarget stop_one "$target" ;;
   restart)        foreachtarget stop_one "$target"; sleep 1; foreachtarget start_one "$target" "${args[@]}" ;;
-  status)         foreachtarget status_one "$target" ;;
+  status)         { printf "PROCESS\tPROCTYPE\tSTATUS\tPID\tPORT\t\n"; foreachtarget status_one "$target"; } |
+                    { if command -v column >/dev/null; then column -t -s $'\t'; else cat; fi; }  # unaligned without column
+                  exit "${PIPESTATUS[0]}" ;;
   attach)         attach_cmd "$target" ;;
   export-systemd) foreachtarget export_one "$target"; print_export_instructions "$target" ;;
   *)              usage ;;

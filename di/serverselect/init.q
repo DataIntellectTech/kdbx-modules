@@ -6,5 +6,5 @@
 version:first read0`:::VERSION
 
 export:([init;
-  addserverfull;addserverattr;addserver;setserveractive;getserverstable;addserversfromtable;
+  addserverfull;addserverattr;addserver;setserveractive;setattributes;getserverstable;addserversfromtable;
   getservers;selector;getserverbytype;gethandlebytype;gethpbytype;getserverids;version])

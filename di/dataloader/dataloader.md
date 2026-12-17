@@ -136,3 +136,7 @@ mktflag| c
 cond   | h
 exclude| b
 ```
+
+## Version
+
+`dataloader.version` is the module version, read from the `VERSION` file.

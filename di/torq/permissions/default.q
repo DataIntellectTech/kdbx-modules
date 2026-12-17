@@ -45,6 +45,9 @@ pm[`grantfunction][`.dataaccess.shardresult;`systemuser;{1b}];
 pm[`grantfunction][`.dataaccess.sharderror;`systemuser;{1b}];
 pm[`grantfunction][`.pm.execas;`systemuser;{1b}];
 
+/ --- monitor: checked processes post each result back on the monitor's own handle ---
+pm[`grantfunction][`checkresulthandler;`systemuser;{1b}];
+
 / --- end of day: the wdb drives the hdb, idb, rdb and sort workers ---
 pm[`grantfunction][`.hdb.reload;`systemuser;{1b}];
 pm[`grantfunction][`.idb.intradayreload;`systemuser;{1b}];
@@ -54,16 +57,16 @@ pm[`grantfunction][`.merge.syncpartsizes;`systemuser;{1b}];
 pm[`grantfunction][`.merge.clearpartsizes;`systemuser;{1b}];
 pm[`grantfunction][`endofday;`systemuser;{1b}];
 pm[`grantfunction][`reload;`systemuser;{1b}];
+pm[`grantfunction][`.wdb.handler;`systemuser;{1b}];
+
+/ --- reporter: queried processes and the gateway post each result back on the reporter's own handle ---
+pm[`grantfunction][`postback;`systemuser;{1b}];
+pm[`grantfunction][`gwpostback;`systemuser;{1b}];
 
 / --- housekeeping, log rolling, process control ---
 pm[`grantfunction][`.housekeeping.runjobs;`systemuser;{1b}];
 pm[`grantfunction][`.logroll.rollnow;`systemuser;{1b}];
 pm[`grantfunction][`exit;`systemuser;{1b}];
-
-/ NOT granted here: `each`, for the idb's read of the wdb's published paths. The check names a
-/ function with `$string(first e), and a .q keyword is a lambda, so that yields `k){x'y} and no
-/ grant on `each can ever match it. A permissioned wdb cannot serve an idb for this reason -
-/ see di/permissions/permissions.md, "List-form IPC messages and eval".
 
 / --- data access: the group, not the role, controls table access ---
 / Apps grant their own tables. These are the framework's own.
@@ -72,6 +75,11 @@ pm[`grantaccess][`heartbeat;`systemuser;`read];
 pm[`grantaccess][`heartbeat;`systemuser;`write];
 pm[`grantaccess][`logmsg;`systemuser;`read];
 pm[`grantaccess][`logmsg;`systemuser;`write];
+/ the wdb paths and state an idb reads at init
+pm[`grantaccess][`.wdb.savedir;`systemuser;`read];
+pm[`grantaccess][`.wdb.hdbdir;`systemuser;`read];
+pm[`grantaccess][`.wdb.currentpartition;`systemuser;`read];
+pm[`grantaccess][`.wdb.writedownmode;`systemuser;`read];
 
 / kdb reports .z.u as the NULL symbol for a message arriving on a handle THIS process opened, so a
 / peer's reply (a gateway callback, say) is attributed to no user. TorQ covers this with a

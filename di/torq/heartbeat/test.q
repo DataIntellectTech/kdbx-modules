@@ -68,7 +68,7 @@ stoppub:{[] @[{neg[x]"exit 0";neg[x][]};PH;()]; system "sleep 0.2"; system "rm -
 
 / subscribe through getheartbeats with .servers.getservers answering the publisher's handle
 subtopub:{[]
-  .servers.getservers:{[a;b;c;d;e] ([]w:enlist PH)};
+  .servers.getservers:{[a;b;c;d;e] ([]w:enlist PH;proctype:`hdb)};
   ms[`getheartbeats][`ALL];
   };
 

@@ -22,6 +22,12 @@ run,0,0,q,addpartition[TESTDATE-1],1,,a third dated partition appears under the 
 run,0,0,q,.idb.intradayreload[],1,,call the published root-level reload entry point
 true,0,0,q,9=count widgets,1,,the partition count changed so reload remounted and sees all three
 
+comment,,,,,,,row counts after an append to a mounted partition
+run,0,0,q,appendrows[TESTDATE],1,,the wdb appends two rows to a partition that is already mounted
+run,0,0,q,.idb.intradayreload[],1,,reload with the partition count unchanged - no remount
+true,0,0,q,11=count widgets,1,,count sees the appended rows - the row-count caches were cleared
+true,0,0,q,11=count select from widgets,1,,and agrees with a full select
+
 run,0,0,q,delete widgets from `.,1,,drop it again before testing a savedir that is not on disk
 run,0,0,q,resetcalls[],1,,reset call log
 run,0,0,q,setwdbmissingdir[],1,,the wdb reports a savedir that does not exist yet
@@ -101,6 +107,9 @@ run,0,0,q,idb[`init][cfg[];mockdeps[]],1,,init must ask the wdb for the dirs
 true,0,0,q,askedwdb[],1,,it waited for a wdb and queried it
 true,0,0,q,askedforvars[],1,,and asked for exactly .wdb.savedir/.wdb.hdbdir/.wdb.currentpartition/.wdb.writedownmode
 true,0,0,q,TESTDATE~recordedpartition[],1,,and recorded the wdb's current partition
+run,0,0,q,systemsetup[],1,,the framework permission rules loaded with a systemuser
+true,0,0,q,systemreadswdb[],1,,a permissioned wdb returns the four values to a systemuser
+true,0,0,q,torqformrefused[],1,,where TorQ's (each;value;...) form is refused
 true,0,0,q,`widgets in tables[],1,,and mounted the directory the wdb reported
 true,0,0,q,`widgets in .Q.pt,1,,still a partitioned root mount
 

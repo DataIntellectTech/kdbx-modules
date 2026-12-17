@@ -1,5 +1,6 @@
 action,ms,bytes,lang,code,repeat,comment
 before,0,0,q,simtick:use`di.simtick,1,,Initialize module
+true,0,0,q,(first read0 `:di/simtick/VERSION)~simtick`version,1,version is read from VERSION
 before,0,0,q,cfgs:simtick.loadconfig`:di/simtick/presets.csv,1,,Load presets
 before,0,0,q,cfg:cfgs`default,1,,Get default config
 before,0,0,q,duration:23400,1,,Session duration in seconds (6.5 hours)

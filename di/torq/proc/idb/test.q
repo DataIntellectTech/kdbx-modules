@@ -42,7 +42,24 @@ initnovar:{[v]
 askedwdb:{[] `waitfortype in exec fn from scalls}
 
 / the query the idb actually sent, captured by the mock handle
-askedforvars:{[] LASTQ~(each;value;`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)}
+askedforvars:{[] (100h=type first LASTQ) and (1_LASTQ)~enlist`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode}
+/ the repo root, captured at load as the fixtures change directory
+REPODIR:system "cd";
+
+/ load the framework permission rules into di.permissions with a systemuser k4usys
+systemsetup:{[]
+  p:use`di.permissions;
+  p[`init][(enlist`enabled)!enlist 1b;`log`handlers!(`info`warn`error!3#{[c;m]};`register`remove`list!({[e;ph;n;p;f]};{[e;n]};{[e]()}))];
+  system "l ",REPODIR,"/di/torq/permissions/default.q";
+  p[`adduser][`k4usys;`local;`md5;md5"pw"];
+  p[`assignrole][`k4usys;`systemuser];
+  p[`addtogroup][`k4usys;`systemuser];
+  }
+
+/ what a systemuser gets for message m from a permissioned wdb
+asksystemuser:{[m] .[(use`di.permissions)`requ;(`k4usys;m);{"'",x}]}
+systemreadswdb:{[] (value each `.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)~asksystemuser LASTQ}
+torqformrefused:{[] (asksystemuser (each;value;`.wdb.savedir`.wdb.hdbdir`.wdb.currentpartition`.wdb.writedownmode)) like "'pm: *"}
 resetservercalls:{[] `scalls set ([]fn:`symbol$();arg:()); `WAITOK set 1b; `LASTQ set ();}
 
 FIXTUREDIR:"/tmp/di_idb_k4unit_fixture"
@@ -103,6 +120,9 @@ datemounted:{[d] idbdir[]~.Q.dd[hsym `$FIXTUREDIR;d]}
 
 / a new dated partition appears under the savedir root, as the wdb's first flush of a new day makes
 addpartition:{[d] (` sv (hsym `$FIXTUREDIR,"/",(string d),"/widgets";`)) set .Q.en[hsym `$FIXTUREHDBDIR;([]id:1 2 3;name:`a`b`c)];}
+
+/ the wdb appends rows to a partition that is already mounted, as an intraday flush does
+appendrows:{[d] (` sv (hsym `$FIXTUREDIR,"/",(string d),"/widgets";`)) upsert .Q.en[hsym `$FIXTUREHDBDIR;([]id:4 5;name:`a`b)];}
 
 / a partitioned writedown mode: savedir/<partition>/<int partition>/<table>, as the wdb's partbyenum writes
 setupenumfixture:{[]

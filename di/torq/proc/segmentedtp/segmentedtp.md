@@ -51,9 +51,13 @@ its own, and `di/torq/settings/segmentedtp.q` declares them all. `stplg<key>` se
 Any of them can be given on the command line as `-stplg<key>`, `-sctp<key>` or `-createlogs`; an app sets only the
 keys it overrides.
 
-An `eodtime` section, passed to di.eodtime's `init`: `rolltimezone`, `datatimezone`, `rolltimeoffset`. Timezone
-strings become symbols and a `rolltimeoffset` string or number of seconds becomes a timespan; an unconvertible offset
-errors at init.
+Flat, passed to di.eodtime's `init` as in di.torq.proc.tickerplant: `rolltimezone`, `datatimezone`, `rolltimeoffset`.
+Timezone strings become symbols and a `rolltimeoffset` string or number of seconds becomes a timespan; an unconvertible
+offset errors at init. An `[eodtime]` section is not read and logs a warning.
+
+Set them in the app's default tier (TorqX `appconfig/settings/default.toml`), as TorQ keeps them in its `default.q`:
+a chained STP runs its own di.eodtime and doesn't read its upstream's procname file, so with the roll only in, say,
+`stp1.toml`, it has a different trading date from its upstream.
 
 Flat: `schemafile` (required unless chained), `createlogs` (`1b`, required).
 
@@ -77,12 +81,20 @@ Under di.torq, `generateschemas` is queued with `.proc.addinitlist`, so it runs 
 ## Behaviour to know
 
 - End of period and end of day are checked on each update and each timer tick.
+- To force an end of day, e.g. in a test, run on the tickerplant
+  ``(use`di.eodtime)[`setnextroll] .z.p; .stplg.getnextendUTC[]``; the roll runs on the next update or timer tick.
+  `setnextroll` alone does nothing until the next end of period, as the tick checks `.stplg.nextendUTC`. A forced
+  roll moves the tickerplant to the next date before the clock does; a restart before the scheduled roll goes back
+  to the clock's date, so subscribers replay that date's logs again.
 - If the next period or roll is already past, or more than a day has gone by, the tick stops
   (`.stplg.stopped`) and the check signals; other timer jobs keep running. Any other error in the tick is retried
   on the next tick.
-- Server tracking stays on (TorQ's STP turns it off), so the process can register with discovery. Heartbeating is
-  not wired and query logging is off unless `[querylog]` is enabled, as in TorQ's STP.
-- `segmentedchainedtp` has no subscriber cutoff (TorQ's `.subcut`): slow subscribers are not disconnected.
+- Server tracking stays on (TorQ's STP turns it off), so the process can register with discovery. Heartbeats are
+  off and query logging is off unless `[querylog]` is enabled, as in TorQ's STP.
+- Only the published tables are logged: `heartbeat` (which `di.torq` adds after init), `logmsg` and `svrstoload` get
+  no log, including after a day roll.
+- Slow subscribers are cut off by `di.subcut` (TorQ's `.subcut`), which `di.torq` wires on every process; it is
+  on by default for `segmentedchainedtp` (`di/torq/settings/segmentedchainedtp.q`) and off for `segmentedtp`, as in TorQ.
 - The first logs of a day have `seq` 0, and each period roll adds 1.
 - After an end of period, `currperiod` becomes the old `nextperiod`.
 - `period` replay returns `distinct` count and log pairs for the tables asked for; `day` replay returns every log of

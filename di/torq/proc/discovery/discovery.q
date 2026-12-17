@@ -24,6 +24,8 @@ init:{[config;deps]
   if[not `log in key deps;'"di.torq.proc.discovery: log dependency is required - see di.util.log"];
   if[not `handlers in key deps;'"di.torq.proc.discovery: handlers dependency is required - see di.torq.handlers"];
   .z.m.log:deps`log;
+  / tcp to every process, so getservices hands out host:port rows each client re-formats
+  .servers.SOCKETTYPE:(`symbol$())!`symbol$();
   / initialise connections
   .servers.startup config;
   set[`register;register];

@@ -39,9 +39,22 @@ adjtime:{[p]
 / returns the date in rolltimezone for utc timestamp p
 getday:{[p]"d"$(p+adjtime[p])-rolltimeoffset};
 
+/ a data-clock time (local in datatimezone, as the tickerplant stamps it) to utc, and back
+datatoutc:{[t] $[datatimezone in utczones;t;tz.localtogmt[datatimezone;t]]};
+utctodata:{[t] $[datatimezone in utczones;t;tz.gmttolocal[datatimezone;t]]};
+
 / ============================================================
 / public api
 / ============================================================
+
+/ the partition (trading date) a data-clock time t falls in, as the tickerplant rolls
+getpartition:{[t] getday datatoutc t};
+
+getpartitionstart:{[d]
+  / the data-clock time partition d starts: rolltimeoffset on d in rolltimezone
+  s:rolltimeoffset+`timestamp$d;
+  :utctodata $[rolltimezone in utczones;s;tz.localtogmt[rolltimezone;s]];
+  };
 
 / recomputes utc offset for datatimezone at current time
 getdailyadjustment:{

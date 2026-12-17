@@ -5,7 +5,7 @@ before,0,0,q,"UPDS:();upd:{[t;x] `UPDS set UPDS,enlist t}",1,,a root upd for the
 before,0,0,q,"origcc:{[x] `CCROWS set x};.servers.connectcustom:origcc",1,,a root connectcustom for the wrap to chain onto
 
 comment,,,,,,,exports
-true,0,0,q,"`init`version`addprocs`storeheartbeat`warningperiod`errorperiod~key hb",1,,init version and the four TorQ public functions
+true,0,0,q,"`init`version`addprocs`storeheartbeat`warningperiod`errorperiod`gethb`sethooks~key hb",1,,init version the four TorQ public functions gethb and sethooks
 fail,0,0,q,"hb.init[cfg ()!();`timer`handlers#deps]",1,,init without log errors
 fail,0,0,q,"hb.init[cfg ()!();`log`handlers#deps]",1,,init without timer errors
 fail,0,0,q,"hb.init[cfg ()!();`log`timer#deps]",1,,init without handlers errors
@@ -48,9 +48,17 @@ true,0,0,q,"any calls[`msg] like ""*handle 8:*""",1,,only the unsubscribed rdb h
 true,0,0,q,"not any calls[`msg] like ""*handle 9:*""",1,,proctypes outside CONNECTIONS are skipped
 run,0,0,q,"@[M;`CONNECTIONS;:;`ALL];.servers.connectcustom ([]w:enlist 9i;proctype:`hdb)",1,,connectcustom with `ALL
 true,0,0,q,"any calls[`msg] like ""*handle 9:*""",1,,`ALL subscribes to every proctype
+run,0,0,q,"`calls set 0#calls;.servers.connectcustom ([]w:10 11i;proctype:`segmentedtp`tickerplant)",1,,connectcustom with `ALL and only excluded types
+true,0,0,q,"not any calls[`msg] like ""*handle 1[01]:*""",1,,excluded types are not subscribed to under `ALL
+true,0,0,q,"10 11i~CCROWS`w",1,,excluded types still reach the wrapped connectcustom
+run,0,0,q,"`calls set 0#calls;.servers.getservers:{[a;b;c;d;e] ([]w:12 13i;proctype:`chainedtp`rdb)};ms[`getheartbeats][`ALL]",1,,getheartbeats with an excluded and a wanted type
+true,0,0,q,"(any calls[`msg] like ""*handle 13:*"") and not any calls[`msg] like ""*handle 12:*""",1,,getheartbeats skips excluded types
 run,0,0,q,@[M;`subscribedhandles;:;0 0Ni],1,,reset subscribed handles
 run,0,0,q,"hbinit enlist[`heartbeatsubscribetypes]!enlist (""rdb"";""hdb"")",1,,subscribe types given as strings
 true,0,0,q,"`rdb`hdb~ms`CONNECTIONS",1,,string subscribe types become symbols
+true,0,0,q,"`tickerplant`chainedtp`segmentedtp`segmentedchainedtp~ms`excludetypes",1,,the default excludes the tickerplant types
+run,0,0,q,"hbinit enlist[`heartbeatexcludetypes]!enlist (""rdb"";""hdb"")",1,,exclude types given as strings
+true,0,0,q,"`rdb`hdb~ms`excludetypes",1,,string exclude types become symbols
 run,0,0,q,"hbinit enlist[`heartbeatsubscribetypes]!enlist ""ALL"";ms[`connectcustom][{x};([]w:enlist 9i;proctype:`hdb)]",1,,ALL given as a string
 true,0,0,q,"any calls[`msg] like ""*handle 9:*""",1,,"ALL as a string subscribes to every proctype"
 run,0,0,q,@[M;`subscribedhandles;:;0 0Ni],1,,reset subscribed handles
@@ -80,6 +88,13 @@ true,0,0,q,"(enlist`rdb1)~exec procname from last ERRED",1,,processerror gets th
 true,0,0,q,"any (calls`lvl)=`error",1,,heartbeatdebug logs the error
 run,0,0,q,ms[`storeheartbeat] hbrow[`rdb;`rdb1;.z.p],1,,rdb1 heartbeats again
 true,0,0,q,"00b~flags`rdb1",1,,recovery clears both flags
+true,0,0,q,"ms[`hb]~hb.gethb[]",1,,gethb returns hb
+fail,0,0,q,"hb.sethooks enlist[`other]!enlist {[x]}",1,,sethooks refuses other keys
+run,0,0,q,"SETW:();hb.sethooks enlist[`processwarning]!enlist {`SETW set SETW,enlist x};settime[`rdb1;.z.p-0D00:00:50];ms[`checkheartbeat][]",1,,replace processwarning only and warn rdb1 again
+true,0,0,q,"(enlist`rdb1)~exec procname from last SETW",1,,the new processwarning gets the warning rows
+run,0,0,q,"settime[`rdb1;.z.p-0D00:01:10];ms[`checkheartbeat][]",1,,rdb1 past the error period
+true,0,0,q,"(enlist`rdb1)~exec procname from last ERRED",1,,processerror is kept
+run,0,0,q,"hb.sethooks hooks;ms[`storeheartbeat] hbrow[`rdb;`rdb1;.z.p]",1,,restore the fixture hooks and recover rdb1
 
 comment,,,,,,,publishheartbeat
 run,0,0,q,"@[M;`hbcounter;:;0j];.ps.initialised:0b;ms[`publishheartbeat][]",1,,publish before .ps.initialise

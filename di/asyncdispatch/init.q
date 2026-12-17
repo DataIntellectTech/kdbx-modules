@@ -5,10 +5,10 @@
 version:first read0`:::VERSION
 
 export:([
-  setformatresponse;setcallbacks;setavailableservers;setgetnextqueryid;
+  setformatresponse;setcallbacks;setavailableservers;setgetnextqueryid;setholdfn;
   addserver;removeserverhandle;
   addclientdetails;removeclienthandle;
   addserverresult;addservererror;
-  execquery;execqueryto;
+  execquery;execqueryto;runqueued;errorinflight;
   checktimeout;removequeries;removeinactive;removeclients;
   init;version])

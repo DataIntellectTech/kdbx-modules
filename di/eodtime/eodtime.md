@@ -38,7 +38,7 @@ Configuration keys `rolltimezone`, `datatimezone`, and `rolltimeoffset` are all 
 | `` `log `` | yes | Log dep - at minimum `info` function `{[c;m]}` |
 | `` `rolltimezone `` | no | Timezone for EOD roll scheduling. Default: `` `$"GMT" `` |
 | `` `datatimezone `` | no | Timezone for stamping incoming data. Default: `` `$"GMT" `` |
-| `` `rolltimeoffset `` | no | Offset from midnight for the EOD roll (e.g. `0D17:00:00.000` for a 5pm roll). Default: `0D` |
+| `` `rolltimeoffset `` | no | Offset from midnight for the EOD roll (e.g. `0D17:00:00.000` for a 5pm roll, or `-0D07:00:00` for the same 5pm roll labelled with the next day's date, the FX trade date; see `getpartition`). Default: `0D` |
 
 `init` must be called before any other function. It computes the initial values of `d`, `nextroll`, and `dailyadj`. Calling getters before `init` returns uninitialised defaults (`0Nd`, `0Wp`, `0D`) which will produce wrong results in downstream processes.
 
@@ -100,6 +100,44 @@ eodtime.getroll[.z.p]
 / 2025.06.02D00:00:00.000000000
 ```
 
+### `getpartition[t]` / `getpartitionstart[d]`
+Partitions as the tickerplant rolls them, for a reader such as di.dataaccess and the gateway. Times are on the data
+clock (local in the data timezone, as the tickerplant stamps them).
+- `getpartition[t]`: the partition a time falls in (`getday` of the time in UTC), as TorQ's `.eodtime.getday`.
+- `getpartitionstart[d]`: the time partition `d` starts, `rolltimeoffset` on `d` in the roll timezone. Partition `d`
+  covers `getpartitionstart d` up to `getpartitionstart d+1`.
+
+GMT at midnight gives calendar days and `` `timestamp$d ``. They convert with the data timezone's offset at each
+time, where the tickerplant stamps with `dailyadj`, refreshed at the roll: on a day the clocks change, a row within an
+hour of the roll can fall in the neighbouring partition.
+```q
+eodtime.getpartition 2026.12.10D01:00 2026.12.10D04:00   / rolling at 03:12 gmt
+/ 2026.12.09 2026.12.10
+eodtime.getpartitionstart 2026.01.10 2026.07.10          / rolling at 17:00 America/New_York
+/ 2026.01.10D22:00:00.000000000 2026.07.10D21:00:00.000000000
+```
+
+**A non-midnight roll and the date a day is labelled with.** Partition `d` starts at `rolltimeoffset` on `d`, so the
+sign of the offset decides which date a session gets. With `America/New_York`, `0D17:00:00` and `-0D07:00:00` both
+roll at 17:00 New York (22:00 UTC in winter, 21:00 in summer):
+
+- `0D17:00:00` labels a day by the date it **starts**: the session from 17:00 on the 10th is partition the 10th.
+- `-0D07:00:00` (17:00 the day before) labels it by the date it **ends**: the session from 17:00 on the 10th is
+  partition the 11th. This is the FX trade date, where 17:00 New York starts the next trade date.
+
+```q
+/ rolltimezone America/New_York, rolltimeoffset -0D07:00:00: the FX trade date
+eodtime.getroll 2026.12.10D12:00
+/ 2026.12.10D22:00:00.000000000
+eodtime.getpartition 2026.12.10D21:59 2026.12.10D22:01   / a minute either side of the roll
+/ 2026.12.10 2026.12.11
+eodtime.getpartitionstart 2026.12.11
+/ 2026.12.10D22:00:00.000000000
+```
+
+With `0D17:00:00` the same calls give `2026.12.10D22:00`, `2026.12.09 2026.12.10` and `2026.12.11D22:00`. In a TorqX
+`.toml` settings file the offset is a string: `rolltimeoffset = "-0D07:00:00"`.
+
 ### `setnextroll[x]`
 Update the stored next roll timestamp. Called by the tickerplant after completing an EOD roll.
 ```q
@@ -160,7 +198,8 @@ The test suite injects a no-op mock logger and a capturing logger that records `
 
 ## Notes
 
-- `rolltimeoffset` adjusts the roll time from midnight - e.g. `0D17:00:00.000` produces a 5pm local roll
+- `rolltimeoffset` adjusts the roll time from midnight - e.g. `0D17:00:00.000` produces a 5pm local roll. A negative offset rolls the evening before: `-0D07:00:00` is the same 5pm roll, but labels each day with the date it ends (the FX trade date) rather than the date it starts (see `getpartition`)
 - `getdailyadj` returns the cached offset; `getdailyadjustment` recomputes it live. Always call `getdailyadjustment` after an EOD roll rather than relying on the cached value
 - `"GMT"`, `"UTC"`, and `"Etc/GMT"` are zero-offset shortcuts not passed to `di.tz`. `"Etc/UTC"` is valid and passes through normally
 - Only `info` is required in the log dep - `warn` and `error` are accepted if present but never called by this module. The dep must already match the binary `{[c;m]}` contract; the module does not adapt other shapes
+- Don't set `rolltimeoffset` to a time the clocks skip or repeat in `rolltimezone` (London 01:00-02:00, New York 01:00-03:00): on those two days `getpartitionstart` can be an hour off the roll `getpartition` uses. TorQ has the same edge.

@@ -11,6 +11,7 @@ true,0,0,q,`widgets in tables[],1,,the fixture table was mounted
 true,0,0,q,3=count widgets,1,,mounted table has the expected row count
 true,0,0,q,0<count select from calls where lvl=`info,1,,init logged at least one info message
 true,0,0,q,`reload in key `.hdb,1,,init published reload at the real root namespace .hdb
+true,0,0,q,"(`partition`tables`schema!(`date$();t;t!{cols `.[x]} each t:tables`.))~.proc.getattributes`",1,,init published .proc.getattributes: no partitions in a flat database
 
 run,0,0,q,delete widgets from `.,1,,drop the in-memory table to prove reload actually remounts it
 run,0,0,q,.hdb.reload[],1,,call the published root-level reload entry point
@@ -26,5 +27,32 @@ run,0,0,q,delete widgets from `.,1,,drop it again before testing a string-typed 
 run,0,0,q,resetcalls[],1,,reset call log
 run,0,0,q,hdb.init[absdirstringcfg[];mockdeps[]],1,,init with dir as a plain q string - simulates a .toml-sourced settings value
 true,0,0,q,`widgets in tables[],1,,resolvedir normalized the string to a symbol internally and mounted correctly
+
+run,0,0,q,delete widgets from `.,1,,drop it again before testing a .toml-style absolute dir
+run,0,0,q,hdb.init[absdirtomlcfg[];mockdeps[]],1,,init with an absolute dir string without a leading colon - as a .toml dir
+true,0,0,q,`widgets in tables[],1,,the absolute .toml-style dir mounted the fixture
+true,0,0,q,(hsym`$FIXTUREDIR)~.m.di.0torq.0proc.0hdb.dir,1,,and resolved to the fixture dir unchanged
+
+run,0,0,q,delete widgets from `.,1,,drop it again before testing a .toml-style relative dir
+run,0,0,q,hdb.init[reldirtomlcfg[];mockdeps[]],1,,init with a relative dir string without a leading colon - as dir = "hdb" in .toml
+true,0,0,q,`widgets in tables[],1,,the relative .toml-style dir mounted the fixture
+true,0,0,q,(hsym`$FIXTUREDIR)~.m.di.0torq.0proc.0hdb.dir,1,,and resolved against TORQXAPPHOME without dropping its first character
+
+run,0,0,q,setuppartfixture[],1,,create a partitioned database with one date
+run,0,0,q,hdb.init[partdircfg[];mockdeps[]],1,,init on the partitioned database
+true,0,0,q,(enlist 2026.01.01)~(.proc.getattributes`)`partition,1,,.proc.getattributes advertises the loaded date
+true,0,0,q,(`date`price)~(.proc.getattributes`)[`schema;`trades],1,,and a partitioned table's columns with date
+run,0,0,q,leavepartfixture[],1,,return to the start directory before the fixture is removed
+
+run,0,0,q,resetcalls[],1,,reset call log
+run,0,0,q,hdb.init[missingdircfg[];mockdeps[]],1,,init on a dir that does not exist does not error - the hdb starts with no tables
+true,0,0,q,1=count select from calls where lvl=`error,1,,the failed mount was logged once as an error
+true,0,0,q,"all (first exec msg from calls where lvl=`error) like/: (""failed to mount *"";""*notyet*"")",1,,and the error names the dir
+true,0,0,q,not `gadgets in tables[],1,,nothing was mounted
+true,0,0,q,`reload in key `.hdb,1,,reload is still published
+run,0,0,q,createmissingdir[],1,,create the dir with a table - as the wdb's first end of day does
+run,0,0,q,.hdb.reload[],1,,reload once the dir exists
+true,0,0,q,`gadgets in tables[],1,,reload mounted the dir
+run,0,0,q,leavepartfixture[],1,,return to the start directory before the fixture is removed
 
 after,0,0,q,teardownfixture[],1,,remove the temp fixture directory

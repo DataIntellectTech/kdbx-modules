@@ -28,7 +28,22 @@ true,0,0,q,`k4unittest~(r`config)`owner,1,,config cascade reached the app-level 
 true,0,0,q,000b~(r`config)`discoveryregister`connectionsfromdiscovery`debug,1,,builtin default.q leaves discovery off and debug off
 true,0,0,q,`widgets in tables[],1,,the built-in hdb module actually mounted the fixture hdb dir
 true,0,0,q,(`handlers`log`servers`timer)~asc key r`deps,1,,all four core deps (incl injected servers) were built and passed through
+true,0,0,q,"1b~(r`config)`timerlogcall",1,,builtin default.q runs timer jobs through the 0 handle (timerlogcall on)
+true,0,0,q,.m.di.0timer.logcall,1,,buildtimerdep passed timerlogcall to di.timer as logcall
+run,0,0,q,".m.di.0torq.buildtimerdep[()!();enlist[`timerlogcall]!enlist 0b;r[`deps]`log]",1,,build the timer dep with timerlogcall off
+true,0,0,q,not .m.di.0timer.logcall,1,,timerlogcall off runs di.timer jobs directly
+run,0,0,q,".m.di.0torq.buildtimerdep[()!();enlist[`timerlogcall]!enlist 1b;r[`deps]`log]",1,,restore timerlogcall on
 true,0,0,q,".m.di.0torq.heartbeatwired and `heartbeat in .stpps.t",1,,heartbeat wired and its root table registered by .ps.initialise
+true,0,0,q,"(`warn`error~.m.di.0torq.logmsglevels) and `logmsg in .stpps.t",1,,builtin default.q publishes warn and error log lines and logmsg is registered by .ps.initialise
+run,0,0,q,"psorig:.ps.publish;PUBS:();.ps.publish:{[t;x] `PUBS set PUBS,enlist (t;x)};r[`deps][`log][`info][`ctx;""fine""];r[`deps][`log][`warn][`ctx;""careful""];r[`deps][`log][`error][`ctx;""oops""]",1,,log at each level with .ps.publish captured
+true,0,0,q,"(`logmsg`logmsg;`WARN`ERR;`hdb`hdb;`hdb`hdb;`ctx`ctx;(""careful"";""oops""))~(PUBS[;0];PUBS[;1;0;`loglevel];PUBS[;1;0;`sym];PUBS[;1;0;`proctype];PUBS[;1;0;`id];PUBS[;1;0;`message])",1,,warn and error are published as TorQ's WARN and ERR logmsg rows; info is not
+true,0,0,q,"(cols logmsg)~cols PUBS[0;1]",1,,a row has the logmsg columns
+run,0,0,q,".ps.publish:{[t;x] '""down""};r[`deps][`log][`error][`ctx;""oops""]",1,,a failed publish is dropped without signalling
+run,0,0,q,"PUBS:();.ps.publish:{[t;x] `PUBS set PUBS,enlist (t;x)};.m.di.0torq.initlogmsg `logmsglevels`procname`proctype!(`symbol$();`hdb;`hdb);r[`deps][`log][`error][`ctx;""oops""]",1,,no levels
+true,0,0,q,"()~PUBS",1,,publish nothing
+fail,0,0,q,".m.di.0torq.initlogmsg `logmsglevels`procname`proctype!(`warn`bad;`hdb;`hdb)",1,,an unknown level errors
+run,0,0,q,".m.di.0torq.initlogmsg `logmsglevels`procname`proctype!(""warn error"";`hdb;`hdb);.ps.publish:psorig",1,,levels as a string; restore .ps.publish
+true,0,0,q,"`warn`error~.m.di.0torq.logmsglevels",1,,are read as symbols
 true,0,0,q,99h=type .clients.clients,1,,init wired client tracking (.clients.clients exists)
 run,0,0,q,"ctorig:(.m.di.0clienttracking.hit;.m.di.0clienttracking.hite); .m.di.0clienttracking.hit:{HITS+::1;x}; .m.di.0clienttracking.hite:{HITE+::1;'x}; HITS::HITE::UPD::0; tgt:{[x] x}; upd:{[t;x] UPD+::1}; .u.upd:upd",1,,count client-tracking hits and upd calls
 run,0,0,q,.z.ps (`tgt;1),1,,a non-upd async message
@@ -49,6 +64,13 @@ run,0,0,q,r2:tq.init[`hdb;`hdb;enlist[`log]!enlist`di.util.log],1,,init with an 
 true,0,0,q,`hdb~r2`proctype,1,,override path still resolves the same identity
 
 true,0,0,q,`di.torq.proc.segmentedtp~.m.di.0torq.builtin`segmentedchainedtp,1,,segmentedchainedtp runs the segmentedtp module
+true,0,0,q,(`segmentedtp;`segmentedchainedtp)~.m.di.0torq.settingstiers[`;`segmentedchainedtp],1,,segmentedchainedtp reads the segmentedtp tier then its own
+true,0,0,q,(`;`segmentedtp)~.m.di.0torq.settingstiers[`;`segmentedtp],1,,other proctypes keep their tiers unchanged
+true,0,0,q,(`wdb;`sort)~.m.di.0torq.settingstiers[`wdb;`sort],1,,an explicit parentproctype is kept for other proctypes
+true,0,0,q,(`p;`segmentedtp)~.m.di.0torq.settingstiers[`p;`segmentedchainedtp],1,,segmentedchainedtp with an explicit parentproctype keeps the segmentedtp tier
+run,0,0,q,"cs:{(use`di.torq.config)[`cascade] . .m.di.0torq.roots[],.m.di.0torq.settingstiers[`;x],`$string[x],""1""} each `segmentedtp`segmentedchainedtp",1,,cascade the segmentedtp and segmentedchainedtp settings
+true,0,0,q,(0b;1b)~cs@\:`subcutenabled,1,,"subscriber cutoff is on for segmentedchainedtp only, as in TorQ"
+true,0,0,q,(`subcutenabled _ cs 0)~`subcutenabled _ cs 1,1,,segmentedchainedtp otherwise gets exactly segmentedtp's settings
 run,0,0,q,r3:tq.init[TESTPROCNAME;`testinst;()!()],1,,explicit-identity init for a custom proctype
 true,0,0,q,TESTPROCNAME~r3`proctype,1,,identity resolved for the custom proctype
 true,0,0,q,`widget in key .k4unittestproc.capturedconfig,1,,config cascade reached the custom proctype's own settings file
@@ -67,6 +89,8 @@ run,0,0,q,r5:tq.init[TESTPROCNAME;`testinst;enlist[`norun]!enlist 1b],1,,re-init
 true,0,0,q,0=.k4unittestproc.runcalled,1,,-norun skipped the hook - count stayed at 0 instead of incrementing to 1
 
 true,0,0,q,APPCOMMON_LOADED,1,,app-code cascade loaded code/common/*.q during init (at root)
+true,0,0,q,`appoverride~.checks.memorycheck 0,1,,an app's .checks.* override survives init (stock checks are published before app code)
+true,0,0,q,.checks.symwcheck~(use`di.torq.checks)`symwcheck,1,,checks the app does not override are still the stock ones
 true,0,0,q,APPPROC_LOADED,1,,app-code cascade loaded code/<proctype>/*.q during init (at root)
 true,0,0,q,not `APPNAME_LOADED in key `.,1,,procname-tier code/<procname>/ is OFF by default (loadnamecode)
 run,0,0,q,enablenamecode[],1,,enable procname-tier loading via the procname settings tier
@@ -75,7 +99,7 @@ true,0,0,q,`APPNAME_LOADED in key `.,1,,procname-tier code now loads when loadna
 
 true,0,0,q,`hdb~r`proctype,1,,sanity: hdb (no .hdb.run published) still inited cleanly earlier with no hook and no error
 
-run,0,0,q,system "p 28580",1,,rebind to the port process.csv says hdb owns
+run,0,0,q,system "p 28580",1,,rebind to the port process.csv gives hdb as {K4TORQBASEPORT}+80
 run,0,0,q,r4:tq.init[`;`;()!()],1,,auto-detect identity now that the port uniquely matches one row
 true,0,0,q,`hdb~r4`proctype,1,,auto-detected the right proctype
 true,0,0,q,`hdb~r4`procname,1,,auto-detected the right procname
@@ -83,7 +107,7 @@ true,0,0,q,`hdb~r4`procname,1,,auto-detected the right procname
 comment,,,,,,,command-line override layer - clioverrideparams filters .Q.opt .z.x into config-override params
 run,0,0,q,cliopts:sampleopts[],1,,a synthetic .Q.opt-shape command line (reserved launcher flags + myrows/myname setting flags)
 true,0,0,q,`myname`myrows~asc key .m.di.0torq.clioverrideparams[cliopts],1,,only the real setting flags survive the filter
-true,0,0,q,not any `proctype`procname`torqxstackid`p`norun in key .m.di.0torq.clioverrideparams[cliopts],1,,every reserved launcher/identity flag is dropped before overrideconfig
+true,0,0,q,not any `proctype`procname`torqxstackid`p`norun`stoponerror in key .m.di.0torq.clioverrideparams[cliopts],1,,every reserved launcher/identity flag is dropped before overrideconfig
 true,0,0,q,(enlist"7")~(.m.di.0torq.clioverrideparams[cliopts])`myrows,1,,kept override values are unchanged (the .Q.opt string-list shape overrideconfig expects)
 true,0,0,q,0=count .m.di.0torq.clioverrideparams[()!()],1,,an empty command line yields no overrides
 true,0,0,q,0=count .m.di.0torq.clioverrideparams[`proctype`p!((enlist"hdb");(enlist"5560"))],1,,a command line of only reserved flags yields no overrides
@@ -95,7 +119,9 @@ true,0,0,q,not .m.di.0torq.querylogwired,1,,nothing was wired while disabled
 run,0,0,q,.m.di.0torq.initquerylog[enlist[`procname]!enlist`qltest;r4`deps],1,,no [querylog] section at all is also a no-op
 true,0,0,q,not .m.di.0torq.querylogwired,1,,still nothing wired
 true,0,0,q,"(`upd;`.u.upd;""upd"";"".u.upd"")~.m.di.0torq.qlignore (""upd"";"".u.upd"")",1,,toml ignorelist strings expand to both the symbol-head and string-head message shapes
-run,0,0,q,.m.di.0torq.initquerylog[qlcfg 1b;r4`deps],1,,enable with defaults - memory-only log plus the flush timer job
+run,0,0,q,.m.di.0torq.initquerylog[qlcfg 1b;r4`deps],1,,enable with defaults - memory and disk logs plus the flush timer job
+true,0,0,q,qldiskfile[],1,,a section without logtodisk writes a disk log under TORQXAPPHOME/logs
+true,0,0,q,(1h;`timestamp$1+.z.d)~exec first each (mode;nextstart) from (r4[`deps][`timer][`getactivejobs])[] where id=`querylogroll,1,,and a job rolls it daily from the next UTC midnight
 true,0,0,q,.m.di.0torq.querylogwired,1,,the wired flag is set
 true,0,0,q,`querylogflush in exec id from (r4[`deps][`timer][`getactivejobs])[],1,,the in-memory flush job was scheduled on the injected timer
 true,0,0,q,3h=exec first mode from (r4[`deps][`timer][`getactivejobs])[] where id=`querylogflush,1,,the flush job reschedules from the end of the previous run (mode 3)
@@ -112,6 +138,9 @@ run,0,0,q,qlsync[],1,,one more sync query
 true,0,0,q,1=(qlcompleted`pg)-n2,1,,re-init is guarded - still one row per query (di.querylog alone would double-wrap)
 run,0,0,q,.m.di.0torq.flushquerylog[],1,,the flush job body runs cleanly
 true,0,0,q,0<qlcompleted`pg,1,,rows younger than flushtime survive a flush
+true,0,0,q,(1b;1b;1b;`upd`.u.upd)~qlsection[`rdb]`enabled`logtomemory`logtodisk`ignorelist,1,,the framework settings turn query logging on by default
+true,0,0,q,not any {qlsection[x]`enabled} each `tickerplant`chainedtp`segmentedtp`compression,1,,and off for the tickerplants and compression as TorQ does
+true,0,0,q,"0b~(qloverride enlist[`querylog.enabled]!enlist enlist""0"")[`querylog;`enabled]",1,,the command line can turn it off (it was an unknown setting)
 
 true,0,0,q,()~sdrun[1b;()!()],1,,startupdeps omitted: no wait
 true,0,0,q,()~sdrun[1b;enlist[`startupdeps]!enlist `symbol$()],1,,an empty startupdeps: no wait
@@ -119,5 +148,36 @@ true,0,0,q,(`rdb`idb;1;60)~sdrun[1b;enlist[`startupdeps]!enlist`rdb`idb],1,,a sy
 true,0,0,q,sdtoml[],1,,a space-separated string and text sleep/cycles (toml or command line)
 true,0,0,q,()~sdrun[0b;enlist[`startupdeps]!enlist`rdb],1,,connection tracking off: no wait
 true,0,0,q,sdfail[],1,,a wait that runs out of cycles fails init
+
+comment,,,,,,,password files: default -> parentproctype -> proctype -> procname, most specific wins
+run,0,0,q,"setpasswords `default`pptp`rdb`rdb1!(""d:1"";""pp:2"";""rdb:3"";""rdb1:4"")",1,,a password file at every tier
+true,0,0,q,`rdb1:4~.m.di.0torq.passwordfile[`pptp;`rdb;`rdb1],1,,the procname file wins
+run,0,0,q,"setpasswords `default`pptp`rdb!(""d:1"";""pp:2"";""rdb:3"")",1,,no procname file
+true,0,0,q,`rdb:3~.m.di.0torq.passwordfile[`pptp;`rdb;`rdb1],1,,the proctype file beats the parentproctype file
+run,0,0,q,"setpasswords `default`pptp!(""d:1"";""pp:2"")",1,,only default and parentproctype files
+true,0,0,q,`pp:2~.m.di.0torq.passwordfile[`pptp;`rdb;`rdb1],1,,the parentproctype file beats default
+true,0,0,q,`d:1~.m.di.0torq.passwordfile[`;`rdb;`rdb1],1,,without a parentproctype its file is not read
+run,0,0,q,setpasswords ()!(),1,,no password files
+true,0,0,q,null .m.di.0torq.passwordfile[`pptp;`rdb;`rdb1],1,,no file gives a null userpass
+run,0,0,q,"system ""rm -rf "",APPBASE,""/passwords""",1,,remove the password files
+
+comment,,,,,,,-stoponerror - torqx_init.q run as a script and under QINIT against a proctype whose init errors
+run,0,0,q,bstop:launchbroken[`script;" -stoponerror"],1,,script run with -stoponerror and stdin </dev/null
+true,0,0,q,1=bstop 0,1,,script run with -stoponerror exits 1 and not 3 (the trap was skipped)
+true,0,0,q,"any (bstop 1) like ""*brokenproc.q:*""",1,,script run + -stoponerror: the output contains the failing file:line
+run,0,0,q,"bnoflag:launchbroken[`script;""""]",1,,script run without the flag
+true,0,0,q,3=bnoflag 0,1,,no flag: an init error still exits 3
+true,0,0,q,"any (bnoflag 1) like ""*init failed*""",1,,no flag: the init failure is logged
+true,0,0,q,"any (bnoflag 1) like ""*brokenproc.q:*""",1,,no flag: the stack trace is logged
+run,0,0,q,bqinit:launchbroken[`qinit;" -stoponerror"],1,,QINIT launch with -stoponerror
+true,0,0,q,"any (bqinit 1) like ""*-stoponerror ignored under QINIT*""",1,,under QINIT the flag warns with the script command to use
+true,0,0,q,3=bqinit 0,1,,under QINIT the trap is kept: exit 3
+
+comment,0,0,q,,1,,--- framework permission rules: the eod callbacks a systemuser makes ---
+run,0,0,q,"set[`.wdb.handler;{[x]}];set[`.hdb.reload;{[x]}];set[`.wdb.notgranted;{[x]}]",1,,the eod functions at root as on the receiving processes
+run,0,0,q,systemsetup[],1,,the framework permission rules loaded with a systemuser
+true,0,0,q,"systemallowed (`.wdb.handler;(`hdb;1b;`$""reloaded successfully""))",1,,an hdb may call .wdb.handler back after a reload
+true,0,0,q,"systemallowed (`.hdb.reload;::)",1,,and the wdb may still call .hdb.reload
+true,0,0,q,"not systemallowed (`.wdb.notgranted;::)",1,,an ungranted function is still refused
 
 after,0,0,q,teardownfixture[],1,,remove the temp app fixture and the temp custom-proctype file

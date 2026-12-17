@@ -5,11 +5,11 @@ before,0,0,q,mlog:`info`warn`error!(3#enlist {[c;m]}),1,,a minimal (binary) log 
 fail,0,0,q,gw.init[()!();()!()],1,,init without any deps must error
 fail,0,0,q,gw.init[()!();(enlist`log)!enlist mlog],1,,init with log but no timer/handlers deps must error
 
-true,0,0,q,`init`asyncexec`asyncexecjpt`reload`version~key gw,1,,module exports init/asyncexec/asyncexecjpt/reload/version
+true,0,0,q,`init`asyncexec`asyncexecjpt`syncexec`syncexecj`reload`version~key gw,1,,module exports init/asyncexec/asyncexecjpt/syncexec/syncexecj/reload/version
 true,0,0,q,0<count gw`version,1,,version string is present (e.g. 0.1.0)
 
 run,0,0,q,gjobs:(`symbol$())!`short$(),1,,record of timer job modes
-run,0,0,q,"gdeps:`log`timer`handlers`servers!(mlog;`addjob`deletejobs!({[id;f;p;per;md;o] gjobs[id]:`short$md;};{[x]});`register`remove`list!({[ev;ph;nm;pri;fn]};{[ev;ph;nm]};{[ev]});`startup`getservers!({[c]};{[t] ([]w:`int$();proctype:`$();procname:`$();hpup:`$())}))",1,,mock deps with a recording timer and no backends
+run,0,0,q,"gdeps:`log`timer`handlers`servers!(mlog;`addjob`deletejobs!({[id;f;p;per;md;o] gjobs[id]:`short$md;};{[x]});`register`remove`list!({[ev;ph;nm;pri;fn]};{[ev;ph;nm]};{[ev]});`startup`getservers!({[c]};{[t] ([]w:`int$();proctype:`$();procname:`$();hpup:`$();attributes:())}))",1,,mock deps with a recording timer and no backends
 run,0,0,q,gw.init[()!();gdeps],1,,init the gateway
 true,0,0,q,all 3h=gjobs`gwtimeout`gwrmqueries`gwrminactive,1,,query housekeeping jobs reschedule from the end of the previous run (mode 3)
 run,0,0,q,gw.init[(enlist`synccallsallowed)!enlist 1b;gdeps],1,,init with synccallsallowed set
@@ -23,6 +23,7 @@ before,0,0,q,hdbonly[],1,,only the hdb is connected when the gateway starts
 run,0,0,q,gw[`init][cfg[];mockdeps[]],1,,init with the hdb up and the rdb down
 true,0,0,q,`hdb in routable[],1,,the connected hdb is registered into di.serverselect at init
 true,0,0,q,not `rdb in routable[],1,,the rdb was down at init so it is not routable
+true,0,0,q,todayparts[]~gwparts[],1,,"with no partition advertised, getdata's partitions are the rdb from today and the hdb before"
 true,0,0,q,hookinstalled[],1,,init installs the .servers.connectcustom hook di.torq.servers fires on a new connection
 
 comment,0,0,q,,1,,--- permissioned without di.permissions loaded is a silent no-op, so warn ---
@@ -35,24 +36,230 @@ run,0,0,q,hdbandrdb[],1,,the rdb connects after startup - di.torq.servers' retry
 run,0,0,q,fireconnectcustom[],1,,di.torq.servers' retryrows fires the hook with the connected rows
 true,0,0,q,`rdb in routable[],1,,REGRESSION: a backend that connected after startup becomes routable without a restart
 true,0,0,q,`hdb in routable[],1,,the already-registered hdb is undisturbed
+run,0,0,q,resetcalls[],1,,reset the capturing log
+run,0,0,q,"addbackend[12i;`hdb;`hdb2;(enlist`partition)!enlist enlist 2026.01.01]",1,,a second hdb connects late advertising a partition; the rdb advertises none
+run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it
+true,0,0,q,"([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp)~gwparts[]",1,,the late connection rebuilds getdata's partitions from the advertised dates
+true,0,0,q,warnednopart`rdb,1,,and warns that the rdb is left out of getdata as it advertises no partition
+run,0,0,q,resetcalls[],1,,reset the capturing log
+run,0,0,q,"addbackend[13i;`idb;`idb1;()!()]",1,,an idb connects advertising no partition
+run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it
+true,0,0,q,not warnednopart`idb,1,,but not the idb: getdata never routes to it by default
+run,0,0,q,"addbackend[14i;`hdb;`hdb3;(::)]",1,,a backend connects whose attributes are not a dict
+run,0,0,q,fireconnectcustom[],1,,di.torq.servers fires the hook for it: building the partitions does not fail
+true,0,0,q,"([]servertype:enlist`hdb;coverfrom:enlist -0Wp;coverto:enlist 0Wp)~gwparts[]",1,,the partitions are unchanged: attributes that are not a dict advertise nothing
 
-comment,,,,,,,reload gate covers getdata (a real gateway process and two counting backends)
+comment,,,,,,,"the tickerplants' roll: at 03:12 gmt partition D holds D+03:12 to D+1+03:12"
+run,0,0,q,rollbackends[.z.d-4 3;enlist .z.d-2],1,,the hdb advertises 4 and 3 days ago and the rdb 2 days ago
+run,0,0,q,"gw[`init][cfg[],(enlist`rolltimeoffset)!enlist""0D03:12:00"";mockdeps[]]",1,,init with the tickerplants' rolltimeoffset
+true,0,0,q,"(not .m.di.0dataaccess.calendar~.m.di.0dataaccess.eodtime)&([]servertype:`hdb`rdb;coverfrom:(-0Wp;r);coverto:(-1+r:0D03:12+`timestamp$.z.d-2;0Wp))~gwparts[]",1,,each type covers its partitions from 03:12 and di.dataaccess is given the roll
+true,0,0,q,"(first exec coverfrom from .m.di.0torq.0proc.0gateway.todaypartitions[])~0D03:12+`timestamp$`date$.z.p-0D03:12",1,,without advertised partitions the rdb starts at the current partition
+run,0,0,q,"hold:{[st;et] .m.di.0torq.0proc.0gateway.holdgetdata gwdict[st;et;()!()]};.m.di.0torq.0proc.0gateway.eod:1b;n:.m.di.0torq.0proc.0gateway.daystart[]",1,,during eod; n is the start of the current partition
+true,0,0,q,(hold[n-0D02:00;n-0D01:00])&not hold[n+0D01:00;n+0D02:00],1,,a getdata reading the rdb before the current partition is held and one inside it is not
+true,0,0,q,hold[0D04:00+`timestamp$.z.d-3;.z.d-2],1,,"from the hdb to a date end: the end of that day, so the range reaches the rdb and is held"
+run,0,0,q,"oor:{[st;et] .m.di.0torq.0proc.0gateway.outofrange gwdict[st;et;()!()]};.m.di.0torq.0proc.0gateway.eod:0b;f:`timestamp$.z.d-4",1,,eod is over; the out-of-range check on a range; f is the hdb's first day at midnight
+true,0,0,q,(oor[f+0D01:00;f+0D02:00])&(not oor[f+0D04:00;f+0D05:00])&(oor[.z.d-6;.z.d-5])&not oor[.z.d-4;.z.d-4],1,,"01:00 is in the partition before the hdb's first, 04:00 in it; a date is a calendar day"
+run,0,0,q,gw[`init][cfg[];mockdeps[]],1,,init without roll settings
+true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;r);coverto:(-1+r:`timestamp$.z.d-2;0Wp))~gwparts[]",1,,partitions are calendar days as before
+
+comment,,,,,,,getdata's table schemas: the union of the columns each advertised table's advertisers give
+run,0,0,q,resetcalls[],1,,reset the capturing log
+true,0,0,q,"(warnedwith""no backend advertises tables*"")&(()!())~gwschemas[]",1,,"no backend advertises its tables: no schemas, with a warning"
+run,0,0,q,".m.di.0serverselect.setattributes'[7 10i;SCHEMAATT]",1,,the hdb and the rdb advertise their tables and columns
+true,0,0,q,"(warnedwith""no schema*: r"")&(`trade`quote`r!(`date`time`sym`price`size;`time`bid;::))~gwschemas[]",1,,"each table has the union of its columns; r, with none given, (::) with a warning"
+run,0,0,q,".m.di.0serverselect.setattributes[10i;`tables`schema!(`trade;5)]",1,,the rdb advertises a schema that is not a dict
+true,0,0,q,"(warnedwith""ignoring malformed schema(s) from: rdb1"")&(`trade`quote!(`date`time`sym`price;`time`bid))~gwschemas[]",1,,"it is ignored, with a warning, not an error"
+run,0,0,q,".m.di.0serverselect.setattributes'[7 10i;SCHEMAATT];fireconnectcustom[]",1,,a backend connects: the hook refreshes the schemas
+true,0,0,q,"(`trade`quote`r!(`date`time`sym`price`size;`time`bid;::))~.m.di.0dataaccess.schemas",1,,the connect hook passes the schemas to di.dataaccess
+comment,,,,,,,"a down type keeps its last server's attributes, so its range still routes to it and getdata says it's inactive"
+run,0,0,q,.m.di.0serverselect.setserveractive[10i;0b];.m.di.0torq.0proc.0gateway.refreshrouting[],1,,the rdb goes down and routing is rebuilt (as at a reloadend)
+true,0,0,q,"(`r in key .m.di.0dataaccess.schemas)&`rdb~first exec servertype from gwparts[] where coverfrom<=.z.p,coverto>=.z.p",1,,"its table is still known, and today is still the rdb's"
+true,0,0,q,"((enlist`rdb)~exec servertype from .m.di.0dataaccess.getrouting . .z.p+0 1)&.m.di.0dataaccess.inactive[enlist`rdb]~""the following requested servers are currently inactive: rdb. Available servers include: hdb""",1,,so a getdata for today gets the inactive error
+run,0,0,q,".m.di.0serverselect.addserverfull[15i;`rdb2;`rdb;`;(enlist`partition)!enlist enlist .z.d+1]",1,,a newer rdb registers
+true,0,0,q,"(enlist .z.d+1)~first exec d from 0!.m.di.0torq.0proc.0gateway.advertisedpartitions[] where servertype=`rdb",1,,"while one is up, only the active rows count"
+run,0,0,q,.m.di.0serverselect.setserveractive'[15 10i;01b];.m.di.0torq.0proc.0gateway.refreshrouting[],1,,the first rdb is back
+
+comment,,,,,,,"kxdash: off by default; on under di.torq, its wiring waits in the deferred init list"
+run,0,0,q,gw[`init][cfg[];recdeps[]],1,,init without the kxdash setting
+true,0,0,q,(0=count zpsregs[])&not `kxdash in key `.,1,,nothing is registered on .z.ps and .kxdash.dashexec is not published
+run,0,0,q,".proc.initlist:(); .proc.addinitlist:{[x] .proc.initlist,:enlist x}; gw[`init][cfg[],(enlist`kxdash)!enlist 1b;recdeps[]]",1,,init with kxdash on under di.torq's deferred init list
+true,0,0,q,(0=count zpsregs[])&1=count .proc.initlist,1,,the kxdash wiring is deferred: nothing registered yet
+run,0,0,q,"value each .proc.initlist; delete initlist,addinitlist from `.proc",1,,di.torq runs the deferred init list after initpermissions
+true,0,0,q,(([]event:`.z.ps`.z.ps;phase:`exec`pre;name:`kxdashdefault`kxdash)~zpsregs[])&100h=type .kxdash.dashexec,1,,the default exec owner and the kxdash pre are registered and .kxdash.dashexec is published
+run,0,0,q,delete from `hregs; gp[][`wirekxdash] rechandlers[],1,,wire again
+true,0,0,q,0=count zpsregs[],1,,a second wiring registers nothing
+run,0,0,q,".m.di.0torq.0proc.0gateway.dashwired:0b; .api.getFunctions:{`mine}; gp[][`wirekxdash] @[rechandlers[];`list;:;{[e]([]phase:enlist`exec)}]",1,,"wire again, with an exec owner and an existing .api.getFunctions"
+true,0,0,q,(([]event:enlist`.z.ps;phase:enlist`pre;name:enlist`kxdash)~zpsregs[])&`mine~.api.getFunctions[],1,,only the kxdash pre is registered and .api.getFunctions is kept
+true,0,0,q,((`h`o`w`r`limit!(0i;`o1;5i;7i;100))~gp[]`dashparams)&dashq~gp[][`dashpre] qmsg[],1,,"dashpre returns the query string and keeps the ids, with the console handle 0i"
+run,0,0,q,c:connmsg[],1,,the connection test message
+true,0,0,q,(()~gp[]`dashparams)&c~gp[][`dashpre] c,1,,the connection test passes unchanged and leaves no ids
+true,0,0,q,others[]~gp[][`dashpre] each others[],1,,"backend results, strings, () and near misses pass unchanged without signalling"
+true,0,0,q,"""kxdash: dashexec only runs from a dashboard query""~@[rundash;::;{x}]",1,,a direct dashexec signals
+run,0,0,q,.m.di.0torq.0proc.0gateway.dashparams:`h`o`w`r`limit!(99i;`o1;5i;7i;100),1,,ids for another handle
+fail,0,0,q,rundash[],1,,dashexec from another handle signals
+run,0,0,q,gp[][`dashpre] qmsg[]; gp[][`dashpre] first others[],1,,a dashexec query then a message that does not reach dashexec
+fail,0,0,q,rundash[],1,,ids are not left over for a later direct dashexec
+run,0,0,q,f:gp[]`dashformat,1,,the reply formatter
+true,0,0,q,"((`.dash.rcv_msg;5i;`o1;7i;1#trades)~f[1b;0b;tagged[1;trades]])&((`.dash.rcv_msg;5i;`o1;7i;trades)~f[1b;0b;tagged[0N;trades]])&(`.dash.rcv_msg;5i;`o1;7i;42)~f[1b;0b;tagged[1;42]]",1,,"a success is cut to the row limit; a null limit or an atom result is sent whole"
+true,0,0,q,(`.dash.snd_err;5i;7i;err)~f[0b;0b;tagged[1;err]],1,,an error becomes snd_err
+true,0,0,q,"b~f[1b;0b;b:(`.kxdash.tag;42;""q"";trades)]",1,,a tagged reply that cannot be formatted is unchanged
+true,0,0,q,((`a;1)~f[1b;0b;(`a;1)])&(err~f[0b;0b;err])&(`a;1)~f[1b;1b;(`a;1)],1,,untagged replies are unchanged
+fail,0,0,q,f[0b;1b;err],1,,a sync error signals
+
+comment,,,,,,,eod reload holds multi-type queries until reloadend (a real gateway process and two counting backends)
 run,0,0,q,startgwfixture[],1,,spawn two backends and a port gateway built as di.torq builds it
 run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
 run,0,0,q,G1:gwgetdata[],1,,getdata over yesterday..now during the reload
-true,0,0,q,"(enlist""error: gateway in eod reload - retry shortly"")~G1`replies",1,,getdata is rejected during the reload with the same reply as asyncexec
-true,0,0,q,0 0~G1`sent,1,,and nothing is sent to the rdb or the hdb
+true,0,0,q,(()~G1`replies)&0 0~G1`sent,1,,getdata is held: no reply and nothing sent to the rdb or the hdb
 run,0,0,q,G3:gwasync[`hdb],1,,asyncexec to the hdb alone during the reload
 true,0,0,q,(enlist enlist 2)~G3`replies,1,,a single-type query runs during the reload and is answered
 true,0,0,q,0 1~G3`sent,1,,and is sent to the hdb only
 run,0,0,q,G4:gwasync[`rdb`hdb],1,,asyncexec to the rdb and the hdb during the reload
-true,0,0,q,"(enlist""error: gateway in eod reload - retry shortly"")~G4`replies",1,,a multi-type query is rejected during the reload
-true,0,0,q,0 0~G4`sent,1,,and nothing is sent
+true,0,0,q,(()~G4`replies)&0 0~G4`sent,1,,a multi-type query is held: no reply and nothing sent
 run,0,0,q,G5:gwgetdatatoday[],1,,getdata over today only (the rdb partition alone) during the reload
 true,0,0,q,(1=count G5`replies)&98h=type first G5`replies,1,,a getdata covering one partition runs during the reload
 true,0,0,q,1 0~G5`sent,1,,and is sent to the rdb only
-run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+run,0,0,q,GR:gwask(`.gw.reload;`reloadend),1,,the wdb's reloadend
+true,0,0,q,(2=count GR`replies)&any (2 2)~/:GR`replies,1,,the held asyncexec is answered
+true,0,0,q,any {(98h=type x) and 2=count x} each GR`replies,1,,the held getdata is answered with both rows
+true,0,0,q,2 2~GR`sent,1,,both were sent to each backend after the reload
 run,0,0,q,G2:gwgetdata[],1,,getdata again after the reload
 true,0,0,q,(1=count G2`replies)&2=count first G2`replies,1,,getdata works again: one reply with both rows
 true,0,0,q,1 1~G2`sent,1,,one shard sent to each backend
+comment,,,,,,,"getdata options through the gateway: filters, columns, ordering and sublist on the real rdb and hdb"
+run,0,0,q,G6:gwget gwdict[`timestamp$.z.d-1;.z.p;`columns`filters`ordering`sublist!(`sym`price;(enlist`sym)!enlist enlist(in;`a`b);enlist(`desc;`price);1)],1,,one dict across the rdb and hdb with all four options
+true,0,0,q,(`sym`price~cols first G6`replies)&(enlist`b)~(first G6`replies)`sym,1,,"columns picked, rows from both backends sorted together, sublist 1 keeps the top price"
+true,0,0,q,1 1~G6`sent,1,,one shard was sent to each backend
+run,0,0,q,G7:gwget gwdict[.z.d-1;.z.d;()!()],1,,dates: yesterday to the end of today
+true,0,0,q,(1=count G7`replies)&2=count first G7`replies,1,,dates reach both backends and both rows come back
+comment,,,,,,,"timebar, instruments and free-form through the gateway: the trees, xbarfunc included, run on the real rdb and hdb"
+run,0,0,q,T1:gwget gwdict[`timestamp$.z.d-1;.z.p;`aggregations`timebar!((`cnt;`count;`i);(1;`day;`time))],1,,a one-day timebar with a count across the rdb and hdb
+true,0,0,q,((`timestamp$.z.d-1 0);1 1)~(exec time from 0!r;exec cnt from 0!r:first T1`replies),1,,"one bucket per day, one row in each"
+run,0,0,q,T2:gwget gwdict[`timestamp$.z.d-1;.z.p;enlist[`instruments]!enlist`a],1,,instruments `a
+true,0,0,q,(enlist`a)~(first T2`replies)`sym,1,,only sym a comes back
+run,0,0,q,"T3:gwget gwdict[`timestamp$.z.d-1;.z.p;enlist[`freeformwhere]!enlist""price>1""]",1,,freeformwhere price>1
+true,0,0,q,(enlist`b)~(first T3`replies)`sym,1,,only the row with price 2 comes back
+comment,,,,,,,a bad dict is answered with an error instead of leaving the client waiting
+run,0,0,q,G8:gwget `tablename`starttime!(`trade;.z.p),1,,a dict with no endtime
+true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G8`replies",1,,the client is told what is missing
+true,0,0,q,0 0~G8`sent,1,,and nothing is sent to the backends
+comment,,,,,,,during the reload a spanning dict with options is held and a malformed dict still gets its input error
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart again
+run,0,0,q,G10:gwget gwdict[`timestamp$.z.d-1;.z.p;`columns`filters!(`sym;(enlist`sym)!enlist enlist(in;`a))],1,,a spanning dict with options during the reload
+true,0,0,q,(()~G10`replies)&0 0~G10`sent,1,,held
+run,0,0,q,G11:gwget `tablename`starttime!(`trade;.z.p),1,,a malformed dict during the reload
+true,0,0,q,"(enlist""error: Required parameters missing:endtime"")~G11`replies",1,,still gets its input error at once
+run,0,0,q,GR2:gwask(`.gw.reload;`reloadend),1,,the wdb's reloadend
+true,0,0,q,(1=count GR2`replies)&((enlist`sym)~cols first GR2`replies)&(enlist`a)~(first GR2`replies)`sym,1,,the held dict is answered with its options applied
+comment,,,,,,,a held getdata whose client has gone is dropped
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,gwgetclose gwdict[`timestamp$.z.d-1;.z.p;()!()],1,,a second client sends a spanning getdata and disconnects while it is held
+run,0,0,q,GR3:gwask(`.gw.reload;`reloadend),1,,the wdb's reloadend
+true,0,0,q,0 0~GR3`sent,1,,nothing is sent for it
+comment,,,,,,,"just after midnight the rdb still holds yesterday: a getdata reading it is held though it covers one partition"
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,gwaftermidnight[],1,,the rdb's partition starts at yesterday's midnight
+run,0,0,q,G12:gwget gwdict[`timestamp$.z.d-1;-1+`timestamp$.z.d;()!()],1,,a getdata over yesterday alone (the rdb partition alone)
+true,0,0,q,(()~G12`replies)&0 0~G12`sent,1,,held
+run,0,0,q,GR4:gwask(`.gw.reload;`reloadend),1,,the wdb's reloadend rebuilds the partitions
+true,0,0,q,(1=count GR4`replies)&(1=count first GR4`replies)&0 1~GR4`sent,1,,answered from the hdb: yesterday's row
+comment,,,,,,,"a sync caller of getdata gets a deferred reply, and its rejections come back as errors"
+run,0,0,q,S6:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata across the rdb and hdb
+true,0,0,q,(98h=type S6`res)&(2=count S6`res)&1 1~S6`sent,1,,the table comes back as the reply to the call, one shard sent to each backend
+run,0,0,q,S7:gwsync(`.gw.getdata;`tablename`starttime!(`trade;.z.p)),1,,a sync getdata with no endtime
+true,0,0,q,"((`err;""error: Required parameters missing:endtime"")~S7`res)&0 0~S7`sent",1,,the caller is given the input error instead of being left waiting, and nothing is sent
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,"gwsyncbg[""s8"";(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()])]",1,,a sync getdata spanning both partitions during the reload
+true,0,0,q,"()~key hsym`$GWDIR,""/s8.res""",1,,the caller is held
+run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+true,0,0,q,"{(98h=type x)&2=count x} gwbgresult""s8""",1,,the held caller gets the table as its reply
+run,0,0,q,"GWH"".m.di.0dataaccess.synccallsallowed:0b""",1,,turn synchronous calls off in di.dataaccess
+run,0,0,q,S10:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-1;.z.p;()!()]),1,,a sync getdata with synchronous calls not allowed
+true,0,0,q,"((`err;""error: di.dataaccess: getdata: synchronous calls are not allowed"")~S10`res)&0 0~S10`sent",1,,the caller is refused instead of being left waiting, and nothing is sent
+run,0,0,q,"GWH"".m.di.0dataaccess.synccallsallowed:1b""",1,,turn synchronous calls back on
+comment,,,,,,,synchronous entry points (deferred reply through di.asyncdispatch)
+run,0,0,q,S1:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec to the rdb and the hdb
+true,0,0,q,2 2~S1`res,1,,syncexec razes the per-backend results and returns them to the client
+true,0,0,q,1 1~S1`sent,1,,one query is sent to each backend
+run,0,0,q,S2:gwsync(`.gw.syncexecj;"count trade";`rdb`hdb;{sum x}),1,,syncexecj with a join function
+true,0,0,q,4~S2`res,1,,syncexecj applies the supplied join to the per-backend results
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""",1,,the wdb's reloadstart
+run,0,0,q,"gwsyncbg[""s3"";(`.gw.syncexec;""count trade"";`rdb`hdb)]",1,,syncexec to the rdb and the hdb during the reload
+true,0,0,q,"()~key hsym`$GWDIR,""/s3.res""",1,,a multi-type syncexec is held
+run,0,0,q,S4:gwsync(`.gw.syncexec;"count trade";`hdb),1,,syncexec to the hdb alone during the reload
+true,0,0,q,(enlist 2)~S4`res,1,,a single-type syncexec runs during the reload
+true,0,0,q,0 1~S4`sent,1,,and is sent to the hdb only
+run,0,0,q,"GWH"".gw.reload[`reloadend]""",1,,the wdb's reloadend
+true,0,0,q,"2 2~gwbgresult""s3""",1,,the held syncexec is answered after the reload
+run,0,0,q,"A1:gwask(`.gw.syncexec;""count trade"";`rdb`hdb)",1,,syncexec called as an async message
+true,0,0,q,"(enlist""error: Incorrect function used: syncexec"")~A1`replies",1,,the async caller is told so, not left waiting
+true,0,0,q,0 0~A1`sent,1,,and nothing is sent to the backends
+run,0,0,q,"A2:gwask(`.gw.syncexecj;""count trade"";`rdb`hdb;{sum x})",1,,syncexecj called as an async message
+true,0,0,q,"(enlist""error: Incorrect function used: syncexec"")~A2`replies",1,,the async caller is told so as well
+run,0,0,q,"GWH"".m.di.0asyncdispatch.synccallsallowed:0b""",1,,turn synchronous calls off on the gateway
+run,0,0,q,S5:gwsync(`.gw.syncexec;"count trade";`rdb`hdb),1,,syncexec with synchronous calls not allowed
+true,0,0,q,"(`err;""syncexec: synchronous calls are not allowed"")~S5`res",1,,syncexec is refused when synccallsallowed is off
+true,0,0,q,0 0~S5`sent,1,,and nothing is sent
+comment,,,,,,,attribute routing: each backend advertises the dates it holds through .proc.getattributes
+run,0,0,q,D1:gwattr enlist .z.d,1,,asyncexec with a dict for today
+true,0,0,q,((enlist enlist 2)~D1`replies)&1 0~D1`sent,1,,is sent to the rdb only and answered
+run,0,0,q,D3:gwattr .z.d-0 1,1,,asyncexec with a dict for today and yesterday
+true,0,0,q,((enlist 2 2)~D3`replies)&1 1~D3`sent,1,,is sent to both and the results are razed
+run,0,0,q,D4:gwattr enlist .z.d-2,1,,asyncexec with a dict for a date no backend holds
+true,0,0,q,"(first[D4`replies] like ""error: *"")&0 0~D4`sent",1,,the client is sent an error and nothing is sent to the backends
+comment,,,,,,,getdata routes by the advertised partitions too
+run,0,0,q,gwadvertise[0;.z.d-1 0],1,,the rdb now holds yesterday as well as today
+true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;`timestamp$.z.d);coverto:(-1+`timestamp$.z.d;0Wp))~gwpartitions[]",1,,"yesterday, held by both, stays with the hdb"
+run,0,0,q,P1:gwgetdata[],1,,getdata over yesterday and today
+true,0,0,q,((1=count P1`replies)&2=count first P1`replies)&1 1~P1`sent,1,,each row is read once: one shard to each backend
+run,0,0,q,gwadvertise[1;enlist .z.d-2],1,,the hdb now ends the day before yesterday
+run,0,0,q,P2:gwgetday .z.d-1,1,,getdata over yesterday
+true,0,0,q,((1=count P2`replies)&1=count first P2`replies)&1 0~P2`sent,1,,is sent to the rdb only
+run,0,0,q,"gwadvertise[0;`trade`quote!(enlist .z.d;enlist .z.d-1)]",1,,the rdb advertises its partitions per table and the reload completes
+true,0,0,q,"([]servertype:`hdb`rdb;coverfrom:(-0Wp;`timestamp$.z.d-1);coverto:(-1+`timestamp$.z.d-1;0Wp))~gwpartitions[]",1,,a per-table partition dict is razed: the rdb covers from yesterday
+run,0,0,q,gwadvertise[1;1 2 3i],1,,the hdb advertises int partitions and the reload completes
+true,0,0,q,todayparts[]~gwpartitions[],1,,"partitions that are not dates are not read as dates: rdb today, hdb before today"
+comment,,,,,,,a getdata that meets no advertised dates is refused as TorQ
+run,0,0,q,gwadvertise[1;enlist .z.d-1],1,,the hdb advertises yesterday again
+run,0,0,q,"O1:gwget gwdict[`timestamp$.z.d-10;-1+`timestamp$.z.d-9;()!()]",1,,an async getdata over a day no backend holds
+true,0,0,q,"((enlist""error: no info found for that time range: it is outside the dates the backends hold"")~O1`replies)&0 0~O1`sent",1,,the client is sent the error and nothing is sent to the backends
+run,0,0,q,"O2:gwsync(`.gw.getdata;gwdict[`timestamp$.z.d-10;-1+`timestamp$.z.d-9;()!()])",1,,a sync getdata over a day no backend holds
+true,0,0,q,"((`err;""error: no info found for that time range: it is outside the dates the backends hold"")~O2`res)&0 0~O2`sent",1,,the caller is given the error and nothing is sent
+run,0,0,q,O3:gwget gwdict[`timestamp$.z.d-10;.z.p;()!()],1,,a getdata that starts before every advertised date and ends now
+true,0,0,q,(1=count O3`replies)&98h=type first O3`replies,1,,is answered because it meets the advertised dates
+
+comment,,,,,,,the new day before reloadend: the rdb still advertises yesterday's dates
+run,0,0,q,R1:gwgetday .z.d+1,1,,a getdata for tomorrow with no reloadend
+true,0,0,q,(98h=type first R1`replies)&1 0~R1`sent,1,,starts after every advertised date so goes to the latest type (the rdb)
+run,0,0,q,R2:gwattr enlist .z.d+1,1,,an attribute dict asyncexec for tomorrow with no reloadend
+true,0,0,q,(10h=type first R2`replies)&0 0~R2`sent,1,,errors as no backend advertises it yet
+comment,,,,,,,a backend whose attribute call fails at reloadend keeps its attributes
+run,0,0,q,"GWBH[1]"".proc.getattributes:{'`down}""",1,,hdb1's .proc.getattributes now signals
+run,0,0,q,gwadvertise[0;.z.d+1 2],1,,the rdb advertises later dates and the wdb's reload runs
+true,0,0,q,"(-1+`timestamp$.z.d;`timestamp$.z.d+1)~(exec first coverto from gwpartitions[] where servertype=`hdb;exec first coverfrom from gwpartitions[] where servertype=`rdb)",1,,"the hdb keeps its dates, the rdb's are refreshed"
+run,0,0,q,"GWBH[1]"".proc.getattributes:{ATT}""",1,,hdb1 answers again
+comment,,,,,,,a backend without .proc.getattributes at reloadend reports ()!() as on connect
+run,0,0,q,"GWBH[1]""delete getattributes from `.proc""",1,,hdb1 no longer defines .proc.getattributes
+run,0,0,q,"GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,the wdb's reload runs
+true,0,0,q,"(()!())~GWH""exec first attributes from .m.di.0serverselect.servers where servertype=`hdb""",1,,"the hdb's attributes are ()!(), not kept as on a failed call"
+run,0,0,q,"GWBH[1]"".proc.getattributes:{ATT}""; GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,hdb1 defines it again
+
+comment,,,,,,,getdata checks table and column names against the schemas the backends advertise
+run,0,0,q,"{x""ATT[`schema]:enlist[`trade]!enlist cols trade""} each GWBH; GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,rdb1 and hdb1 advertise trade's columns and the wdb's reload runs
+run,0,0,q,"C1:gwget gwdict[`timestamp$.z.d-1;.z.p;enlist[`columns]!enlist`quote]",1,,a getdata naming a column trade does not have
+true,0,0,q,"((enlist""error: Column(s) ,`quote presented in `columns is not a valid column for `trade"")~C1`replies)&0 0~C1`sent",1,,is refused and nothing is sent
+run,0,0,q,C3:gwgetdata[],1,,a getdata on trade's columns
+true,0,0,q,98h=type first C3`replies,1,,still returns rows
+run,0,0,q,"{x""ATT:`schema _ ATT""} each GWBH; GWH"".gw.reload[`reloadstart]""; GWH"".gw.reload[`reloadend]""",1,,the backends stop advertising schemas
+
+comment,,,,,,,"KX Dashboards (kxdash is on in the fixture gateway, wired at once as there is no di.torq)"
+run,0,0,q,"K1:gwdash[dq[""count trade"";`rdb`hdb;""{sum x}""]]",1,,a dashexec count over the rdb and the hdb joined with sum
+true,0,0,q,((enlist(`.dash.rcv_msg;5i;`o1;7i;4))~K1`replies)&1 1~K1`sent,1,,the dashboard is sent rcv_msg with its ids and the joined result
+run,0,0,q,"K2:gwdash[dq[""select from nosuch"";`rdb;""raze""]]",1,,a dashexec on a table the backend does not have
+true,0,0,q,"(1=count K2`replies)&((`.dash.snd_err;5i;7i)~3#first K2`replies)&(last first K2`replies) like ""error: *nosuch""",1,,the backend error is sent as snd_err
+run,0,0,q,"K3:gwdash[""1+1""]",1,,the Dashboards connection test
+true,0,0,q,((enlist(`.dash.rcv_msg;5i;`o1;7i;2))~K3`replies)&0 0~K3`sent,1,,the dashboard's own function runs and replies; nothing is sent to the backends
+run,0,0,q,"neg[GWH]""kxprobe:1""",1,,an async string assignment through the .z.ps dispatcher
+true,0,0,q,"1~GWH""kxprobe""",1,,"lands at root on the gateway (the sync call runs after it, on the same handle)"
+
 run,0,0,q,stopgwfixture[],1,,stop the gateway and backends

@@ -195,6 +195,8 @@ checkonedep:{[dep;minver]
   / returns () on pass or an enlisted failure line; a non-string version is a failure line
   if[not 10h=abs type minver;
     :enlist string[dep]," has a non-string minimum version in its manifest (got type ",(string type minver),") - versions must be quoted strings"];
+  / a one-character version is a char atom
+  minver:(),minver;
   depshort:shortmod dep;
   vns:modparentns dep;
   $[not depshort in key vns;

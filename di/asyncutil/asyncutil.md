@@ -48,3 +48,6 @@ q)asyncutil.postback[handles;"2+2";{show x}]
 4
 4
 ```
+
+##### asyncutil.version
+The module version, read from the `VERSION` file.

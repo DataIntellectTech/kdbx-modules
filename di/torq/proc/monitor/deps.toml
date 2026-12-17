@@ -1,0 +1,6 @@
+# Peer modules di.torq.proc.monitor `use`s (see di/torq/depcheck/depcheck.md).
+[dependencies]
+"di.util.cfg" = "0.2.0"
+"di.torq.servers" = "0.8.1"       # injected; never dials this process itself
+"di.html" = "0.1.0"               # the web page
+"di.torq.heartbeat" = "0.4.0"     # gethb and sethooks for the web page

@@ -13,7 +13,8 @@ self:`proctype`procname!``;
 registered:0b;
 
 / flat config key -> (.servers global;default)
-settings:`enabled`connections`discoveryregister`connectionsfromdiscovery`subscribetodiscovery`discoveryretry`tracknontorqprocess`hopentimeout`retry`retain`autoclean`debug`startup`discovery`userpass`passwords!(
+settings:(`enabled`connections`discoveryregister`connectionsfromdiscovery`subscribetodiscovery`discoveryretry`tracknontorqprocess`hopentimeout,
+  `retry`retain`autoclean`debug`startup`discovery`userpass`passwords`sockettype)!(
   (`.servers.enabled;1b);
   (`.servers.CONNECTIONS;`);
   (`.servers.DISCOVERYREGISTER;1b);
@@ -34,7 +35,17 @@ settings:`enabled`connections`discoveryregister`connectionsfromdiscovery`subscri
   / per-target override keyed on hpup. di.torq resolves userpass from a credentials file -
   / see its passwordfile cascade.
   (`.servers.USERPASS;`);
-  (`.servers.PASSWORDS;enlist[`]!enlist `));
+  (`.servers.PASSWORDS;enlist[`]!enlist `);
+  / proctype -> `tcp, `tcps or `unix for connections to it; unlisted proctypes use tcp
+  (`.servers.SOCKETTYPE;(`symbol$())!`symbol$()));
+
+socktypes:{[d]
+  / internal - proctype!sockettype as symbols (TOML gives strings); an unknown type signals
+  if[99h<>type d;'"must be a dict of proctype -> tcp, tcps or unix"];
+  v:$[11h=type v:value d;v;`$v];
+  if[count b:v except `tcp`tcps`unix;'"unknown socket type: ",", " sv string b];
+  (key d)!v
+  };
 
 raiseerror:{[ctx;msg]
   / internal - log an error under ctx then signal it
@@ -73,6 +84,7 @@ init:{[deps]
   {[deps;k] set[first .z.m.settings k;$[k in key deps;deps k;last .z.m.settings k]]}[deps] each key .z.m.settings;
   .servers.RETRY:named[`retry;astimespan[`second];.servers.RETRY];
   .servers.DISCOVERYRETRY:named[`discoveryretry;astimespan[`second];.servers.DISCOVERYRETRY];
+  .servers.SOCKETTYPE:named[`sockettype;socktypes;.servers.SOCKETTYPE];
   / a string or a list of strings (TOML has no symbol type)
   .servers.CONNECTIONS:$[11h=abs type c:.servers.CONNECTIONS;c;`$c];
   set[`.servers.NONTORQPROCESSFILE;$[`nontorqprocessfile in key deps;hsym deps`nontorqprocessfile;hsym `$("/" sv -1_"/" vs .z.m.processcsv),"/nontorqprocess.csv"]];
@@ -116,11 +128,19 @@ opencon:{[hpup]
   };
 
 readprocesscsv:{[path]
-  / internal - read the process.csv (host,port,proctype,procname) at the given path
+  / read the process.csv (host,port,proctype,procname) at the given path
   fsym:`$":",path;
   if[0=count key fsym;raiseerror[`readprocesscsv;"process.csv not found at ",path]];
-  ("SISS";enlist",") 0: fsym
+  t:("S*SS";enlist",") 0: fsym;
+  t[`port]:"i"$portvalue each t`port;
+  t
   };
+
+/ internal - a port as TorQ reads it: {VAR} expands from the environment and the result is evaluated, e.g. {KDBBASEPORT}+20; null unless one int
+portvalue:{[p] @[{r:"I"$string value expandenv x;$[-6h=type r;r;0Ni]};p;0Ni]};
+
+/ internal - expand {VAR} placeholders; an unset variable signals, an unmatched { is kept
+expandenv:{[s] c:"{" vs s; first[c],raze {i:x?"}";$[i=count x;"{",x;$[count e:getenv`$i#x;e;'"unset ",i#x],(i+1)_x]} each 1_c};
 
 cleanup:{if[count w0:exec w from`.servers.SERVERS where not .dotz.livehn w;
     update endp:.z.p,lastp:.z.p,w:0Ni from`.servers.SERVERS where w in w0];
@@ -145,6 +165,7 @@ addhw:{[hpuP;W]
   if[0Ni~info`port;'"remote call failed on handle ",string W];
   if[null name:info`procname;name:`$last("/"vs string info`f)except enlist""];
   if[0=count name;name:`default];
+  / tcp, not SOCKETTYPE: discovery serves this hpup and addprocs re-reads host and port from it
   if[null hpuP;hpuP:formathp[info`h;info`port;`tcp;info`proctype;info`procname]];
   delete from `.servers.SERVERS where w=W;
   addnthawc[name;info`proctype;hpuP;info`attributes;W;0b]}
@@ -192,6 +213,8 @@ removerows:{[rows]
 
 / Create some connections and optionally connect to them
 register:{[connectiontab;proc;connect]
+  / this process's own row is skipped - process.csv and discovery both list it, and dialling it only times out
+  connectiontab:select from connectiontab where not (proctype=.z.m.self`proctype)&procname=.z.m.self`procname;
   {addnthawc[x`procname;x`proctype;x`hpup;()!();0Ni;0b]}each distinct select from connectiontab where proctype=proc;
   if[connect;
     $[`discovery=proc;retrydiscovery[];retry[]]]};
@@ -268,7 +291,7 @@ formathp:{[HOST;PORT;IPCTYPE;PROCTYPE;PROCNAME]
 
 / do full formatting of proc table
 formatprocs:{[PROCS]
-  procs:update ipctype:`tcp from PROCS;
+  procs:update ipctype:`tcp^.servers.SOCKETTYPE proctype from PROCS;
   procs:update hpup:.servers.formathp'[host;port;ipctype;proctype;procname] from procs;
   :procs;
   }
@@ -366,7 +389,8 @@ getapimeta:{[]
     (`startup;         1b; "open connections to the config's proctypes from process.csv (config carries connections + processcsv)"; "[dict: config with `connections + `processcsv]"; "null");
     (`getservers;      1b; "live SERVERS rows for a proctype";                                      "[symbol: proctype]";                              "table: live server rows");
     (`gethandlebytype; 1b; "one live handle for a proctype via any/roundrobin/last selection";      "[symbol: proctype; symbol: selection]";           "int: handle, 0Ni if none");
-    (`waitfortype;     1b; "block until a proctype connects or timeout elapses";                    "[symbol: proctype; long: timeoutms; long: pollms]"; "boolean: 1b connected, 0b timed out"));
+    (`waitfortype;     1b; "block until a proctype connects or timeout elapses";                    "[symbol: proctype; long: timeoutms; long: pollms]"; "boolean: 1b connected, 0b timed out");
+    (`readprocesscsv;  1b; "read process.csv, resolving {VAR} port expressions as TorQ";             "[string: path]";                                  "table: host, port, proctype, procname"));
   };
 
 / match required attributes against advertised ones
@@ -390,7 +414,7 @@ attributematch:{[req;avail]
     select procname,proctype,lastp,w,hpup,attributes,attribmatch:.z.m.attributematch[req]each attributes from r where alive}
 
 / root, for .sub: run on (re)connected SERVERS rows
-.servers.connectcustom:@[value;`.servers.connectcustom;{[connectedrows]}];
+.servers.connectcustom:@[value;`.servers.connectcustom;{{[connectedrows]}}];
 / addprocs' hook for bespoke extensions when adding processes
 .servers.addprocscustom:@[value;`.servers.addprocscustom;{{[connectiontab;procs]}}];
 

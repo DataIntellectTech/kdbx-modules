@@ -99,6 +99,7 @@ handlers and initiates the in memory logs/ on disk logs if enabled.
 ## :memo: Log File Output
 
 - Log files are created as: `querylog_{logname}_{timestamp}.log`
+- `rolllog[]` closes the current file and opens one named with the current date; call it daily to roll
 - Format: pipe-delimited strings with same columns as `querylog`
 
 Use `readlog` to parse logs from disk:
@@ -166,3 +167,7 @@ time                          id  extime               zcmd status a          u 
 2025.07.04D11:58:19.986818174 200                      pg   b      2130706433 kdbNoob 14 "select from quote where sym in `AAPL`MSFT, time>.z.p-00:05"          8277664 67108864 67108864 0 0     ""
 2025.07.04D11:58:19.987270684 200 0D00:00:00.000026848 pg   c      2130706433 kdbNoob 14 "select from quote where sym in `AAPL`MSFT, time>.z.p-00:05"          8278208 67108864 67108864 0 0 118 ""
 ```
+
+## Version
+
+`querylog.version` is the module version, read from the `VERSION` file.

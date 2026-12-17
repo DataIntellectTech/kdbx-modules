@@ -27,6 +27,11 @@ after the injected `deps` dict is built, *before* the process type's own
 too), so a process gets this purely by adding the section to its settings - no
 per-process-type code changes needed anywhere.
 
+The framework default settings (`settings/default.q`) ship `[logroll] enabled = false` for every process,
+so the command-line override `-logroll.enabled 0` is accepted on any process, not only one with its own
+`[logroll]` section. A process's own `[logroll]` section replaces the default as a whole (settings merge
+per top-level key), and `dir` and the other keys above keep their documented defaults when omitted.
+
 ### `resolvedir[dir]`
 
 String-based (not symbol/`hsym`, since this feeds `system"1 ..."`/`ln -sf` shell

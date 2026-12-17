@@ -183,4 +183,6 @@ init:{[configs]
   };
 
 
-export:([init;getactivejobs;getalljobs;addjob;deletejobs;removefunc;enablejobs;disablejobs;enable;disable;setcp])
+version:first read0`:::VERSION;
+
+export:([init;getactivejobs;getalljobs;addjob;deletejobs;removefunc;enablejobs;disablejobs;enable;disable;setcp;version])

@@ -123,6 +123,18 @@ Variant of `execquery` with an explicit reply target. Pass `replyto:0Ni` to invo
 ad.execqueryto[0Ni;shardquery;servertypes;raze;(`da.shardresult;reqid);0Wn;0b]
 ```
 
+### `setholdfn[f]`
+Hold queued queries until `runqueued`. `f` takes a query's servertype list and returns `1b` to hold it, e.g. a gateway
+holding multi-type queries through an EOD reload: `ad.setholdfn[{[st] eod and 1<count distinct st}]`. Applied by the
+default `getnextqueryid`. A held query's timeout keeps counting.
+
+### `runqueued[]`
+Dispatch every eligible queued query, e.g. those held once the hold is lifted. `runnextquery` dispatches one per call.
+
+### `errorinflight[f;msg]`
+Send `msg` as an error to every in-flight query whose servertype list satisfies `f`, and finish it. Late backend replies
+are dropped and still free their server.
+
 ### `checktimeout[]`
 Scan the queue for queries past their timeout, send a timeout error to each client, and mark them complete. Wire into your gateway's timer — every few seconds is typical.
 ```q

@@ -3,6 +3,8 @@ clientsopencloseonly:1b
 zpsignore:(enlist`enabled)!enlist 0b
 / no heartbeats
 heartbeatenabled:0b
+/ no log messages published
+logmsglevels:`symbol$()
 / all required by init; override as -<key>. kdbtplog comes from the environment
 stplgmultilog:`tabperiod
 stplgmultilogperiod:0D01
@@ -21,3 +23,5 @@ sctpsubscribesyms:`
 sctpreplay:0b
 sctpschema:1b
 createlogs:1b
+/ no query logging
+querylog:(enlist`enabled)!enlist 0b

@@ -7,7 +7,7 @@ fail,0,0,q,cmp[`init][basecfg[];()!()],1,,init without a log dependency must err
 fail,0,0,q,cmp[`compressnow][],1,,compressnow before init must error
 fail,0,0,q,cmp[`init][badhdbcfg[];mockdeps[]],1,,init on a missing hdb path must error
 
-true,0,0,q,`csvpath`hdbpath`maxage`exitonfinish~key shippeddefaults[],1,,the settings file declares every tunable
+true,0,0,q,`csvpath`hdbpath`maxage`exitonfinish`querylog~key shippeddefaults[],1,,the settings file declares every tunable
 true,0,0,q,1b~(shippeddefaults[])`exitonfinish,1,,shipped exitonfinish default
 true,0,0,q,30~(shippeddefaults[])`maxage,1,,shipped maxage default matches TorQ's config/settings/compression.q
 

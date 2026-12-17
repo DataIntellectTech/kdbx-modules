@@ -53,4 +53,6 @@ delim:{[x:`c]DELIM::x};
 / getter function for KUTR table
 getresults:{KUTR};
 
-export:([moduletest;getresults;verbose;debug;delim;saveresults:KUstr;loadresults:KUltr;mock;unmock;deletefromns])
+version:first read0`:::VERSION;
+
+export:([moduletest;getresults;verbose;debug;delim;saveresults:KUstr;loadresults:KUltr;mock;unmock;deletefromns;version])

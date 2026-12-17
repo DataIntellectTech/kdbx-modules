@@ -46,6 +46,7 @@ supplies the discovery process's values.
 | `discovery` | `.servers.DISCOVERY` | `` enlist` `` |
 | `userpass` | `.servers.USERPASS` | `` ` `` — `user:pass` attached to every **outbound** connection. `di.torq` resolves it from a password file if the setting is absent (see below) |
 | `passwords` | `.servers.PASSWORDS` | empty dict — per-target override keyed on hpup, e.g. `` `:host:1234!`user:pass ``. Wins over `userpass` |
+| `sockettype` | `.servers.SOCKETTYPE` | empty dict — proctype to `tcp`, `tcps` or `unix` for connections to it; see "Socket types" |
 
 ```q
 svc:use`di.torq.servers
@@ -64,6 +65,7 @@ h "1+1"
 | `getservers` | `getservers[proctype]` | Live (`w` non-null) `SERVERS` rows for a proctype. |
 | `gethandlebytype` | `gethandlebytype[proctype;selection]` | One live handle via `` `any``/`roundrobin`/`last``; `0Ni` if none. Bumps usage stats. |
 | `waitfortype` | `waitfortype[proctype;timeoutms;pollms]` | Poll `startup` then `retry` every `pollms` until a live connection exists (`1b`) or `timeoutms` passes (`0b`). |
+| `readprocesscsv` | `readprocesscsv[path]` | Read `process.csv` as `host`, `port`, `proctype`, `procname`. A port may be an expression, as in TorQ: `{VAR}` expands from the environment and the result is evaluated, e.g. `{KDBBASEPORT}+20`. A port that doesn't evaluate to a single integer, or uses an unset variable, is null. di.torq uses it to find its own row. |
 | `getapimeta` | `getapimeta[]` | This module's api metadata, one row per **callable** API function (`init`/`getapimeta` plumbing omitted), for `di.torq` to register with `di.api`. |
 
 ## The `SERVERS` table
@@ -136,7 +138,7 @@ peers. Peers call discovery's root `register` (as `` `..register ``) and `getser
 - `.timer.repeat` becomes `timer[`addjob]`, mode 3 (next run from finish), period as a timespan.
 - `.proc.cp[]` becomes `.z.p`.
 - `.proc.procname`/`proctype` in `getdetails` become init's identity.
-- `.proc.readprocs` becomes `readprocesscsv`.
+- `.proc.readprocs` becomes `readprocesscsv`; it resolves `{VAR}` in the port column only, not in host, proctype or procname.
 - `.proc.getconfigfile` becomes `nontorqprocessfile`.
 - In `startupdepcyclestypename`, `.servers.startup[]` becomes `.servers.startup ()!()` (the stored
   globals), `.proc.procname` becomes init's identity, and `.os.sleep` becomes `system "sleep "`.
@@ -146,15 +148,15 @@ peers. Peers call discovery's root `register` (as `` `..register ``) and `getser
 **Not ported** (discovery does not reach them):
 - `loadpassword`/`LOADPASSWORD` — the credential **file read** lives in `di.torq` instead, so the
   module reads no files (`USERPASS`/`PASSWORDS` themselves are ported — see "Outbound credentials");
-- `SOCKETTYPE`/FinSpace (so `formathp`'s ipctype is always `` `tcp `` from `formatprocs`/`addhw`,
-  and `retryrows` dials `hpup`);
+- FinSpace's `finspace` socket type (so `retryrows` dials `hpup`);
 - `names`/`types`/`unregistered`/`checkw`/`reset`.
 
 **Residual:** `.servers.startup` is config-driven (`startup[config]`), so legacy's `.servers.startup[]` throws
 `'type`. Accepting an empty call would silently connect to nothing; no port code calls it that way.
 
 **Legacy behaviour that differs from di.torq.servers 0.3.0:**
-- `startup` no longer excludes this process's own row.
+- This process's own row (its proctype and procname) is never registered, from process.csv or
+  discovery, so it is never dialled. Legacy, and 0.4.0 to 0.8.0, dialled it and timed out (from 0.8.1).
 - `retry` skips discovery rows and no longer sweeps first (`cleanup` runs from `.z.pc` and
   `addnthawc`).
 - The retry job runs every `RETRY` (5m), not 10s.
@@ -164,7 +166,7 @@ peers. Peers call discovery's root `register` (as `` `..register ``) and `getser
 
 ## Tests
 
-`test.q` + `test.csv` (71 checks) spawn real q peers. They cover:
+`test.q` + `test.csv` (97 checks) spawn real q peers. They cover:
 - init validation, wiring and idempotency;
 - `startup` against a live and a dead peer (discovery off);
 - `gethandlebytype`, and retry recovering an ungraceful kill;
@@ -173,7 +175,9 @@ peers. Peers call discovery's root `register` (as `` `..register ``) and `getser
 - `waitfortype`, including a discovery stub that comes up after `startup`;
 - `attributematch`, the root 5-arg `.servers.getservers`, `.servers.startupdepnamecycles`,
   `.servers.startupdepcycles` and `.servers.startupdependent`;
-- input validation and `getapimeta`.
+- input validation and `getapimeta`;
+- socket types: the setting, the hpup for each type, the remote-host fallback, credentials on a
+  unix target, a real connection over a Unix socket, and `addw` keeping `:host:port`.
 
 The rest of the discovery protocol is covered by `di.torq.proc.discovery`'s suite. Run in a fresh
 q session with `QHOME` set to a q install whose `bin/q` can be launched:
@@ -211,10 +215,63 @@ discovery collapses. Connection management and access control have to agree on t
 the setting lives here rather than in `di.permissions`.
 
 **Where the credentials come from.** The module reads no files. `di.torq` resolves `userpass` from
-`$TORQXAPPCONFIG/passwords/{default|<proctype>|<procname>}.txt` — one line, `user:pass`, most
+`$TORQXAPPCONFIG/passwords/{default|<parentproctype>|<proctype>|<procname>}.txt` — one line, `user:pass`, most
 specific file wins — and passes it in config, unless the settings cascade already named it. That
 mirrors TorQ's hierarchic `loadpassword`.
 
 The file is **plaintext on disk**, as TorQ's is, and TorQ's own comment says what to do about it:
 *"If required, change this method to something more secure!"* The credentialed connection string is
 never logged.
+
+---
+
+## Socket types
+
+`sockettype` sets how this process connects to each proctype, as TorQ's `.servers.SOCKETTYPE` does:
+
+```toml
+[sockettype]
+rdb = "unix"
+hdb = "tcps"
+```
+
+In a `.q` settings file: ``sockettype:`rdb`hdb!`unix`tcps``.
+
+| type | hpup | needs |
+|---|---|---|
+| `tcp` | `:host:port` | nothing; the default for a proctype not listed |
+| `unix` | `:unix://port` | the target on the same host; otherwise `formathp` warns and uses tcp |
+| `tcps` | `:tcps://host:port` | TLS on the target (below) |
+
+- `formatprocs` applies it to the target's proctype, for rows from `process.csv`, the non-TorQ
+  process file and discovery.
+- An unknown type stops init: `setting sockettype: unknown socket type: udp`.
+- A later settings tier's `[sockettype]` replaces the whole section; entries are not merged.
+- Credentials are appended as for tcp: `:unix://5304:user:pass`. A `passwords` entry must be keyed on
+  the address for the socket type in use, e.g. `` `:unix://5304!`user:pass `` or
+  `` `:tcps://host:5304!`user:pass ``. An entry keyed on `:host:5304` no longer matches once that proctype
+  is set to `unix` or `tcps`.
+
+**Two differences from TorQ**, so that discovery only hands out `:host:port`, which each client then
+formats with its own `sockettype`:
+- `addhw` (behind `addw`) records `:host:port` whatever `sockettype` says. `addprocs` splits a served
+  hpup on `:` to get host and port back, and `:unix://5304` would give host `unix` and no port.
+- `di.torq.proc.discovery` clears `sockettype` at init, so the rows it records from `process.csv`
+  are `:host:port` too. With a shared `[sockettype]` section, TorQ's discovery serves
+  `:tcps://host:port` and `:unix://port`, and its clients dial `:tcps:////host:port` and `:unix::`.
+
+**TLS.** The target needs q's `-E 1` (TLS and plain) and its certificate in the environment:
+
+```bash
+export SSL_CERT_FILE=/path/server.pem SSL_KEY_FILE=/path/server.key
+```
+
+Put `-E 1` in the target's `extras` column of `process.csv`. Each process that connects over `tcps`
+needs the CA that signed the certificate:
+
+```bash
+export SSL_CA_CERT_FILE=/path/ca.pem
+```
+
+Don't use `-E 2` (TLS only) on a TorqX process: it refuses plain TCP, and discovery always connects
+over plain TCP.

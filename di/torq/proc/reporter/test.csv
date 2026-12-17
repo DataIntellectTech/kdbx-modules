@@ -1,0 +1,153 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+before,0,0,q,rep:use`di.torq.proc.reporter,1,,load module
+before,0,0,q,"system ""l di/torq/proc/reporter/test.q""",1,,load mock deps and fixture helpers
+before,0,0,q,writecsv[],1,,write the fixture report csv
+before,0,0,q,spawnpeers[],1,,start a target and a gateway q process
+comment,0,0,q,,1,,exports and dependency checks
+true,0,0,q,`init`version~key rep,1,,export holds init and version only
+true,0,0,q,(first read0 `:di/torq/proc/reporter/VERSION)~rep`version,1,,version is read from VERSION
+true,0,0,q,"initerr[();""*deps must be a dict*""]",1,,init with deps that are not a dict says so
+true,0,0,q,"initerr[without`log;""*log dependency is required*""]",1,,init without a log dependency says so
+true,0,0,q,"initerr[without`timer;""*timer dependency is required*""]",1,,init without a timer dependency says so
+true,0,0,q,"initerr[without`servers;""*servers dependency is required*""]",1,,init without a servers dependency says so
+true,0,0,q,not mpriv`registered,1,,a failed init registers nothing
+comment,0,0,q,,1,,shipped defaults
+true,0,0,q,"(`inputcsv`writetostdout`flushqueryloginterval`connections`email!(""appconfig/reporter.csv"";1b;1D;`gateway`rdb`hdb;enlist[`enabled]!enlist 0b))~shippeddefaults[]",1,,the settings file declares every tunable with the code defaults and email off
+comment,0,0,q,,1,,init
+run,0,0,q,resetcalls[],1,,clear the log
+run,0,0,q,rep[`init][basecfg[];mockdeps[]],1,,init with the fixture csv
+true,0,0,q,9=count reports,1,,every csv row is loaded into root reports
+true,0,0,q,"(`reporterdatecheck`reportercheckouttime`reporterflushquerylogs;(1D;0D00:00:05;0D00:02);1 3 3h)~(3#scheduled)`id`period`mode",1,,init registers datecheck daily on midnight and checktimeout every 5s and flushquerylogs every 2m after each run
+true,0,0,q,(`timestamp$.z.d)~(job`reporterdatecheck)[`opts]`startattime,1,,datecheck starts from today's midnight
+true,0,0,q,1D00:00:00~(job`reporterflushquerylogs)`params,1,,flushquerylogs gets flushqueryloginterval
+true,0,0,q,(enlist `gateway`rdb`hdb)~startups,1,,init connected to the default processes
+run,0,0,q,n:count scheduled; rep[`init][basecfg[];mockdeps[]],1,,init again
+true,0,0,q,n=count scheduled,1,,a second init schedules nothing
+true,0,0,q,logged[`info;"already initialised"],1,,and says so
+comment,0,0,q,,1,,next slot
+true,0,0,q,(`timestamp$.z.d+09:00)~mpriv[`nextperiod][09:00;17:00;00:05;08:00:00.000],1,,before the window the first slot is the start
+true,0,0,q,(`timestamp$.z.d+09:05)~mpriv[`nextperiod][09:00;17:00;00:05;09:02:30.000],1,,inside the window the next slot on the grid
+true,0,0,q,(`timestamp$.z.d+09:05)~mpriv[`nextperiod][09:00;17:00;00:05;09:05:00.000],1,,a time on a slot is that slot
+true,0,0,q,(`timestamp$.z.d+09:00)~mpriv[`nextperiod][09:00;17:00;00:00;12:00:00.000],1,,a zero period is the start
+true,0,0,q,null mpriv[`nextperiod][09:00;17:00;00:05;17:01:00.000],1,,after the last slot there is none
+true,0,0,q,(`timestamp$.z.d+09:45)~mpriv[`nextperiod][09:00;10:00;00:15;09:44:00.000],1,,the last slot before end
+true,0,0,q,null mpriv[`nextperiod][09:00;10:00;00:15;09:50:00.000],1,,end itself is never a slot
+true,0,0,q,null mpriv[`nextperiod][09:00;09:50;00:15;09:47:00.000],1,,with end off the grid none is left after the last slot
+true,0,0,q,null mpriv[`nextperiod][09:00;10:00;00:15;.z.d+09:45:30.000],1,,a timestamp part way through a slot's minute is after that slot
+comment,0,0,q,,1,,scheduling today's reports
+true,0,0,q,"(mpriv`send;(`peerq;""count trade"");0D00:05;3h;`timestamp$.z.d+23:59)~(j`func;2#j`params;j`period;j`mode;(j:job`reporter.peerq)[`opts]`maxtime)",1,,a repeating report calls send with its fields every period after each run until the window end
+true,0,0,q,onnextslot[(job`reporter.peerq)[`opts]`startattime;0D00:05],1,,starting at the next slot, not one period before as TorQ
+true,0,0,q,"(1h;1i;`timestamp$.z.d+23:59)~(j`mode;j[`opts]`maxruns;(j:job`reporter.once)[`opts]`startattime)",1,,start equal to end runs once at the start time
+true,0,0,q,not `reporter.notoday in scheduled`id,1,,a report for another day is not scheduled
+run,0,0,q,"mpriv[`runreport] @[exec from reports where name=`errq;`name`end;:;(`ended;00:00)]",1,,schedule a report whose window has ended
+true,0,0,q,not `reporter.ended in scheduled`id,1,,it is not scheduled
+true,0,0,q,"logged[`info;""*|Cannot schedule report.  Report end time (*""]",1,,and the reason is logged
+run,0,0,q,"mpriv[`runreport] @[exec from reports where name=`errq;`name`start`end`period;:;(`lastslot;00:00;23:59;23:59)]",1,,schedule a report whose only slot after midnight is its end
+true,0,0,q,not `reporter.lastslot in scheduled`id,1,,it is not scheduled so there is no run at end
+true,0,0,q,"logged[`info;""*Not scheduling report lastslot: no run left in today's window""]",1,,and the reason is logged
+run,0,0,q,n:count scheduled; mpriv[`datecheck][],1,,run datecheck again
+true,0,0,q,n=count scheduled,1,,a report already scheduled today is not scheduled again
+run,0,0,q,"`reports upsert (@[r;`name;:;`boom];@[r:exec from reports where name=`peerq;`name;:;`after]); setpriv[`timer;@[mocktimer[];`addjob;:;{[id;f;p;per;m;o] if[id=`reporter.boom;'`boom]; mockaddjob[id;f;p;per;m;o]}]]; mpriv[`datecheck][]; setpriv[`timer;mocktimer[]]; delete from `reports where name in `boom`after",1,,run datecheck with a report that fails to schedule ahead of one that does not
+true,0,0,q,`reporter.after in scheduled`id,1,,the report after the failing one is still scheduled
+true,0,0,q,"logged[`error;""Failed to schedule report boom: boom""]",1,,and the failure names its report
+run,0,0,q,"setpriv[`timerids;mpriv[`timerids],enlist[`reporter.old]!enlist .z.p-0D01]; mpriv[`flushtimer][]",1,,flush with one report window ended
+true,0,0,q,(enlist`reporter.old)~deleted,1,,its timer job is deleted
+true,0,0,q,(not `reporter.old in key mpriv`timerids) and `reporter.peerq in key mpriv`timerids,1,,and only it is forgotten
+comment,0,0,q,,1,,csv validation
+run,0,0,q,"writefile[""bh.csv"";(ssr[HDR;""daysofweek"";""days""];csvrows[]1)]",1,,write a csv with a renamed column
+true,0,0,q,"@[mpriv`csvloader;FIXDIR,""/bh.csv"";{x}] like ""*has incorrect layout: missing column(s) daysofweek""",1,,improvement: a missing column is named (TorQ failed on the column itself)
+true,0,0,q,"""File not loaded: line 2: There cannot be more than 1 process types defined when gateway is null""~csverr[""m.csv"";enlist ""m1|1|capture||raze|rdb hdb||00:00|23:59|00:05|0D00:01|0""]",1,,several proctypes without a gateway are rejected by line
+true,0,0,q,"""File not loaded: line 2: query does not parse""~csverr[""p.csv"";enlist ""p1|count trade[|capture||raze|peer|peer1|00:00|23:59|00:05|0D00:01|0""]",1,,improvement: a query that does not parse is rejected at load
+true,0,0,q,"""File not loaded: line 2: resulthandler does not parse""~csverr[""r.csv"";enlist ""r1|1|capture[||raze|peer|peer1|00:00|23:59|00:05|0D00:01|0""]",1,,improvement: a resulthandler that does not parse is rejected at load
+true,0,0,q,"""File not loaded: line 2: null value in daysofweek""~csverr[""d.csv"";enlist ""d1|1|capture||raze|peer|peer1|00:00|23:59|00:05|0D00:01|1 x""]",1,,improvement: an unreadable daysofweek is rejected by line
+true,0,0,q,"""File not loaded: line 2: null value in query; line 3: joinfunction cannot be null if gateway is not null""~csverr[""two.csv"";(""a1||capture||raze|peer|peer1|00:00|23:59|00:05|0D00:01|0"";""a2|1|capture|gateway||rdb||00:00|23:59|00:05|0D00:01|0"")]",1,,improvement: every problem is named at once
+true,0,0,q,"1b~@[mpriv`csvloader;FIXDIR,""/none.csv"";{x like ""*failed to open*""}]",1,,a missing file is rejected
+true,0,0,q,9=count reports,1,,a rejected csv adds no reports
+true,0,0,q,"0=exitcode FIXDIR,""/reporter.csv""",1,,control: a process with a good csv runs past init
+true,0,0,q,"1=exitcode FIXDIR,""/bh.csv""",1,,a process with a bad csv exits 1 (TorQ exited 0)
+comment,0,0,q,,1,,running a report against a process
+run,0,0,q,sendreport`peerq; flush PH,1,,send peerq and wait for its postback
+true,0,0,q,`C~statusof`peerq,1,,it completes
+true,0,0,q,"(`peerq;`peer1;`peer;3)~lastcaptured[]`name`procname`proctype`result",1,,the handler gets the result named with the target process
+true,0,0,q,"(1b;0b)~value exec last status,null last returntime from querystatus where name=`peerq",1,,status and returntime are set
+true,0,0,q,"all {[m;p] any m like p}[logsof`peerq] each (""Running report: peerq against procname : peer1*"";""Received result"";""Running resulthandler"")",1,,each step is logged in querylogs
+true,0,0,q,"""Finished report""~last logsof`peerq",1,,a clean run ends with Finished report
+run,0,0,q,"postback `queryid`result!(0j;1)",1,,post back a result missing keys
+true,0,0,q,"logged[`error;""Result is missing key(s): time, name, procname, proctype""]",1,,it is rejected naming the missing keys
+run,0,0,q,"cap0:capture; capture::{[d] `xd set d}; postback resultdict[`peerq;3],enlist[`extra]!enlist 1; capture::cap0",1,,post back a result with an extra key
+true,0,0,q,1~xd`extra,1,,an extra key is allowed and its handler gets it
+run,0,0,q,"cap0:capture; capture::{[d] mpriv[`write][d`queryid;""handler: send failed"";1b]}; sendreport`peerq; flush PH; capture::cap0",1,,a handler that logs a failure without signalling
+true,0,0,q,`E~statusof`peerq,1,,the run stays E
+true,0,0,q,"""Finished report with errors""~last logsof`peerq",1,,and its last log line says it had errors
+run,0,0,q,n:count captured; sendreport`errq; flush PH,1,,send a query that fails on the target
+true,0,0,q,`E~statusof`errq,1,,it errors
+true,0,0,q,n=count captured,1,,the handler is not run
+true,0,0,q,"logged[`error;""Query execution failed on remote process peer1: *""]",1,,the remote error is logged with the target procname
+run,0,0,q,sendreport`nosuch,1,,send to a proctype with no server
+true,0,0,q,`E~statusof`nosuch,1,,it errors
+true,0,0,q,"logged[`error;""process with proctype=nosuch and procname= does not exist and is not in .servers.SERVERS""]",1,,and says the process does not exist
+run,0,0,q,sendreport`deadq,1,,send to a process with no live handle
+true,0,0,q,`E~statusof`deadq,1,,it errors
+true,0,0,q,"logged[`error;""*process not available: dead1""]",1,,and says the process is not available
+comment,0,0,q,,1,,timeouts
+run,0,0,q,"n:count captured; q1:sendreport`slowq; q2:sendreport`slowq",1,,send a query that outlasts its timeout then send it again at once
+true,0,0,q,(not null q1) and null q2,1,,improvement: the second send is skipped while the first is running
+true,0,0,q,"logged[`info;""*Not running report slowq: its previous run is still running""]",1,,and the skip is logged
+run,0,0,q,"system ""sleep 0.4""; mpriv[`checktimeout][]",1,,check for timeouts
+true,0,0,q,`T~statusof`slowq,1,,it is timed out
+true,0,0,q,"(1b;1b)~value exec last status,null last returntime from querystatus where name=`slowq",1,,status is set but not returntime
+true,0,0,q,"any logsof[`slowq] like ""Exceeded specified timeout value: *""",1,,the timeout is logged
+run,0,0,q,flush PH,1,,let the late result arrive
+true,0,0,q,n=count captured,1,,improvement: a late result does not run its handler
+true,0,0,q,`T~statusof`slowq,1,,improvement: and the query stays timed out
+true,0,0,q,"""Result received after the query timed out; ignored""~last logsof`slowq",1,,and the late result is logged
+true,0,0,q,not null sendreport`slowq,1,,a timed-out report can be sent again
+run,0,0,q,"flush PH; system ""sleep 1.2""; flush PH",1,,let it finish
+run,0,0,q,"`querystatus upsert ([]queryid:901 902 903j;name:3#`us;time:3#.z.p;servertype:3#`peer;timeout:3#0D00:01;submittime:3#.z.p;returntime:3#0Np;status:000b;stage:`E`R`R); mpriv[`updatestage][901 902 903j;`T;.z.p]",1,,time out three queries at once the first of which already errored
+true,0,0,q,"`E`T`T~exec stage from querystatus where queryid in 901 902 903j",1,,improvement: each is judged on its own so the errored one keeps E and the others are timed out
+comment,0,0,q,,1,,improvement: run a report now
+run,0,0,q,n:count captured; qid:runreportnow`notoday; flush PH,1,,run a report that is not scheduled today
+true,0,0,q,(qid=lastqid`notoday) and `C~statusof`notoday,1,,it runs and returns its query id
+true,0,0,q,(n+1)=count captured,1,,and its handler is run
+fail,0,0,q,runreportnow`nosuchreport,1,,an unknown report name errors
+true,0,0,q,"logged[`error;""report nohandler: resulthandler nosuchhandler is not defined""]",1,,improvement: init logged the handler that is not defined
+true,0,0,q,"not logged[`error;""*resulthandler capture is not defined""]",1,,and not the one that is
+comment,0,0,q,,1,,running a report through the gateway
+run,0,0,q,sendreport`gwq; flush GH,1,,send gwq to the gateway and wait for its postback
+true,0,0,q,`C~statusof`gwq,1,,it completes
+true,0,0,q,"(`gwq;`gw1;`gateway;enlist 3)~lastcaptured[]`name`procname`proctype`result",1,,the handler gets the joined result named with the gateway
+true,0,0,q,"any logsof[`gwq] like ""Running report: gwq against proctypes: peer on a gateway: gateway*""",1,,the gateway send is logged
+comment,0,0,q,,1,,result handlers
+run,0,0,q,"emailalert[0D00:30;""a@b.com"";resultdict[`al;([]messages:enlist ""<b>x</b>"")]]",1,,emailalert with email disabled
+true,0,0,q,"""emailalert: email is disabled, alert not sent: al""~last querylogs`message",1,,it says email is disabled
+true,0,0,q,"0=count select from emailstats where procname=`peer1,alertname=`al",1,,and does not record it as sent
+run,0,0,q,"`emailstats upsert (`peer1;`al;.z.p); emailalert[0D00:30;""a@b.com"";resultdict[`al;([]messages:enlist ""<b>x</b>"")]]",1,,emailalert again within its period of a sent alert
+true,0,0,q,"last[querylogs`message] like ""*previous email was too soon""",1,,it is not sent again
+run,0,0,q,"emailalert[0D00:30;""a@b.com"";resultdict[`al2;([]messages:())]]",1,,emailalert with an empty result
+true,0,0,q,"""emailalert: nothing to email""~last querylogs`message",1,,nothing is sent
+run,0,0,q,"(mpriv[`email]`init)[`enabled`smtpurl`smtpssl!(1b;""smtp://127.0.0.1:1"";0b);enlist[`log]!enlist mocklog[]]; emailalert[0D00:30;""a@b.com"";resultdict[`fl;([]messages:enlist ""<b>x</b>"")]]",1,,emailalert with a send that fails
+true,0,0,q,"(""emailalert: failed to send email alert: fl""~last querylogs`message) and 0=count select from emailstats where alertname=`fl",1,,it is logged and not recorded as sent
+run,0,0,q,"emailalert[0D00:30;""a@b.com"";resultdict[`fl;([]messages:enlist ""<b>x</b>"")]]",1,,emailalert again at once
+true,0,0,q,"""emailalert: failed to send email alert: fl""~last querylogs`message",1,,improvement: it tries again rather than waiting out the period
+run,0,0,q,"(mpriv[`email]`init)[enlist[`enabled]!enlist 0b;enlist[`log]!enlist mocklog[]]",1,,turn email off again
+run,0,0,q,"writetofiletype[FIXDIR,""/"";""out"";""csv"";resultdict[`w;([]a:1 2;b:(1 2;3 4))]]",1,,write a result with a nested column to csv
+true,0,0,q,"1=count f:filesmatching ""out_peer1_*.csv""",1,,one file named with the procname and a time
+true,0,0,q,"(""a,b"";""1,1 2"";""2,3 4"")~read0 `$"":"",FIXDIR,""/"",string first f",1,,holding the rows with the nested column as text
+run,0,0,q,"resetcalls[]; writetofiletype[FIXDIR,""/"";""bad"";""zzz"";resultdict[`w;([]a:1 2)]]",1,,write with an unknown filetype
+true,0,0,q,"logged[`error;""writetofile: filetype parameter not found in .h.tx""]",1,,it is logged as an error
+run,0,0,q,"writetosplayed[FIXDIR;""spl"";resultdict[`s;([]sym:`x`y;v:1 2)]]; writetosplayed[FIXDIR;""spl"";resultdict[`s;([]sym:`x`y;v:1 2)]]",1,,append a result to a splayed table twice
+true,0,0,q,"([]sym:`x`y`x`y;v:1 2 1 2)~select sym:value sym,v from get `$"":"",FIXDIR,""/spl/""",1,,the splayed table holds both writes
+run,0,0,q,publishresult resultdict[`p;42],1,,publish a result
+true,0,0,q,"(`reporterprocessresults;enlist `p;enlist 42)~(last[pubs]0;last[pubs][1]`sym;(last[pubs][1]`result)@\:`result)",1,,as a reporterprocessresults row
+run,0,0,q,"emailreport[FIXDIR,""/"";""a@b.com"";""rep"";""csv"";resultdict[`er;([]a:1 2)]]",1,,emailreport with email disabled
+true,0,0,q,"any querylogs[`message] like ""emailreport: email is disabled*""",1,,it says email is disabled
+true,0,0,q,"0=count filesmatching ""rep_peer1*""",1,,and deletes its temporary file
+comment,0,0,q,,1,,query log
+run,0,0,q,"`querylogs insert (.z.p-2D;99j;`S;""old""); mpriv[`flushquerylogs] 1D",1,,flush querylogs with one row older than a day
+true,0,0,q,"(0=count select from querylogs where queryid=99) and 0<count querylogs",1,,only the old row is flushed
+run,0,0,q,"`querystatus upsert ([]queryid:991 992j;name:`oldc`oldr;time:2#.z.p-2D;servertype:2#`peer;timeout:2#0Wn;submittime:2#.z.p-2D;returntime:(.z.p-2D;0Np);status:10b;stage:`C`R); mpriv[`flushquerylogs] 1D",1,,flush with an old finished query and an old running one
+true,0,0,q,"(enlist 992j)~exec queryid from querystatus where queryid in 991 992j",1,,improvement: the finished one is dropped and the running one kept
+true,0,0,q,0<count querystatus,1,,and recent queries are kept
+run,0,0,q,"writecustom:{[q;m;e] `customs set customs,enlist m}; mpriv[`write][0;""hello"";0b]; delete writecustom from `.",1,,write with a root writecustom defined
+true,0,0,q,"enlist[""hello""]~customs",1,,writecustom is called as in TorQ
+after,0,0,q,teardown[],1,,stop the peers and remove fixture files

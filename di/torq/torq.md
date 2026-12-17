@@ -70,7 +70,8 @@ for. See `di.torq.config`'s own docs for the 5-tier cascade itself.
 
 It also adds `timerms`: q's own `-t` in milliseconds, or null without `-t`. q consumes `-t`, so
 `cmdlinet` reads it from the full command line `.z.X`, once. The tickerplants batch on it, as TorQ's
-`.z.ts` runs at `-t`, without reading the command line themselves.
+`.z.ts` runs at `-t`, without reading the command line themselves. `torqx.sh` passes it through after
+the target: `torqx.sh start stp1 -t 1000`.
 
 ### Dependency building
 
@@ -79,20 +80,25 @@ contract dependencies (`log`, `timer`, `handlers`), defaulting to `di.util.log`/
 `di.torq.handlers` respectively, with an override escape hatch - the `overrides` dict passed
 into `init` can specify a different module name under the `` `log ``/`` `timer ``/
 `` `handlers `` key. `buildtimerdep` also initializes `di.timer` itself (with the
-injected `log` dep, through which di.timer logs failed jobs) and reshapes its exported `addjob` (a dict of
+injected `log` dep, through which di.timer logs failed jobs, and the `timerlogcall` setting as di.timer's
+`logcall`) and reshapes its exported `addjob` (a dict of
 `custom`/`default`/`simple` variants) down to the one signature the DI contract
-expects.
+expects. Each `log` function also offers its line to `publishlog` (see
+[Log messages](#log-messages-logmsg)).
 
 ### Process-type dispatch
 
 A built-in registry maps proctype → module name, `` `x → `di.torq.proc.x `` for each of `hdb`,
 `tickerplant`, `rdb`, `wdb`, `gateway`, `idb`, `segmentedtp`, `chainedtp`, `housekeeping`, `discovery`,
-`tickerlogreplay` and `compression`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp` and resolves the
-`segmentedtp` settings tier (builtin and app root alike); its chained behaviour comes from the instance's own
-settings, e.g. `sctp1.toml`, as any other per-instance distinction does:
+
+`tickerlogreplay`, `compression`, `filealerter`, `reporter` and `monitor`; `segmentedchainedtp` also maps to `di.torq.proc.segmentedtp`. Its
+settings cascade is `default`, then `segmentedtp`, then its own `segmentedchainedtp` tier (builtin and app root alike),
+then the instance, as TorQ reads `segmentedchainedtickerplant.q`; the builtin `segmentedchainedtp.q` only turns on
+`subcutenabled`. With an explicit `-parentproctype` it reads that tier and `segmentedtp`'s, but not its own. Its
+chained behaviour comes from the instance's own settings, e.g. `sctp1.toml`, as any other per-instance distinction does:
 
 ```q
-builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
+builtin:`hdb`tickerplant`rdb`wdb`gateway`idb`segmentedtp`chainedtp`housekeeping`discovery`tickerlogreplay`segmentedchainedtp`compression`filealerter`reporter`monitor!`di.torq.proc.hdb`di.torq.proc.tickerplant ...
 ```
 
 If `proctype` is in `builtin`, `startbuiltin` `use`-loads that module and calls its
@@ -212,15 +218,18 @@ an extra call after `init` that hdb processes don't. Skipped entirely if
 > and to attach to an event nobody owns. That is an open design question for `di.torq.handlers`,
 > not something implemented here.
 
-Off by default. A process opts in with a `[querylog]` section in its `.toml` settings. Flat `.q`
-settings files can't express a section, which is the same restriction `[logroll]` has.
+On by default, as TorQ's `.usage` is: `settings/default.q` declares a `querylog` section with the
+values below, and the tickerplant, chainedtp, segmentedtp and compression settings turn it off, as
+TorQ's do. Because the section is declared, the command line can change it (`-querylog.enabled 0`). A
+process or app overrides it with a `[querylog]` section in its `.toml` or `.q` settings; the section
+replaces the default one, so keys it leaves out take the defaults below.
 
 ```toml
 [querylog]
-enabled = true            # default false; a missing section or enabled=false is a silent no-op
+enabled = true            # enabled=false, or a section without enabled, is a silent no-op
 level = 3                 # 0 none, 1 errors, 2 + completions/opens/closes, 3 + a "before" row per query
 logtomemory = true        # in-memory table: (use`di.querylog)[`getusage][]
-logtodisk = false         # pipe-delimited querylog_<procname>_<date>.log
+logtodisk = true          # pipe-delimited querylog_<procname>_<date>.log
 dir = "logs"              # disk-log dir, relative to TORQXAPPHOME or absolute
 localtime = false         # UTC (.z.p), matching the tickerplant's time stamping
 ignorelist = ["upd", ".u.upd"]   # async (.z.ps) message heads that are NOT logged
@@ -236,15 +245,31 @@ flushinterval = 1800      # seconds between flushes (a job on the injected timer
   `di.pubsub` sends) and a string head (`".u.upd"`, what a feed may send). A feed that publishes
   **synchronously** goes through `.z.pg` and **is** logged. For example, a feed that calls
   `h(".u.upd";…)` on a sync handle has every batch logged when query logging is on for its tickerplant.
+- **Timer jobs are logged unless `timerlogcall` is off.** `timerlogcall` (default `true`, as TorQ's
+  `.timer.logcall`) runs every di.timer job through the 0 handle, so with query logging on each job
+  is logged as a `.z.ps` message from handle 0. `ignorelist` can't skip them: their head is di.timer's
+  internal `execute` function, not a name. Set `timerlogcall = false` in the settings to run jobs
+  directly and keep them out of the query log.
 - **Wiring happens once per process.** `di.querylog`'s own `init` isn't idempotent (a second call
   wraps its own wrappers and every query logs twice), so if `di.torq.init` runs again in the same
   process it logs a message and skips wiring.
-- **The disk log is opened once and not rolled daily**, because `di.querylog` doesn't export its roll
-  function. In-memory rows are trimmed by the flush job.
+- **The disk log rolls daily**: a timer job calls `di.querylog`'s `rolllog` at midnight (UTC, or local
+  time with `localtime = true`, as the file names are dated). In-memory rows are trimmed by the flush job.
+- **Old disk logs are not deleted.** Each process writes a file a day, so add a rule to the app's
+  `appconfig/housekeeping.csv`, e.g. `rm,{TORQXAPPHOME}/logs/,querylog_*.log,,10,0,0` to remove them after 10
+  days (TorQ's default housekeeping removes every `*.log` in its log folder after 10 days).
 - **Reading it:** inside the process run `` (use`di.querylog)[`getusage][] ``, or send that
   expression over IPC as a query string.
-- **Differences from TorQ's `.usage`:** off by default (TorQ turns it on), no
-  `proctype`/`procname` columns, `.z.pi` not logged, and no daily disk-log roll.
+- **Differences from TorQ's `.usage`:** no `proctype`/`procname` columns, and `.z.pi` not logged.
+
+### Slow-subscriber cutoff
+
+`di.subcut` is wired on **every** process, after client tracking, and does nothing unless
+`subcutenabled` is set. As in TorQ, it is on by default only for `segmentedchainedtp`
+(`settings/segmentedchainedtp.q`). When on, a timer job checks each handle's send queue every
+`subcutcheckfreq` and closes a handle that is over `subcutmaxsize` bytes for `subcutbreachlimit`
+checks in a row, then calls `.z.pc` for it (the `di.torq.handlers` dispatcher) so the usual
+close-time cleanup runs. It is TorQ's `subscribercutoff.q`; see `di/subcut/subcut.md`.
 
 ### Client tracking and zpsignore
 
@@ -274,6 +299,30 @@ so a tickerplant records connections only and its `.z.ps` stays unwrapped. An ap
 section **replaces the whole builtin section, not just the keys it sets**. An app that adds
 `[clients]` to a tickerplant for any reason (to change `RETAIN`, say) must restate
 `opencloseonly = true`, or the tickerplant's publish path goes back through client tracking.
+
+### Log messages (logmsg)
+
+As in TorQ (`.lg.publish`), every process publishes its warning and error log lines as the root
+`logmsg` table, which the monitor subscribes to and shows on its web page. Each `log` dep function
+logs, then offers the line to `publishlog`, which publishes a row once `.ps.initialised`:
+`time sym proctype host loglevel id message`, with `sym` the procname, `id` the log context and
+`loglevel` TorQ's `INF`, `WARN` or `ERR`. A publish that fails is dropped rather than logged, as
+logging it would publish again; lines logged before pubsub is initialised are not published.
+
+| setting | default | meaning |
+|---|---|---|
+| `logmsglevels` | `` `warn`error `` | levels published, any of `info`, `warn`, `error`; empty for none |
+
+The four tickerplant types set `logmsglevels` empty, as TorQ's never loaded the code that publishes
+`logmsg`. With levels set, `di.torq.init` creates the root `logmsg` table before `.ps.initialise`, so
+it is published; without, there is no `logmsg` table.
+
+### Report checks
+
+Before app code loads, `di.torq.init` publishes `di.torq.checks` at root as `.checks.*` on every process, as
+TorQ's `code/common/monitoringchecks.q` was, so a reporter query such as `.checks.memorycheck[2000000000]`
+runs on the process it targets. App code can redefine any `.checks.*` function and its version wins. See
+`di/torq/checks/checks.md`.
 
 ## Usage
 
@@ -323,12 +372,36 @@ does on top of that (start/stop/restart/status across a whole `process.csv`, wit
 duplicating any of the identity-resolution logic above - it only reads `process.csv`
 to know *which* processes exist, never to resolve *who a given session is*, which
 stays exclusively `di.torq`'s job). An optional `startwithall` column, as in TorQ, keeps a row with `0` out of
-`torqx.sh start` / `start all`; it can still be started by name.
+`torqx.sh start` / `start all`; it can still be started by name. An optional `extras` column, also as in
+TorQ, adds q arguments to that row's process, e.g. `-parentproctype wdb`. It is read as shell words, as TorQ
+evals its start line: quotes group words and `${VARS}` expand, e.g. `-schemafile ${TORQXAPPHOME}/database.q`.
+An unquoted `${VAR}` holding a space splits into two words, so quote one that might: `"${TORQXAPPHOME}/x"`.
+They come before any arguments given to `torqx.sh` itself, so don't give the same flag in both, and
+`export-systemd` writes them into the unit.
+`torqx.sh status` prints a table of each row's process, proctype, up/down, pid and port, as TorQ's
+`torq.sh summary` does.
+
+A port can be set from a base port, as in TorQ's `process.csv`: `{KDBBASEPORT}+20` adds 20 to the
+`KDBBASEPORT` environment variable. `torqx.sh` accepts a number, `{VAR}`, `{VAR}+N` or `{VAR}-N`, and
+refuses anything else, or a variable that isn't exported, before starting the process. Export the variable in
+`setenv.sh`, since each process reads `process.csv` too, to find its own row and its connections.
+
+An init error is logged with its stack trace and the process exits 3. To stop at the error instead, with a
+`q))` prompt at the failing line, run the launcher as a script with `-stoponerror`:
+
+```
+q $TORQXHOME/di/torq/bin/torqx_init.q -proctype hdb -procname hdb1 -stoponerror
+```
+
+`-stoponerror` is a reserved flag, not a config override. It only takes effect when `torqx_init.q` is run as a
+script. Under QINIT (the `torqx` alias and `torqx.sh`) it is ignored: the launcher prints a warning with the script
+command above and keeps the trap (exit 3).
 
 ### Dev mode (tmux)
 
 `torqx.sh start` normally launches each process as a background `nohup` process
-redirecting to a logfile. Passing `--tmux` (or `-t`) instead runs each process inside a
+redirecting to a logfile. The q binary is `$QCMD` from `setenv.sh`, or `q` when it is unset,
+as in TorQ's `torq.sh`. Passing `--tmux` instead runs each process inside a
 detached, **attachable tmux session** - one session per process, named
 `<TORQXSTACKID>-<procname>` (e.g. `torqx-poc-rdb1`) - so a developer can attach to a
 live `q)` console for any process:

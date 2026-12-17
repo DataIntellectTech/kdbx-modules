@@ -68,6 +68,11 @@ the injected `log` and `handlers`.
 - `autoclean:0b`;
 - `debug:1b`.
 
+`init` clears `sockettype`, whatever the settings say, so discovery dials every process over TCP and
+records and serves `:host:port`. Each client applies its own `sockettype` to what it is served (see
+`di.torq.servers`' Socket types). TorQ's discovery applies it, and serves addresses its clients cannot
+parse.
+
 ## Usage
 
 Proctype `discovery` is a di.torq built-in:
@@ -78,10 +83,11 @@ torqx -proctype discovery -procname discovery1
 
 ## Testing
 
-`test.q` + `test.csv` (30 checks) stub the `.servers.*` names discovery calls and spawn two real
+`test.q` + `test.csv` (32 checks) stub the `.servers.*` names discovery calls and spawn two real
 q peers, so `.z.w`/`.z.W` run over genuine handles. They cover:
 - init validation;
 - each legacy line in `init`;
+- `init` clearing `sockettype`;
 - `getservices` filtering and `cleanup`;
 - subscribe, register with duplicate removal, and the `procupdate` push;
 - the `.z.pc` prune.

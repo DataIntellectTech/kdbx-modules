@@ -24,4 +24,7 @@ comment,,,,,,,upd: appends to the root table
 true,0,0,q,updpayloads[],1,,upd appends a table, a list of columns and a single row of atoms to the root table and keeps g# on sym
 true,0,0,q,updreplay[],1,,-11! replay of a tickerplant log appends to the root table through the published upd
 true,0,0,q,updinplace[],1,,upd appends in place rather than copying the table per message
+
+comment,,,,,,,tickerplant loss: init subscribes to a spawned tickerplant
+true,0,0,q,tplossobserver[],1,,init registers a .z.pc observer that exits only when the tickerplant subscription handle closes
 run,0,0,q,"system ""rm -rf "",BASE",1,,remove the fixture hdb

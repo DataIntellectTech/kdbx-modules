@@ -24,7 +24,8 @@ servers:{[] `startup`getservers`gethandlebytype`waitfortype!(
   {[pt;sel] TPH};
   {[pt;t;p] TPUP})};
 / handlers is required by di.subscriptions, which the wdb inits with its own deps
-rechandlers:`register`remove`list!({[ev;ph;nm;pri;fn]};{[ev;ph;nm]};{[ev]});
+hcalls:([]ev:`symbol$();nm:`symbol$();fn:());
+rechandlers:`register`remove`list!({[ev;ph;nm;pri;fn] `hcalls upsert (ev;nm;fn);};{[ev;ph;nm]};{[ev]});
 recdeps:{[] `log`timer`servers`handlers!(reclog;`addjob`deletejobs!({[a;b;c;d;e;f]};{[x]});servers[];rechandlers)};
 
 starttp:{[]
@@ -64,7 +65,7 @@ initservers:{[]
 / numtab is pinned empty so numrows governs every table; the shipped default is covered by numtabdefault[]
 cfg:{[]
   ((use`di.torq.config)[`parsefile] "di/torq/settings/default.q"),`savedir`hdbdir`sortcsv`numrows`numtab`replaynumtab`eodwaittime`reloadorder`ignorelist!
-    ("wdb";"hdb";"appconfig/sort.csv";100000;(`symbol$())!`long$();(`symbol$())!`long$();0;`hdb;`heartbeat`logmsg`calls`scalls)
+    ("wdb";"hdb";"appconfig/sort.csv";100000;(`symbol$())!`long$();(`symbol$())!`long$();0;`hdb;`heartbeat`logmsg`calls`scalls`hcalls)
   };
 
 today:{[] .z.D};
@@ -213,6 +214,16 @@ initidempotent:{[]
   added:`wdbsave in tjobs;
   again:@[{[c;dd] wdb.init[c;dd];1b}[cfg[]];d;{0b}];
   chk `registered`reinitok`noduplicate!(added;again;1=sum tjobs=`wdbsave)
+  };
+
+/ init watches the subscription handle for a close; a close on another handle leaves the wdb running
+tplossobserver:{[]
+  `hcalls set 0#hcalls;
+  freshwdb cfg[];
+  f:last exec fn from hcalls where ev=`.z.pc,nm=`wdb;
+  t:mv`tph;
+  f t+1000i;
+  chk `registered`subhandle`othersurvives!(100h<=type f;t in exec w from .sub.SUBSCRIPTIONS;1b)
   };
 
 / the flush job reschedules from the end of the previous run (di.timer mode 3)

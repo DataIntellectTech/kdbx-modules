@@ -48,6 +48,10 @@ di.subscriptions defines the tables at root from what the TP returns.
 - **Startup**: `di.torq.servers` connects to the TP + HDB(s); block until a TP is up
   (`waitfortype`); `di.subscriptions.subscribe` registers for live data and replays the
   day's log up to the pre-subscription count.
+- **Tickerplant loss**: the rdb exits with code 0, as chainedtp does, when its subscription connection
+  to the tickerplant closes, so it must run under a restarter that restarts on any exit (systemd
+  `Restart=always`, not `on-failure`). On restart it replays the whole log, where resubscribing would miss
+  whatever the tickerplant received in between. TorQ's rdb stays up instead, as do versions before 0.9.0.
 - **Accumulate** (`upd`, published at root): `insert`, as TorQ's default `upd`. It appends a
   table payload (live), a list-of-columns payload (replay) or a single row to the root table in
   place. Set at root **before** subscribing so replay drives it too.
@@ -115,7 +119,8 @@ whole table on every message (9ms and 25MB per one-row append at 1M rows).
 `test.csv` (k4unit) covers the dependency contract (init errors without `log`/`timer`), the
 export surface, and standalone end of day (`test.q`: `init` runs to the tickerplant wait against
 mocked servers): attributes kept, the save down hooks, the `reloadenabled` escape, and `upd`
-(each payload shape, `-11!` replay, and an in-place append checked by bytes allocated). The full subscribe → replay → live-capture → EOD-save → HDB-reload
+(each payload shape, `-11!` replay, and an in-place append checked by bytes allocated). Against a
+spawned tickerplant, `init` registers the tickerplant-loss observer on the subscription handle. The full subscribe → replay → live-capture → EOD-save → HDB-reload
 flow is proven in the **TorqX-POC end-to-end** (`torqx.sh start tickerplant1 hdb feed1
 rdb1`): the RDB replays the tp log on startup, accumulates live trade/quote, and on a
 forced tickerplant `endofday` writes the partition to the HDB (verified on disk), clears,

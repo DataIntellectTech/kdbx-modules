@@ -132,3 +132,41 @@ reloadpartition:{[]
   rdb.reload D;
   chk `both`dropped!(b~D,D+1;partition[]~enlist D+1)
   };
+
+/ a spawned q answers .sub.subscribe as a segmented tickerplant, found through a real di.torq.servers
+TPPORT:25963;
+TPH:0Ni;
+hcalls:([]ev:`symbol$();nm:`symbol$();fn:());
+rechandlers:`register`remove`list!({[ev;ph;nm;pri;fn] `hcalls upsert (ev;nm;fn);};{[ev;ph;nm]};{[ev]});
+svc:use`di.torq.servers;
+use`di.subscriptions;
+
+starttp:{[]
+  system "mkdir -p ",BASE;
+  f:BASE,"/faketp.q";
+  (hsym `$f) 0: ("sc:`trade`quote!(([]time:`timestamp$();sym:`symbol$();price:`float$());([]time:`timestamp$();sym:`symbol$();bid:`float$()));";
+    "tptype:`segmented;";
+    "tablelist:{key sc};";
+    "subdetails:{[t;s] `schemalist`logfilelist`rowcounts`date`logdir!({(x;sc x)} each (),t;();(key sc)!0 0;.z.D;`)};");
+  system "timeout 300 ",(first .z.X)," ",f," -p ",(string TPPORT)," -q </dev/null >/dev/null 2>&1 &";
+  n:0;
+  while[(null TPH) and 50>n+:1;`TPH set @[hopen;(`$"::",string TPPORT;200);{0Ni}];if[null TPH;system "sleep 0.1"]];
+  };
+
+stoptp:{[] @[{neg[x]"exit 0";neg[x][]};TPH;::]; @[hclose;TPH;::]; `TPH set 0Ni;};
+
+/ init watches the subscription handle for a close; a close on another handle leaves the rdb running
+tplossobserver:{[]
+  starttp[];
+  (hsym `$BASE,"/process.csv") 0: ("host,port,proctype,procname";"localhost,",(string TPPORT),",tickerplant,tickerplant1");
+  svc.init `log`timer`handlers`proctype`procname`processcsv`connections`discoveryregister`connectionsfromdiscovery!(reclog;deps`timer;rechandlers;`rdb;`rdb1;BASE,"/process.csv";`tickerplant;0b;0b);
+  .servers.startup ()!();
+  d:deps,`servers`handlers!(@[servers;`waitfortype;:;{[t;to;p] 1b}];rechandlers);
+  rdb.init[((use`di.torq.config)[`parsefile] "di/torq/settings/default.q"),`hdbdir`ignorelist!(BASE,"/hdb";`heartbeat`logmsg,tables`.);d];
+  f:last exec fn from hcalls where ev=`.z.pc,nm=`rdb;
+  t:.m.di.0torq.0proc.0rdb.tph;
+  f t+1000i;
+  r:chk `registered`subhandle`othersurvives!(100h<=type f;t in exec w from .sub.SUBSCRIPTIONS;1b);
+  stoptp[];
+  r
+  };

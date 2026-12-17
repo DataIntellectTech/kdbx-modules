@@ -132,6 +132,7 @@ true,0,0,q,"(.z.d+1;`$"":"",FIXDIR,""/a/stp1_"",string .z.d+1;2)~ha""((use`di.eo
 true,0,0,q,"ha"".z.p<(use`di.eodtime)[`getnextroll][]""",1,,next roll is in the future
 true,0,0,q,"waitfor {(.z.d+1)=hs""(use`di.eodtime)[`getd][]""}",1,,chained passes end of day through
 true,0,0,q,"waitfor {(.z.d+1)=hz""(use`di.eodtime)[`getd][]""}",1,,chained memorybatch rolls the day
+true,0,0,q,"waitfor {(.z.d+1;0;0b)~hp""((use`di.eodtime)[`getd][];sum .stplg.rowcount;`dldir in key `.stplg)""}",1,,parent mode rolls the day without a log directory
 true,0,0,q,"(`e`f;1)~(logsyms zd;metacount[zn] zd)",1,,the closed day's log holds the buffered rows and its count
 
 comment,,,,,,,defaultbatch roll through an update

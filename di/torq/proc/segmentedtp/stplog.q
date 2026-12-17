@@ -16,6 +16,9 @@ value"loghandles::exec tbl!handle from currlog";
   .z.m.os[`mkdir] .stplg.dldir:` sv dir,`$raze/[string name,"_",date];
  };
 
+/ 1b if this process writes its own logs; .stplg.dldir is set only then
+.stplg.logging:{@[value;`..createlogs;0b] or .sctp.loggingmode=`create};
+
 .stplg.gentimeformat:{(raze string "dv"$x) except ".:"};
 
 / tabperiod: one log per table, rolled periodically
@@ -174,7 +177,7 @@ value"loghandles::exec tbl!handle from currlog";
   if[(data`p)>.stplg.nextperiod:.stplg.multilogperiod+.stplg.currperiod;
     .stplg.stopped:1b;'"next period is in the past"];
   .stplg.getnextendUTC[];
-  if[rolllogs;.stplg.periodrollover[data]];
+  if[rolllogs and .stplg.logging[];.stplg.periodrollover[data]];
   .z.m.log[`info][`stpeoperiod;"end of period complete, new values for current and next period are ",.Q.s1 (currentpd;nextpd)];
   }
 
@@ -199,9 +202,10 @@ value"loghandles::exec tbl!handle from currlog";
     .stplg.stopped:1b;'"next roll is in the past"];
   .stplg.getnextendUTC[];
   .z.m.eod.setd 1+.z.m.eod.getd[];
-  .stpm.updmeta[.stplg.multilog][`close;.stplg.logtabs;(data`p)+.z.m.eod.getdailyadj[]];
-  .stpm.metatable:0#.stpm.metatable;
-  .stplg.closelog each .stplg.logtabs;
+  if[.stplg.logging[];
+    .stpm.updmeta[.stplg.multilog][`close;.stplg.logtabs;(data`p)+.z.m.eod.getdailyadj[]];
+    .stpm.metatable:0#.stpm.metatable;
+    .stplg.closelog each .stplg.logtabs];
   .stplg.init[string .z.m.procname];
   .z.m.log[`info][`dayrollover;"end of day complete, new value for date is ",.Q.s1 .z.m.eod.getd[]];
   }
@@ -226,7 +230,7 @@ value"loghandles::exec tbl!handle from currlog";
   .stplg.getnextendUTC[];
   .stplg.i:1;
   .stplg.seqnum:0;
-  if[(value `..createlogs) or .sctp.loggingmode=`create;
+  if[.stplg.logging[];
     .stplg.createdld[dbname;.z.m.eod.getd[]];
     .stplg.openlog[.stplg.multilog;.stplg.dldir;;.z.p+.z.m.eod.getdailyadj[]]each .stplg.logtabs;
     if[.stplg.errmode;.stplg.openlogerr[.stplg.dldir]];

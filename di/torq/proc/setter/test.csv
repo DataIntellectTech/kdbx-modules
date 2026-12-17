@@ -1,0 +1,321 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+before,0,0,q,setter:use`di.torq.proc.setter,1,,load module
+before,0,0,q,"system ""l di/torq/proc/setter/test.q""",1,,load fixture helpers
+comment,0,0,q,,1,,exports and version
+true,0,0,q,`init`detectandwritecache`flushcaches`getcache`cachebuilds`latestcache`version~key setter,1,,the module exports init and the five functions and version
+true,0,0,q,"(first read0 `:di/torq/proc/setter/VERSION)~setter`version",1,,version is read from the VERSION file
+comment,0,0,q,,1,,dependency checks: init with the fixture config signals a clear error for each bad deps dict
+true,0,0,q,"initerr[basecfg[];();""*deps must be a dict*""]",1,,deps that are not a dict
+true,0,0,q,"initerr[basecfg[];without`log;""*log dependency is required*""]",1,,no log dependency
+true,0,0,q,"initerr[basecfg[];without`timer;""*timer dependency is required*""]",1,,no timer dependency
+true,0,0,q,"initerr[basecfg[];without`servers;""*servers dependency is required*""]",1,,no servers dependency
+true,0,0,q,"baddep[`log;{[l] `info`warn#l};""*log dict must have*""]",1,,a log dict without error
+true,0,0,q,"baddep[`log;{[l] 5};""*log dict must have*""]",1,,a log that is not a dict
+true,0,0,q,"baddep[`timer;{[t] ()!()};""*timer dict must have an `addjob key*""]",1,,a timer dict without addjob
+true,0,0,q,"baddep[`servers;{[s] enlist[`startup]!enlist s`startup};""*servers dict must have*""]",1,,a servers dict without gethandlebytype
+comment,0,0,q,,1,,config checks: init with the mock deps signals a clear error for each bad config
+true,0,0,q,"cfgerr[();""*config must be a dict*""]",1,,a config that is not a dict
+true,0,0,q,"cfgerr[`procname`interval!(`setter1;""0D00:30:00"");""*config must have an anycache section*""]",1,,a config without an anycache section
+true,0,0,q,"cfgerr[withsection 5;""*section must be a dict*""]",1,,an anycache section that is not a dict
+true,0,0,q,all missingerr each `cachename`asyncprocessname`cacherootdir`componentcaches,1,,each missing key is named
+true,0,0,q,"cfgerr[withsection ()!();""*missing key(s): cachename, asyncprocessname, cacherootdir, componentcaches*""]",1,,all missing keys are named
+true,0,0,q,"cfgerr[withsection @[SECTION;`componentcaches;:;5];""*componentcaches must be a dict*""]",1,,componentcaches that is not a dict
+true,0,0,q,"cfgerr[`interval _ basecfg[];""*interval is required in static mode*""]",1,,static mode needs an interval
+true,0,0,q,"cfgerr[(`interval _ basecfg[]),enlist[`mode]!enlist ""weird"";""*interval is required*""]",1,,an unknown mode falls back to static
+true,0,0,q,"cfgerr[basecfg[],enlist[`cachestokeep]!enlist ""abc"";""*setting cachestokeep*""]",1,,a setting that cannot be read is named
+true,0,0,q,"all (not mpriv`registered;not `cachename in key `.m.di.0torq.0proc.0setter)",1,,a failed init registers nothing and stores nothing
+comment,0,0,q,,1,,init with the fixture config and mock deps
+run,0,0,q,"setter[`init][basecfg[];mockdeps[]]",1,,init with the fixture config
+true,0,0,q,"all (mpriv`registered;(""myfirstcache"";""asynccache"";CACHEROOT;`setter1;0b)~mpriv each NAMEKEYS)",1,,init registers and the names are strings with cacherootdir kept
+true,0,0,q,(key SECTION`componentcaches)~key mpriv`componentcaches,1,,the component caches are stored
+true,0,0,q,"(`info`warn`error;enlist`addjob;`startup`gethandlebytype)~key each mpriv each `log`timer`servers",1,,the injected deps are stored
+true,0,0,q,"(3;10000000;7;0D00:01:00;1024;24;0D00:30:00)~mpriv each SETKEYS",1,,unset settings take TorQ's defaults and types
+true,0,0,q,"2026.01.01~(mpriv[`eod]`getday)[2026.01.01D12:00:00]",1,,di.eodtime is initialised with getday and the default GMT roll
+true,0,0,q,all `deldir`iswindows`topath in key mpriv`os,1,,init loads di.os
+comment,0,0,q,,1,,init again
+run,0,0,q,"resetcalls[]; setter[`init][basecfg[];mockdeps[]]",1,,init again
+true,0,0,q,"logged[`info;""already initialised""]",1,,a second init says so
+true,0,0,q,"not initerr[();mockdeps[];""*""]",1,,a second init returns before it reads the config
+comment,0,0,q,,1,,init registers the timers and the connections and publishes the root names (the mock deps record the calls)
+run,0,0,q,t0:.z.p; reinit basecfg[]; t1:.z.p; bj:timercalls 0; fj:timercalls 1,1,,init in static mode with an interval of 30 minutes
+true,0,0,q,(`setterbuild`setterflush)~exec id from timercalls,1,,static mode registers the build job and the flush job
+true,0,0,q,"all ((bj`func)~mpriv`detectandwritecache;0=count bj`params;0D00:30:00~bj`period;3h~bj`mode)",1,,the build job runs detectandwritecache every interval in mode 3
+true,0,0,q,"all (bj[`opts][`startattime] within (t0+0D00:00:01;t1+0D00:00:01);0Wp~bj[`opts]`maxtime)",1,,the build job first runs a second after init and has no end
+true,0,0,q,"""Running static cachebuilder on a timer""~bj[`opts]`description",1,,the build job has TorQ's description
+true,0,0,q,"all ((fj`func)~mpriv`flushcaches;0=count fj`params;0D01~fj`period;3h~fj`mode)",1,,the flush job runs flushcaches every hour in mode 3
+true,0,0,q,"all (fj[`opts][`startattime] within (t0+0D01;t1+0D01);0Wp~fj[`opts]`maxtime)",1,,the flush job first runs an hour after init and has no end
+true,0,0,q,"""Delete caches older than flushhours, checked every hour""~fj[`opts]`description",1,,the flush job has TorQ's description
+run,0,0,q,reinit asrequest basecfg[],1,,init in request mode
+true,0,0,q,(enlist`setterflush)~exec id from timercalls,1,,request mode registers only the flush job
+run,0,0,q,reinit basecfg[],1,,init without a connections setting
+true,0,0,q,"all (1=count startupcalls;`gateway`rdb~(first startupcalls)`connections)",1,,servers startup is called once with the default connections
+true,0,0,q,"`setter1~(first startupcalls)`procname",1,,and gets the rest of the config
+true,0,0,q,"((first startupcalls)`connections)~(shippeddefaults[])`connections",1,,the default connections in the code are the shipped ones
+run,0,0,q,"reinit basecfg[],enlist[`connections]!enlist ""gateway hdb""",1,,init with connections as text
+true,0,0,q,"`gateway`hdb~(first startupcalls)`connections",1,,a text list becomes symbols
+run,0,0,q,"reinit basecfg[],enlist[`connections]!enlist `gateway",1,,init with one symbol
+true,0,0,q,"(enlist`gateway)~(first startupcalls)`connections",1,,one symbol becomes a list
+true,0,0,q,`detectandwritecache`flushcaches`getcache`cachebuilds`latestcache~mpriv`rootapi,1,,the five functions are named for publishing
+true,0,0,q,rootsset[],1,,each is published at root as .anycache.setter.<name>
+true,0,0,q,"(value "".anycache.setter.latestcache[]"")~mpriv[`latestcache][]",1,,a root name can be called by name
+run,0,0,q,"setpriv[`registered;0b]; resetsetup[]; clearroots[]; e:.[setter`init;(basecfg[];failingdeps[]);{x}]",1,,init where servers startup fails and no root names exist yet
+true,0,0,q,"all (""startup failed""~e;mpriv`registered;2=count timercalls;rootsset[])",1,,the error is signalled after the timers were registered and the root names set
+run,0,0,q,"setter[`init][basecfg[];mockdeps[]]",1,,retry init
+true,0,0,q,2=count timercalls,1,,the retry does not register the timers again
+run,0,0,q,resetcalls[]; reinit basecfg[],1,,init again from a clean state
+true,0,0,q,"0=count select from calls where not ctx=`eodtime",1,,init logs no start line of its own (only di.eodtime's init message)
+comment,0,0,q,,1,,configured values: init with unusual values for the settings
+run,0,0,q,"reinit basecfg[],SETKEYS!(""5"";""100"";2i;90;""10"";0.5;600)",1,,text and number values for every setting
+true,0,0,q,"(5;100;2;0D00:01:30;""10"";0.5;0D00:10)~mpriv each SETKEYS",1,,casts; bare timespans in seconds; maxresultmb and flushhours as given
+run,0,0,q,"reinit withsection @[SECTION;`cacherootdir;:;""cachedir""]",1,,a relative cacherootdir
+true,0,0,q,"(mpriv`cacherootdir)like ""*/cachedir""",1,,a relative cacherootdir is resolved
+run,0,0,q,"reinit withsection @[SECTION;`cachename`asyncprocessname;:;`symname`asyncsym]",1,,symbols for the names
+true,0,0,q,"(""symname"";""asyncsym"")~mpriv each `cachename`asyncprocessname",1,,symbol names are stored as strings
+run,0,0,q,reinit asrequest basecfg[],1,,request mode without an interval
+true,0,0,q,"all (mpriv`isrequest;null mpriv`interval)",1,,request mode is recorded and has no interval
+comment,0,0,q,,1,,eodtime settings: eoddeps with the timezone Europe/London and the offset 0D17:00:00
+run,0,0,q,"r:mpriv[`eoddeps][`rolltimezone`rolltimeoffset!(""Europe/London"";""0D17:00:00"");mocklog[]]",1,,eoddeps with the timezone and offset set
+true,0,0,q,"all (`log~first key r;(`rolltimezone`rolltimeoffset!(`$""Europe/London"";0D17:00))~1_ r)",1,,the log is passed and the timezone is a symbol and the offset a timespan
+run,0,0,q,"resetcalls[]; mpriv[`eoddeps][enlist[`eodtime]!enlist 1;mocklog[]]",1,,eoddeps with an eodtime section
+true,0,0,q,"logged[`warn;""*eodtime] section ignored*""]",1,,an eodtime section is ignored with a warning
+comment,0,0,q,,1,,tokens: readtoken on the fixture builds and writetoken in a new folder
+run,0,0,q,buildfixture[]; reinit basecfg[],1,,build the fixture tree and init on it
+true,0,0,q,"(BT 0;BT[0]+0D00:00:30)~(readtok[buildpath 0;`start];readtok[buildpath 0;`end])",1,,readtoken reads a start token and an end token
+true,0,0,q,"0Np~readtok[buildpath 2;`end]",1,,readtoken is null for a token that has not been written
+run,0,0,q,"system ""mkdir -p "",CACHEROOT,""/tokens""; wrote:mpriv[`writetoken][tokdir[];`start]",1,,write a start token in a new folder
+true,0,0,q,"all ((` sv tokdir[],`start)~wrote;(abs .z.P-readtok[tokdir[];`start])<0D00:00:05)",1,,writetoken returns the file and saves the time
+comment,0,0,q,,1,,cachebuilds on the fixture builds
+true,0,0,q,"all (`build`start`end`componentcaches~cols builds[];(11 12 12 0h)~type each value flip builds[])",1,,TorQ's columns and types
+true,0,0,q,"all ((reverse BN)~exec build from builds[];(BT 2 1 0)~exec start from builds[])",1,,newest first by start time and other folders skipped
+true,0,0,q,"(0Np;BT[1]+0D00:00:30;BT[0]+0D00:00:30)~exec end from builds[]",1,,a build that has not finished has a null end
+true,0,0,q,"(""cache1"";""cache1, cache2"";""cache1"")~exec componentcaches from builds[]",1,,each build lists its component caches and not its tokens
+comment,0,0,q,,1,,latestcache and getcache: on the fixture builds then on a cache with one started build then on no cache folder
+true,0,0,q,"(buildpath 1)~mpriv[`latestcache][]",1,,latestcache is the newest build that has an end token
+true,0,0,q,"all ((0!C1B)~mpriv[`getcache]`cache1;C2~mpriv[`getcache]`cache2)",1,,getcache unkeys a keyed table and leaves a plain table as it is
+fail,0,0,q,"mpriv[`getcache]`nosuchcache",1,,getcache of a component that was not built signals an error
+run,0,0,q,"reinit withsection @[SECTION;`cachename;:;""partialcache""]",1,,init on a cache with one started build
+true,0,0,q,"all (1=count builds[];null first exec end from builds[];null mpriv[`latestcache][])",1,,the started build has no end time or latestcache
+true,0,0,q,"@[{mpriv[`getcache]`cache1;0b};::;{[e] e~""no completed cache build on disk""}]",1,,no completed build is an error and not an empty table
+run,0,0,q,"reinit withsection @[SECTION;`cachename;:;""nocache""]",1,,init on a cache with no folder
+true,0,0,q,"all (0=count builds[];null mpriv[`latestcache][])",1,,no builds are listed and latestcache is null
+fail,0,0,q,"mpriv[`getcache]`cache1",1,,getcache signals an error
+comment,0,0,q,,1,,date filters with the default maxdatespan of 7
+run,0,0,q,"reinit basecfg[]",1,,init with the default maxdatespan of 7
+true,0,0,q,"all (mpriv[`isdatefilter][(within;`date;(enlist;2026.11.03;2026.11.04))];mpriv[`isdatefilter][(=;`date;2026.11.03)])",1,,within and equals constraints on date are date filters
+true,0,0,q,"all (not mpriv[`isdatefilter][(=;`sym;`AAPL)];not mpriv[`isdatefilter] enlist 5)",1,,another column; a one element constraint
+comment,0,0,q,,1,,checkdates accepts: each query is accepted and logs nothing
+true,0,0,q,"all accepts each reqq each (dateeq today[];dateeq today[]-1;datein today[]-2 0)",1,,today and a past day and a list of dates
+true,0,0,q,"all accepts each reqq each (datewithin today[]-6 0;(dateeq today[]),"", sym in `AAPL`GOOG"")",1,,a 7 day range; a date plus others
+comment,0,0,q,,1,,checkdates rejects: each query is rejected and the log has TorQ's message for cache1 under the anycache context
+true,0,0,q,"rejects[reqq ""sym = `AAPL"";""does not filter on a date first, not building""]",1,,a query with no date
+true,0,0,q,"not chk reqq ""sym = `AAPL, date = "",string today[]",1,,a date after another constraint is rejected as TorQ does
+true,0,0,q,"not chk ""select by sym from trade where date="",string today[]",1,,a date written without spaces is rejected as TorQ does
+true,0,0,q,"rejects[""update px:1 from trade where date = "",string today[];""is not a select, not building""]",1,,a query that is not a select
+true,0,0,q,"rejects[reqq ""date = `abc"";""has no date, or an invalid value, not building""]",1,,a date that is not a date
+true,0,0,q,"not chk reqq ""date in ("",(string today[]),"";`abc)""",1,,a list that mixes a date and another value
+true,0,0,q,"rejects[reqq dateeq today[]+1;""only asks for days after today, not building""]",1,,a query for a day after today
+true,0,0,q,"rejects[reqq datewithin today[]-10 0;""spans 11 days, over the maxdatespan of 7, not building""]",1,,a range of 11 days
+true,0,0,q,"rejects[reqq datein 8#today[];""spans 1 days, over the maxdatespan of 7, not building""]",1,,8 dates in a one day span are counted as TorQ does
+true,0,0,q,"(enlist`anycache)~exec distinct ctx from calls",1,,the rejections log under the anycache context as TorQ does
+comment,0,0,q,,1,,checkdates accepts functional selects: each query is accepted and logs nothing
+true,0,0,q,"all accepts each fq each (fdateeq today[];fdateeq today[]-1;fdatein today[]-2 0)",1,,today and a past day and a list of dates
+true,0,0,q,"all accepts each (fq fdatewithin today[]-6 0;fq fdatesym[];(?;`trade;fdateeq today[];(enlist`sym)!enlist`sym;()))",1,,a 7 day range; a date plus another constraint; a by clause
+comment,0,0,q,,1,,checkdates rejects functional selects: each query is rejected and the log has the message the same query as a string would get
+true,0,0,q,"rejects[fq();""does not filter on a date first, not building""]",1,,a functional select with no where clause
+true,0,0,q,"rejects[fq((=;`sym;enlist`AAPL);(=;`date;today[]));""does not filter on a date first, not building""]",1,,the date constraint must come first
+true,0,0,q,"rejects[fq fdatewithin today[]-7 0;""spans 8 days, over the maxdatespan of 7, not building""]",1,,a range of 8 days
+true,0,0,q,"rejects[fq fdateeq today[]+1;""only asks for days after today, not building""]",1,,a day after today
+true,0,0,q,"rejects[(!;`trade;fdateeq today[];0b;`symbol$());""is not a select, not building""]",1,,a functional delete is not a select
+true,0,0,q,"all (rejects[`notaquery;""is not a qsql string or a functional select, not building""];rejects[42;""is not a qsql string or a functional select, not building""])",1,,a symbol or a number is neither a string nor a functional select
+fail,0,0,q,chk parse reqq dateeq today[],1,,raw parse output is not accepted: its where clause has an extra level and checkdates signals type as TorQ does
+comment,0,0,q,,1,,server types and the dropped date filter for request queries
+true,0,0,q,"all ((enlist`hdb)~reqtypes dateeq today[]-1;(enlist`rdb)~reqtypes dateeq today[])",1,,a past day needs the hdb and today needs the rdb
+true,0,0,q,"all (`hdb`rdb~reqtypes datewithin today[]-1 0;`hdb`rdb~reqtypes datein today[]-2 0)",1,,a range that ends today and a list with today and a past day need both
+true,0,0,q,"(enlist(=;`sym;enlist`AAPL))~(dropdate datesym[]) 2",1,,dropdatefilter keeps the other constraints
+run,0,0,q,"`trade set ([]date:2#today[];sym:`AAPL`GOOG;px:1 2f)",1,,a trade table to run the queries on
+true,0,0,q,"(value reqq ""sym = `AAPL"")~value dropdate datesym[]",1,,run with value as the rdb does it equals the query without the date filter
+run,0,0,q,"delete trade from `.",1,,remove the trade table
+true,0,0,q,"(parse ""select by sym from trade"")~dropdate dateeq today[]",1,,dropdatefilter leaves no where clause when date is the only one
+comment,0,0,q,,1,,functional selects: tofunctional and the server types and the dropped date filter
+true,0,0,q,"(mpriv[`tofunctional] fq fdatesym[])~fq fdatesym[]",1,,a functional select is returned as it is
+true,0,0,q,"(mpriv[`tofunctional] reqq dateeq today[])~(?;`trade;fdateeq today[];(enlist`sym)!enlist`sym;())",1,,a qsql string is parsed and its where clause is the list of constraints
+true,0,0,q,"(mpriv[`tofunctional] reqq datesym[])~(?;`trade;((=;`date;today[]);(=;`sym;enlist`AAPL));(enlist`sym)!enlist`sym;())",1,,two constraints stay a list of two
+true,0,0,q,"all ((enlist`hdb)~mpriv[`requestservertypes] fq fdateeq today[]-1;(enlist`rdb)~mpriv[`requestservertypes] fq fdateeq today[])",1,,a past day needs the hdb and today needs the rdb
+true,0,0,q,"all (`hdb`rdb~mpriv[`requestservertypes] fq fdatewithin today[]-1 0;`hdb`rdb~mpriv[`requestservertypes] fq fdatein today[]-2 0)",1,,a range that ends today and a list with today and a past day need both
+true,0,0,q,"(enlist(=;`sym;enlist`AAPL))~(mpriv[`dropdatefilter] fq fdatesym[]) 2",1,,dropdatefilter keeps the other constraints
+true,0,0,q,"(fq())~mpriv[`dropdatefilter] fq fdateeq today[]",1,,dropdatefilter leaves no where clause when date is the only one
+comment,0,0,q,,1,,cleanupcache and deleteoldcache on a component cache folder gone that holds a token file
+run,0,0,q,reinit basecfg[]; clearroot[]; gone:mkgone[],1,,init and make the folder
+run,0,0,q,resetcalls[]; mpriv[`cleanupcache] gone,1,,clean up a failed component cache
+true,0,0,q,"all (() ~ key gone;logged[`info;""removing failed component cache "",1_string gone])",1,,folder removed and the removal logged
+run,0,0,q,resetcalls[]; gone:mkgone[]; mpriv[`deleteoldcache] gone,1,,make the folder again and delete it as an old cache
+true,0,0,q,"all (() ~ key gone;logged[`info;""deleting old cache "",1_string gone])",1,,the folder is removed and the deletion is logged
+comment,0,0,q,,1,,completecache in static mode on Linux: three builds with the link on build 1 and a stray cache request
+run,0,0,q,staticfixture[],1,,three builds with the link on build 1 and a cache request
+run,0,0,q,resetcalls[]; mpriv[`completecache] CACHEFOLDER,1,,complete the newest build
+true,0,0,q,"all (ended buildpath 2;(string BN 2)~linktarget[])",1,,the newest build has an end token and the myfirstcache link points at it
+true,0,0,q,"(asc `asynccache_2026.01.01D09:30:00.000000000,(BN 2),`myfirstcache)~asc key CACHEFOLDER",1,,the older builds and the stray folder are deleted and the cache request is kept
+true,0,0,q,"logged[`info;""main cache build completed "",1_string buildpath 2]",1,,completion is logged
+true,0,0,q,"3=count select from calls where lvl=`info,msg like ""deleting old cache *""",1,,each deleted folder is logged
+comment,0,0,q,,1,,completecache in static mode on Windows: three builds and no link
+run,0,0,q,buildfixture[]; capture 1b,1,,three builds and no link with the shell commands captured and Windows reported
+run,0,0,q,mpriv[`completecache] CACHEFOLDER,1,,complete the newest build
+true,0,0,q,"all (cmds~wincmds[];(enlist BN 2)~key CACHEFOLDER)",1,,Windows uses rmdir and mklink /J not ln and deletes older builds
+run,0,0,q,release[],1,,run shell commands for real again
+comment,0,0,q,,1,,completecache in request mode keeping 2 of four builds and four cache requests
+run,0,0,q,"reinit (asrequest basecfg[]),enlist[`cachestokeep]!enlist 2; requestfixture[]; capture 0b",1,,request mode keeping 2 and the fixture with the shell commands captured
+run,0,0,q,mpriv[`completecache] CACHEFOLDER,1,,complete the newest build
+true,0,0,q,"all (ended (` sv CACHEFOLDER,RBN 3);(asc (RBN 2 3),RAN 2 3)~asc key CACHEFOLDER)",1,,the newest build has an end token and the newest 2 builds and 2 requests are kept with no link
+true,0,0,q,0=count cmds,1,,request mode runs no shell command
+run,0,0,q,release[],1,,run shell commands for real again
+comment,0,0,q,,1,,oldcaches and flushcaches with the default flushhours of 24 unless a row says otherwise
+run,0,0,q,reinit basecfg[]; agefixture[],1,,five entries aged by end token then start token then name
+true,0,0,q,"(asc AGEP 0 2 3)~asc mpriv[`oldcaches] CACHEFOLDER",1,,oldcaches finds the entries over a day old
+run,0,0,q,capture 1b; resetcalls[]; mpriv[`flushcaches][],1,,flush on Windows
+true,0,0,q,"(asc last each ` vs' AGEP 1 4)~asc key CACHEFOLDER",1,,Windows flushes with oldcaches
+run,0,0,q,release[]; agedbuilds 3000 1000 5; resetcalls[]; mpriv[`flushcaches][],1,,flush on Linux builds 50 hours and 16 hours and 5 minutes old
+true,0,0,q,"all ((BN 1 2)~key CACHEFOLDER;1=count select from calls where msg like ""deleting old cache *"")",1,,find deletes only the build over 24 hours old and the deletion is logged
+run,0,0,q,agedbuilds 1000 100 5; mpriv[`flushcaches][],1,,flush on Linux builds that are all under 24 hours old
+true,0,0,q,(BN 0 1 2)~key CACHEFOLDER,1,,nothing is deleted
+run,0,0,q,"reinit basecfg[],enlist[`flushhours]!enlist 0.5; agedbuilds 60 10 1; mpriv[`flushcaches][]",1,,half hour flush; builds 60 10 1 min old
+true,0,0,q,(BN 1 2)~key CACHEFOLDER,1,,a fractional flushhours is kept and the build over 30 minutes old is deleted
+run,0,0,q,"reinit withsection @[SECTION;`cachename;:;""nocache""]",1,,init on a cache with no folder
+true,0,0,q,"(::)~mpriv[`flushcaches][]",1,,flushcaches does nothing when there is no cache folder
+comment,0,0,q,,1,,getlatestcache with an interval of 30 minutes unless a row says otherwise
+run,0,0,q,"reinit basecfg[]; r:mpriv[`getlatestcache][();""myfirstcache"";`]",1,,getlatestcache with no builds
+true,0,0,q,"all ((`cachename`newcache)~key r;1b~r`newcache;(r`cachename)like ""myfirstcache_*"")",1,,TorQ's two keys and a newly named build
+run,0,0,q,"t:.z.P-0D00:29:56; r:getlatest t",1,,getlatestcache with a build that started 29 minutes 56 seconds ago
+true,0,0,q,"all (0b~r`newcache;(stamppath t)~r`cachename)",1,,it is inside the interval minus 3 seconds so that build is resumed
+run,0,0,q,"r:getlatest .z.P-0D00:29:58",1,,getlatestcache with a build that started 29 minutes 58 seconds ago
+true,0,0,q,"1b~r`newcache",1,,it is past the interval minus 3 seconds so a new build is needed
+true,0,0,q,"all (0b~(getlatest .z.P-0D00:10)`newcache;1b~(getlatest .z.P-0D02)`newcache)",1,,10 minutes ago resumed and 2 hours ago replaced
+run,0,0,q,reinit asrequest basecfg[],1,,init in request mode
+true,0,0,q,"1b~(getlatest .z.P-0D00:00:01)`newcache",1,,request mode always needs a new build
+comment,0,0,q,,1,,detectcachetobuild with no builds: static mode on an empty cache root
+run,0,0,q,reinit basecfg[]; clearroot[],1,,init in static mode and start from an empty folder
+run,0,0,q,"resetcalls[]; r:mpriv[`detectcachetobuild][]; b:` sv CACHEFOLDER,first key CACHEFOLDER",1,,pick the build
+true,0,0,q,"all ((`maincachepath`cachepath`args)~key r;CACHEFOLDER~r`maincachepath)",1,,TorQ's three keys and the cache folder as main path
+true,0,0,q,"all ((` sv' b,/:`cache1`cache2)~r`cachepath;(2#enlist`)~r`args)",1,,both component caches are to be built with null args in static mode
+true,0,0,q,"all (1 1~(buildcount[];count key CACHEFOLDER);not null readtok[b;`start])",1,,one new build is created with its start token
+true,0,0,q,"all {`setter1 in key x} each r`cachepath",1,,each component cache gets a file named for this process
+true,0,0,q,"all (logged[`info;""starting new main cache build "",1_string b];logged[`info;""component caches to build: cache1, cache2""])",1,,the new build and its component caches are logged
+comment,0,0,q,,1,,detectcachetobuild resumes: a partly built build then a fully built one then one that is too old (static mode)
+run,0,0,q,"clearroot[]; b:agebuild[0D00:10;enlist`cache1]; s:readtok[b;`start]",1,,a build started 10 minutes ago with cache1 done and its start token
+run,0,0,q,"resetcalls[]; r:mpriv[`detectcachetobuild][]",1,,pick the build
+true,0,0,q,"all (1=count key CACHEFOLDER;(enlist ` sv b,`cache2)~r`cachepath;(enlist`)~r`args)",1,,no new build and only cache2 left with null args
+true,0,0,q,"all (s~readtok[b;`start];`setter1 in key ` sv b,`cache2;not `setter1 in key ` sv b,`cache1)",1,,the start token is not rewritten and only cache2 gets a file named for this process
+true,0,0,q,"all (logged[`info;""resuming main cache build "",1_string b];logged[`info;""component caches to build: cache2""])",1,,the resumed build and the component cache to build are logged
+run,0,0,q,"clearroot[]; b:agebuild[0D00:10;`cache1`cache2]; resetcalls[]; r:mpriv[`detectcachetobuild][]",1,,a build with every component cache done
+true,0,0,q,"all ((0=count r`cachepath)and 0=count r`args;1=count key CACHEFOLDER)",1,,nothing is left to build and no new build is created
+true,0,0,q,"logged[`info;""component caches to build: none""]",1,,and none is logged
+run,0,0,q,"clearroot[]; b:agebuild[0D02;`cache1`cache2]; r:mpriv[`detectcachetobuild][]",1,,a build started 2 hours ago
+true,0,0,q,"all (2=count key CACHEFOLDER;(2=count r`cachepath)and not any (r`cachepath)like (string b),""*"")",1,,a new build beside the old one with both component caches to build
+comment,0,0,q,,1,,detectcachetobuild in request mode with two cache requests and a build from a minute ago
+run,0,0,q,reinit asrequest basecfg[]; clearroot[],1,,init in request mode and start from an empty folder
+run,0,0,q,"reqargs[0D02;""old args""]; reqargs[0D01;""new args""]; b:agebuild[0D00:01;enlist`cache1]",1,,two requests and a build from a minute ago
+run,0,0,q,"resetcalls[]; r:mpriv[`detectcachetobuild][]",1,,pick the build
+true,0,0,q,"all (""new args""~r`args;4=count key CACHEFOLDER;2=count r`cachepath)",1,,the args come from the newest request and a new build is made beside the old build and the two requests
+true,0,0,q,"logged[`info;""starting new main cache build *""]",1,,request mode always starts a new build
+comment,0,0,q,,1,,limitquery evaluated as the gateway peer's server does
+run,0,0,q,reinit basecfg[]; spawnpeer[],1,,init and start a gateway peer that answers .gw.asyncexecjpt
+true,0,0,q,"mpriv[`limitquery]~TORQLIMITQUERY",1,,limitquery is the identical text to TorQ's
+run,0,0,q,"lq:value mpriv`limitquery",1,,evaluate limitquery as the server does
+true,0,0,q,"TRADE~lq[""TRADE"";10;1000]",1,,a result inside both limits is returned
+true,0,0,q,"""result has 2 rows, over the maxrows of 1""~.[lq;(""TRADE"";1;1000);{x}]",1,,a result over maxrows signals an error
+true,0,0,q,".[lq;(""TRADE"";10;0.00001);{x}]like ""result is * MB, over the maxresultmb of 1e-05""",1,,a result over maxresultmb signals an error
+comment,0,0,q,,1,,querygateway and queryservertype against the gateway peer: static mode then request mode
+true,0,0,q,"(delete date from TRADE)~querygw[""select from trade"";enlist`rdb]",1,,a date column that is not a key is dropped
+true,0,0,q,"(`sym xkey delete date from TRADE)~querygw[""select by sym from trade"";enlist`rdb]",1,,a keyed result keeps its other columns
+true,0,0,q,"(`date xkey TRADE)~querygw[""select by date from trade"";enlist`rdb]",1,,a date column that is a key is kept
+true,0,0,q,"4=count querygw[""select from trade"";`hdb`rdb]",1,,the results of two server types are joined
+true,0,0,q,"""error: nosuch""~querygw[""select from nosuch"";`hdb`rdb]",1,,an error string from the gateway is returned alone
+true,0,0,q,"1=count queryserver`rdb",1,,in static mode the rdb query keeps its date filter
+run,0,0,q,reinit asrequest basecfg[],1,,init in request mode
+true,0,0,q,"all (1=count queryserver`hdb;2=count queryserver`rdb)",1,,in request mode the hdb query keeps its date filter and the rdb query drops it
+comment,0,0,q,,1,,generateandwritecache in static mode: cache1 built from the peer into a fresh component cache folder cp
+run,0,0,q,reinit basecfg[]; cp:mkcp[],1,,init in static mode and make a component cache folder
+run,0,0,q,"resetcalls[]; `gwcalls set (); ok:genwrite[cp;`]",1,,build cache1
+true,0,0,q,"all (1b~ok;(enlist(`gateway;`any))~gwcalls)",1,,the data is saved and the gateway handle came from gethandlebytype
+true,0,0,q,"all ((`sym xkey delete date from TRADE)~get ` sv cp,`data;all (`$(""data"";""data#"";""data##"")) in key cp)",1,,the data reads back from the data file saved as an anymap
+true,0,0,q,"all (logged[`info;""requesting data for component cache cache1 from rdb""];logged[`info;""data save completed for component cache cache1""])",1,,the request and the completion are logged
+true,0,0,q,"logged[`info;""saving data for component cache cache1 to "",1_string ` sv cp,`data]",1,,and the save
+run,0,0,q,"reinit withcomp[""rdb, hdb"";""select by sym from trade""]; resetcalls[]; genwrite[cp;`]",1,,build cache1 from data sources of rdb and hdb
+true,0,0,q,"logged[`info;""requesting data for component cache cache1 from hdb, rdb""]",1,,rdb then hdb is swapped to hdb then rdb as TorQ does
+run,0,0,q,"reinit withcomp[""rdb,hdb,gw"";""select by sym from trade""]; resetcalls[]; genwrite[cp;`]",1,,build cache1 from three data sources
+true,0,0,q,"logged[`info;""requesting data for component cache cache1 from rdb, hdb, gw""]",1,,only the exact pair is swapped
+comment,0,0,q,,1,,generateandwritecache in request mode: cache1 built for a request given as the args
+run,0,0,q,"reinit asrequest withcomp[""rdb"";""x""]; cp:mkcp[]",1,,init in request mode and make a component cache folder
+run,0,0,q,"resetcalls[]; ok:genwrite[cp;dq today[]]",1,,build cache1 for a request for today
+true,0,0,q,"all (1b~ok;(`sym xkey delete date from TRADE)~get ` sv cp,`data)",1,,today comes from the rdb with the date filter dropped
+true,0,0,q,"logged[`info;""requesting data for component cache cache1 from rdb""]",1,,the request needs only the rdb
+run,0,0,q,"cp:mkcp[]; ok:genwrite[cp;dq today[]-1]",1,,build cache1 for a request for yesterday
+true,0,0,q,"all (1b~ok;hdbrows[]~get ` sv cp,`data)",1,,yesterday is saved from the hdb with the date filter kept
+run,0,0,q,"cp:mkcp[]; resetcalls[]; `gwcalls set (); ok:genwrite[cp;enlist[`query]!enlist ""select by sym from trade""]",1,,build cache1 for a request with no date
+true,0,0,q,"all (0b~ok;0=count gwcalls;not `data in key cp)",1,,nothing is built and the gateway is not contacted and no data is saved
+true,0,0,q,"logged[`error;""query for component cache cache1 does not filter on a date first, not building""]",1,,the date check says why
+comment,0,0,q,,1,,generateandwritecache failures: each case builds cache1 into a fresh folder and saves nothing
+run,0,0,q,"reinit withcomp[""rdb"";""select from nosuch""]; build1[]",1,,a query that fails on the server
+true,0,0,q,"all (0b~ok;not `data in key cp;gwfailed[""cache1"";""nosuch""])",1,,an error from the gateway is not built and is logged with its text
+run,0,0,q,"reinit withlimit[`maxrows;1]; build1[]",1,,a result of 2 rows with maxrows of 1
+true,0,0,q,"all (0b~ok;not `data in key cp;gwfailed[""cache1"";""result has 2 rows, over the maxrows of 1""])",1,,a result over maxrows is not built and the server's error is logged
+run,0,0,q,"reinit withlimit[`maxresultmb;0.00001]; build1[]",1,,a result over a very small maxresultmb
+true,0,0,q,"all (0b~ok;not `data in key cp;gwfailed[""cache1"";""result is * MB, over the maxresultmb of 1e-05""])",1,,over maxresultmb on one server: not built and the error logged
+run,0,0,q,"lim:1.5*(-22!BIGTBL)%1024*1024; reinit (withcomp[""rdb,hdb"";""select from big""]),enlist[`maxresultmb]!enlist lim; build1[]",1,,two big results that are over the limit once joined
+true,0,0,q,"all (0b~ok;not `data in key cp)",1,,the joined results are not built and no data is saved
+true,0,0,q,"logged[`error;""result for component cache cache1 is "",bigmb[],"" MB, over the maxresultmb of "",(string lim),"", not saving""]",1,,the joined size is logged with the limit
+comment,0,0,q,,1,,unfinishedcaches
+run,0,0,q,reinit goodcomps[]; clearroot[]; old:agebuild[0D00:10;enlist`cache1],1,,init with two component caches and a build with cache1 done
+true,0,0,q,"(enlist ` sv old,`cache2)~mpriv[`unfinishedcaches] old",1,,only cache2 is unfinished
+comment,0,0,q,,1,,detectandwritecache builds a new static cache: two component caches cache1 and cache2 on an empty cache root
+run,0,0,q,"clearroot[]; resetcalls[]; r:runwrite[]; b:thebuild[]",1,,build the caches
+true,0,0,q,"all (r~(::);ended b;linked b)",1,,the run returns null and the main build has an end token and the link points at it
+true,0,0,q,"hascomps[b;`cache1`cache2]",1,,each component cache has start and end tokens and data
+true,0,0,q,"all ((select sym,px from TRADE)~mpriv[`getcache]`cache1;(select sym,px from TRADE)~mpriv[`getcache]`cache2)",1,,getcache reads both component caches from the new build
+comment,0,0,q,,1,,detectandwritecache again inside the interval
+run,0,0,q,resetcalls[]; r:runwrite[],1,,run again
+true,0,0,q,"all (1=buildcount[];linked b)",1,,no new build is made and the build is linked again
+comment,0,0,q,,1,,detectandwritecache replaces an old build: a complete build from 2 hours ago with the myfirstcache link on it
+run,0,0,q,"clearroot[]; old:agebuild[0D02;`cache1`cache2]; linkto old",1,,a complete build that started 2 hours ago and the link on it
+run,0,0,q,"resetcalls[]; r:runwrite[]; b:thebuild[]",1,,build the caches
+true,0,0,q,"all (not old~b;1=buildcount[];linked b)",1,,the build is a new one and the old build is deleted and the link moved
+comment,0,0,q,,1,,detectandwritecache resumes a build started 10 minutes ago with cache1 done
+run,0,0,q,"clearroot[]; old:agebuild[0D00:10;enlist`cache1]; s1:readtok[` sv old,`cache1;`end]",1,,the build and the end token of cache1
+run,0,0,q,resetcalls[]; r:runwrite[],1,,build the caches
+true,0,0,q,"all (1=buildcount[];hascomps[old;enlist`cache2];s1~readtok[` sv old,`cache1;`end];not `data in key ` sv old,`cache1)",1,,no new build and only cache2 is built and cache1 is left as it was
+true,0,0,q,"all (ended old;linked old)",1,,the main cache build is completed and linked
+comment,0,0,q,,1,,detectandwritecache does not complete while a component cache is unfinished
+run,0,0,q,clearroot[]; fakeunfinished[]; resetcalls[],1,,make unfinishedcaches report cacheZ as unfinished
+run,0,0,q,r:runwrite[]; restoreunfinished[]; b:thebuild[],1,,build the caches then use the real unfinishedcaches again
+true,0,0,q,"all (r~(::);null readtok[b;`end];not `myfirstcache in key CACHEFOLDER)",1,,null result with no end token and no link
+true,0,0,q,"logged[`info;""main cache build "",(1_string b),"" still has component caches to build: cacheZ, not completing yet""]",1,,it says why it is not completing
+comment,0,0,q,,1,,detectandwritecache when a component cache fails: cache2 fails on the server then every build fails on a bad gateway handle
+run,0,0,q,reinit failcomps[]; clearroot[]; resetcalls[],1,,init with a query that fails on the server for cache2
+run,0,0,q,r:runwrite[]; b:thebuild[],1,,build the caches
+true,0,0,q,"all (r~(::);(1=count key b)and `start~first key b)",1,,the run returns null and removes the run's component caches
+true,0,0,q,"all (null readtok[b;`end];not `myfirstcache in key CACHEFOLDER)",1,,the main build has no end token and no link is made
+true,0,0,q,"logged[`error;""main cache build failed, not completing "",1_string b]",1,,the build failure is logged
+true,0,0,q,"2=count select from calls where msg like ""removing failed component cache *""",1,,and each removal
+run,0,0,q,reinit goodcomps[]; badhandle[]; clearroot[],1,,init with queries that work and make the gateway handle bad so building signals an error
+run,0,0,q,resetcalls[]; r:runwrite[]; goodhandle[],1,,build the caches then use the real gateway handle again
+true,0,0,q,"all (r~(::);logged[`error;""cache build failed for component cache cache1: type""])",1,,the run returns null and an error while building cache1 is trapped and logged
+true,0,0,q,"logged[`error;""cache build failed for component cache cache2: type""]",1,,and so is the error for cache2
+comment,0,0,q,,1,,detectandwritecache in request mode: cache1 asks for today and cache2 for yesterday
+run,0,0,q,"reinit asrequest twocomp[""x"";""y""]; clearroot[]",1,,init in request mode and start from an empty folder
+run,0,0,q,"reqargs[0D00:00:01;`cache1`cache2!(dq today[];dq today[]-1)]",1,,a cache request for today in cache1 and yesterday in cache2
+run,0,0,q,"resetcalls[]; r:runwrite[]; b:thebuild[]",1,,build the request
+true,0,0,q,"all (hascomps[b;`cache1`cache2];ended b)",1,,each component cache has start and end tokens and data and the build is completed
+true,0,0,q,"all (rdbrows[]~get ` sv b,`cache1`data;hdbrows[]~get ` sv b,`cache2`data)",1,,cache1 comes from the rdb with the date filter dropped and cache2 from the hdb with it kept
+true,0,0,q,"all (not `myfirstcache in key CACHEFOLDER;1=count (key CACHEFOLDER) where (key CACHEFOLDER) like ""asynccache_*"")",1,,request mode makes no link and the cache request is kept
+comment,0,0,q,,1,,detectandwritecache in request mode with functional selects: cache1 asks for today and cache2 for yesterday and today
+run,0,0,q,"reinit asrequest twocomp[""x"";""y""]; clearroot[]",1,,init in request mode and start from an empty folder
+run,0,0,q,"reqargs[0D00:00:01;`cache1`cache2!(freq fdateeq today[];freq fdatewithin today[]-1 0)]",1,,a cache request of two functional selects
+run,0,0,q,"resetcalls[]; r:runwrite[]; b:thebuild[]; fdata:bdata b",1,,build the request and read both component caches
+true,0,0,q,"all (hascomps[b;`cache1`cache2];ended b)",1,,each component cache has start and end tokens and data and the build is completed
+true,0,0,q,"all (logged[`info;""requesting data for component cache cache1 from rdb""];logged[`info;""requesting data for component cache cache2 from hdb, rdb""])",1,,cache1 needs only the rdb and cache2 needs both
+true,0,0,q,"all (0=count select from calls where lvl=`error;rdbrows[]~fdata 0;2=count fdata 1)",1,,no error is logged; cache1 is the rdb's rows; cache2 is the hdb's and the rdb's keyed results merged on sym as TorQ's raze does
+run,0,0,q,"clearroot[]; reqargs[0D00:00:01;`cache1`cache2!(sreq dateeq today[];sreq datewithin today[]-1 0)]; resetcalls[]; r:runwrite[]; sdata:bdata thebuild[]",1,,build the same request as qsql strings
+true,0,0,q,fdata~sdata,1,,the functional selects give the same data as the equivalent strings
+comment,0,0,q,,1,,shipped defaults
+true,0,0,q,EXPECTEDDEFAULTS~shippeddefaults[],1,,the settings file declares every tunable with TorQ's defaults
+true,0,0,q,not `interval in key shippeddefaults[],1,,the settings file has no interval default because it is required in static mode
+after,0,0,q,teardown[];peerdown[],1,,remove the fixture files and stop the gateway peer

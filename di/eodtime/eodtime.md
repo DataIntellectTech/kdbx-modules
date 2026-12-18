@@ -96,7 +96,11 @@ eodtime.getdailyadjustment[]
 ### `getroll[p]`
 Compute the UTC timestamp of the next EOD roll after UTC timestamp `p`. Returns today's roll time if the roll has not yet passed; tomorrow's if it has.
 
-Today's roll time uses the roll timezone's UTC offset at `p`, so on a day the clocks change, a `p` before the change gives a roll an hour out (in New York, `getroll[2026.03.08D03:00]` is 22:00 UTC, not 21:00). `getpartitionstart` gives the exact start of the next partition, on the data clock. TorQ's `getroll` does the same.
+`getroll` can be wrong around a clock change, because it combines a UTC date with a roll time worked out from the offset at `p` (or at `p+1D` once today's roll has passed). The error is usually an hour, but can be about a day when the change moves the roll across midnight UTC:
+- `rolltimezone` America/New_York, `rolltimeoffset` -0D07:00: `getroll[2026.03.08D03:00]` gives 2026.03.08D22:00, not 2026.03.08D21:00.
+- `rolltimezone` Europe/London, `rolltimeoffset` 0D: `getroll[2026.03.29D00:30]` gives 2026.03.30D23:00, not 2026.03.29D23:00.
+
+For the start of a given partition, use `getpartitionstart`, which returns a time on the data clock (UTC only if `datatimezone` is UTC-equivalent).
 ```q
 eodtime.getroll[.z.p]
 / 2025.06.02D00:00:00.000000000

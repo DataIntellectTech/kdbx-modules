@@ -1,0 +1,12 @@
+user,entity
+trader1,trader
+trader2,trader
+tca1,tca
+tca2,tca
+delayed1,delayed
+llm1,research
+comp1,compliance
+# exporters may save results out of the database (config exportgroup). It holds no grants, so
+# nesting groups in it adds nothing to what they read
+tca,exporters
+compliance,exporters

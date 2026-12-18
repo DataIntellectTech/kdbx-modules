@@ -1359,6 +1359,10 @@ true,0,0,q,".t.eq[@[qsp.run[P;`llmu];""select from trade where size in (10;20]""
 true,0,0,q,".t.eq[@[qsp.run[P;`llmu];""select from trade where size>10)"";{x}];""qsp: not valid q ()): the ) at character 31 (trade where size>10)...) closes nothing""]",1,,"one closing nothing"
 true,0,0,q,".t.eq[@[qsp.run[P;`llmu];""select (size from trade"";{x}];""qsp: not valid q ((): the ( at character 7 (select (size from trade...) is never closed""]",1,,"one never closed"
 true,0,0,q,"0=count qsp.run[P;`llmu;""select from trade where sym in `$(\""x)\"";\""y\"")""]",1,,"a bracket in a string is not one: the query is valid, and runs"
+comment,0,0,q,,1,,"the primer: written on a made-up schema, so it names nothing in a real database, and every q example in it runs through qsp"
+run,0,0,q,"o:.t.tmp,""/primercheck.out"";c:first system""(q "",.t.mod,""examples/primer/check.q -db "",.t.tmp,""/primerdb -q </dev/null >"",o,"" 2>&1); echo $?"";r:read0 hsym`$o",1,,
+true,0,0,q,".t.eq[c;enlist""0""]",1,,"examples/primer/check.q builds the made-up schema as a partitioned HDB and exits 0: every primer example runs through qsp, with requirepartition on"
+true,0,0,q,"""every example ran""~last r",1,,...and says so
 true,0,0,q,"not any (qsp.api.primer`q) like/: (""*`trades*"";""*`quotes*"";""*orderID*"";""*bsize*"";""*`NVDA*"")",1,,"...and none names the example equities database's tables, its hidden columns, or its symbols"
 comment,0,0,q,,1,,"measure on a partitioned table whose last partition is empty: .Q.chk gives every table every partition"
 run,0,0,q,".t.edir:""/tmp/qspempty"",string .z.i",1,,

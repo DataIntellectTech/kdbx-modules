@@ -1,0 +1,8 @@
+llmu1:password
+llmu2:password
+llmu3:password
+llmu4:password
+desku1:password
+qspaudit:password
+agenticq:password
+edge:password

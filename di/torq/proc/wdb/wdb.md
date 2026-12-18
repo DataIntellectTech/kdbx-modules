@@ -80,6 +80,12 @@ defines the tables at root from what it returns.
   install a **flushing replay `upd`** at root; block until a TP is up; subscribe + replay. The
   replay runs through that flushing `upd`, so it writes to disk past `numrows` and never holds a
   whole day in RAM. After replay the root `upd` is swapped to `insert`, or the configured `upd`.
+- **Tickerplant loss**: with `replaylog` on (the default), the wdb exits with code 1 when its subscription
+  connection to the tickerplant closes, so it must run under a restarter (the unit `torqx.sh export-systemd`
+  writes restarts it). On restart it clears the working partition and replays the whole log, where
+  resubscribing would miss whatever the tickerplant received in between. With `replaylog` off it stays up,
+  since a restart would clear the working partition and not refill it. TorQ's wdb stays up instead, as do
+  versions before 0.6.0. Sort mode does not subscribe, so it is unaffected.
 - **Intraday** (`savetodisk`, timer job every `settimer`s): flush any table over its threshold
   (or every table, if `immediate`) to the working partition — **create on first write, append
   after**, enumerating syms against the **HDB** sym file, then clear it in memory. If that
@@ -233,10 +239,12 @@ and `mergenumtab` keep legacy's `` `quote`trade!10000 50000 `` default, so `numr
 dictionary.** A config with no `numtab` key therefore flushes `quote` at 10,000 rows and `trade`
 at 50,000 instead of at `numrows`, so those two tables write down more often than they did on
 0.2.0. This restores TorQ's default (`code/wdb/writedown.q`) and matches `mergenumtab`, which
-already shipped it. To keep 0.2.0's behaviour, set `numtab` explicitly:
+already shipped it. To keep 0.2.0's behaviour, set `numtab` to an empty section, last in the
+file (keys after a section header belong to it; di.util.toml has no inline tables, so `numtab = {}`
+is rejected):
 
 ```toml
-numtab = {}        # every table uses numrows, as in 0.2.0
+[numtab]           # an empty section: every table uses numrows, as in 0.2.0
 ```
 
 ## Module-namespace notes
@@ -251,7 +259,7 @@ replay) lands in the module's private namespace. The replay `upd` is therefore r
 validation. They also run the wdb end to end against a spawned process standing in for the
 tickerplant: every writedown mode with every merge method, segment tracking, `initmissingtables`,
 `tabsizes`, `savedownmanipulation`, `postreplay`, compression, `fixpartition`, the tickerplant retry
-cycles, the `p`-attribute check, replay thresholds, merging on real sortworkers, `save` mode handing
+cycles, the tickerplant-loss observer (none with `replaylog` off, and exit code 1 in a child process), the `p`-attribute check, replay thresholds, merging on real sortworkers, `save` mode handing
 off to a real sort process, and the `eodwaittime` reload handshake against a spawned hdb.
 `testsort.q` covers sort mode against an unsorted working partition on disk: the sort and move,
 table discovery, the `savedir` fallback, the no-overwrite rule, `permitreload` and `reloadorder`,

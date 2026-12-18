@@ -715,9 +715,14 @@ init:{[config;deps]
   tpt:first .z.m.tptypes;
   if[not (.z.m.svc`waitfortype)[tpt;.z.m.tpwaittimeout;500];
     '"di.torq.proc.wdb: no ",(string tpt)," connection within ",(string .z.m.tpwaittimeout),"ms - cannot start wdb"];
-  sd:.sub.subscribe[.z.m.subscribeto;.z.m.subscribesyms;1b;.z.m.replaylog;first .sub.getsubscriptionhandles[tpt;`;()!()]];
+  tp:first .sub.getsubscriptionhandles[tpt;`;()!()];
+  sd:.sub.subscribe[.z.m.subscribeto;.z.m.subscribesyms;1b;.z.m.replaylog;tp];
   / () when re-initialised: already subscribed
   if[count sd;fixpartition sd`d];
+  / with replay on, exit on losing the tickerplant so a restart replays its whole log
+  .z.m.tph:tp`w;
+  if[.z.m.replaylog;
+    (deps[`handlers]`register)[`.z.pc;`;`wdb;0j;{[w] if[w=.z.m.tph;.z.m.log[`error][`.z.pc;"lost connection to the tickerplant, exiting"];exit 1]}]];
   .z.m.log[`info][`wdb;"subscribed, partition ",string .z.m.currentpartition];
   if[.z.m.writedownmode in `default`partbyenum;initmissingtables .z.m.currentpartition];
   if[(not .z.m.numtab~.z.m.replaynumtab) or .z.m.numrows<>.z.m.replaynumrows;

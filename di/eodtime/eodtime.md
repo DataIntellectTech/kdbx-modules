@@ -6,7 +6,7 @@ End-of-day time management for kdb+ tickerplant processes. Resolves the current 
 
 ## Features
 
-- Compute the current trading date in a configurable roll timezone, handling DST transitions automatically
+- Compute the current trading date in a configurable roll timezone, handling DST transitions
 - Calculate the UTC timestamp of the next EOD roll from any given UTC timestamp, with support for non-midnight roll times via `rolltimeoffset`
 - Compute a live UTC offset for a configurable data timezone, refreshable after each roll to capture DST changes
 - Store and expose the current trading date, next roll timestamp, and daily adjustment offset as inspectable module state
@@ -95,6 +95,8 @@ eodtime.getdailyadjustment[]
 
 ### `getroll[p]`
 Compute the UTC timestamp of the next EOD roll after UTC timestamp `p`. Returns today's roll time if the roll has not yet passed; tomorrow's if it has. It works in the roll timezone's local time and converts the roll to UTC at the offset in force at the roll, so it is right on a day the clocks change (as TorQ's `getroll` from v6.0.0).
+
+For the start of a given partition, use `getpartitionstart`, which returns a time on the data clock (UTC only if `datatimezone` is UTC-equivalent).
 ```q
 eodtime.getroll[.z.p]
 / 2025.06.02D00:00:00.000000000

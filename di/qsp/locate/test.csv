@@ -1,0 +1,14 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+before,0,0,q,qsp:use`di.qsp,1,,load qsp
+before,0,0,q,"system""l "",.Q.m.mp[`di.qsp],""/test/equities.q""",1,,fixtures: the equities example
+comment,0,0,q,,1,,"locate: where in a query q's own error is"
+true,0,0,q,"qsp.locate[.t.P;`quant1;""select x:avg price, y:size+sym by sym from trades where date=2026.10.08""] like ""'type in column y: size+sym\n*\n                    ^""",1,,"q's type is in column y, with a caret under it"
+true,0,0,q,"qsp.locate[.t.P;`quant1;""select x:avg price by sym from trades where date=2026.10.08, size>`a""] like ""'type in the where clause: size>`a*""",1,,"a where constraint"
+true,0,0,q,"qsp.locate[.t.P;`quant1;""select n:count price by sym, b:xbar[5;`minute] from trades where date=2026.10.08""] like ""'type in by b:*""",1,,"a grouping"
+true,0,0,q,"qsp.locate[.t.P;`quant1;""(select v:sum size by sym from trades where date=2026.10.08) lj select p:last price by sym, side from trades where date=2026.10.08""] like ""'side in the call of lj*""",1,,"a call"
+true,0,0,q,".t.eq[qsp.locate[.t.P;`quant1;""select x:avg price by sym from trades where date=2026.10.08""];""""]",1,,"a query that runs: nothing"
+true,0,0,q,".t.eq[qsp.locate[.t.P;`quant1;""select account from trades where date=2026.10.08""];""""]",1,,"a query qsp refuses: nothing - only what the user may run is located"
+run,0,0,q,"loc:use`di.qsp.locate; .t.nev:0; .t.ev:{[x] .t.nev+:1; eval -9!-8!x}; .t.lq:""select x:avg price, y:size+sym by sym from trades where date=2026.10.08""",1,,
+true,0,0,q,"loc.at[qsp.rewrite[.t.P;`quant1;.t.lq];.t.lq;qsp.totext .t.P`fns;.t.ev] like ""'type in column y: size+sym*""",1,,"each part is evaluated by the evaluator it is given, every value it needs in its tree: it can be another process"
+true,0,0,q,.t.nev>3,1,,...one call per part
+run,0,0,q,"system""rm -rf "",.t.dir",1,,tidy up

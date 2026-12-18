@@ -1,0 +1,25 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+before,0,0,q,qsp:use`di.qsp,1,,load qsp
+before,0,0,q,".t.eq:{[a;b] if[a~b;:1b]; -1""  expected: "",.Q.s1 b; -1""  got:      "",.Q.s1 a; :0b}; .t.err:{[f;m] r:@[{(0b;value x)};f;{(1b;x)}]; if[not r 0;-1""  ran and returned: "",.Q.s1 r 1;:0b]; if[not r[1] like m;-1""  wrong message: "",r 1;:0b]; :1b}",1,,helpers
+before,0,0,q,".t.te:.Q.m.mp[`di.qsp],""/estate/test/""; .t.dir:($[count t:getenv`TMPDIR;t;""/tmp""]),""/qsp-estate-"",string .z.i; system""rm -rf "",.t.dir; .t.xk:.t.dir,""/plankeys""; system""mkdir -p "",.t.xk,""/gw""; qsp.newplankey hsym`$.t.xk,""/gw""; .t.xp:(21000+.z.i mod 20000)+til 4",1,,"the estate: two data processes, a gateway with exec.q, a compiler with executors"
+before,0,0,q,".t.xq:{[s] first system""timeout 120 q "",.t.te,s,"" -q </dev/null >>"",.t.dir,""/estate.log 2>&1 & echo $!""}; .t.xpids:.t.xq each (""data.q -p "",string .t.xp 0;""data.q -p "",string .t.xp 1;""gw.q -p "",string[.t.xp 2],"" -ports d1="",string[.t.xp 0],"",d2="",string[.t.xp 1],"" -plankeys "",.t.xk,""/gw -agents agq"";""compiler.q -p "",string[.t.xp 3],"" -keys "",.t.xk,"" -gw "",string .t.xp 2); system""sleep 3""",1,,
+comment,0,0,q,,1,,"execasr at a planner with executors: planned here, run by the gateway, finalized here"
+run,0,0,q,"system""timeout 60 q "",.t.te,""drive.q -compiler "",string[.t.xp 3],"" -out "",.t.dir,""/estate.out -q </dev/null >>"",.t.dir,""/estate.log 2>&1""; XR:get hsym`$.t.dir,""/estate.out""",1,,"a gateway client: each query sync, then all three at once async"
+true,0,0,q,".t.eq[{x`status} each XR`sync;`ok`ok`ok]",1,,"synchronously, each query runs: one process, a plan of steps (two processes, joined at the compiler), an empty result"
+true,0,0,q,".t.eq[{x`result} each XR`sync;XR`expected]",1,,"...and gives what it gives on the data, with the user's row filter"
+true,0,0,q,".t.eq[{x`result} each XR`async;XR`expected]",1,,"asynchronously, the same, the steps run side by side"
+true,0,0,q,"all {(x[`receipt;`resulthash])~raze string -33!-8!x`result} each XR`async",1,,"each receipt is for the result the gateway attested"
+true,0,0,q,".t.eq[distinct {x[`receipt;`user]} each XR[`sync],XR`async;enlist`u1]",1,,...and names the user
+run,0,0,q,".t.xc:hopen `$"":localhost:"",string[.t.xp 3],"":gw""",1,,
+true,0,0,q,".t.eq[(.t.xc(`.qsp.execasr;""select nosuch from trade where date="",string .z.D;`u1))`code;`columns.unknown]",1,,"a query refused at the compiler never reaches the gateway, and is answered as data"
+true,0,0,q,".t.eq[(.t.xc(`.qsp.execasr;""select from trade"";`nobody))`code;`users.unknown]",1,,"...a user the policy does not know, too"
+run,0,0,q,".t.xs:(.t.xc(`.qsp.api;`plan;`u1;""select from trade where date="",string[.z.D];::))`plan",1,,
+true,0,0,q,"(.t.xc(`.qsp.api;`finalize;.t.xs;([]a:1 2)))[`reason] like ""*not signed*""",1,,"the compiler gives no receipt for a result the gateway did not sign"
+run,0,0,q,".t.xg:hopen `$"":localhost:"",string[.t.xp 2],"":agq""",1,,
+true,0,0,q,".t.err[(.t.xg;""1+1"");""exec: agq may send only signed plans""]",1,,"the compiler's login may send the gateway only plans"
+run,0,0,q,".t.xp1:(.t.xc(`.qsp.api;`plan;`u1;""select from trade where date="",string[.z.D];::))`plan; .t.xv:.t.xg(`plan;.t.xp1)",1,,
+true,0,0,q,".t.eq[key .t.xv;`value`hash`sig]",1,,"the gateway answers a plan with its result attested: value, hash, signature"
+true,0,0,q,".t.err[(.t.xg;(`plan;.t.xp1));""exec: plan already ran""]",1,,...and runs it once
+true,0,0,q,".t.eq[count (hopen `$"":localhost:"",string[.t.xp 2],"":ops"")(`query;`d1;""trade"");7]",1,,"another login uses the gateway as it always has: exec.q holds only the agents to plans"
+true,0,0,q,".t.eq[key (hopen `$"":localhost:"",string[.t.xp 2],"":ops"")(`plan;(.t.xc(`.qsp.api;`plan;`u1;""select from trade where date="",string[.z.D];::))`plan);`value`hash`sig]",1,,...and a plan runs for any login
+run,0,0,q,"hclose each .t.xc,.t.xg; system""kill "",("" "" sv .t.xpids),"" 2>/dev/null; true""; system""rm -rf "",.t.dir",1,,tidy up

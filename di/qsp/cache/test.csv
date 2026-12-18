@@ -1,0 +1,32 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+before,0,0,q,qsp:use`di.qsp,1,,load qsp
+before,0,0,q,"system""l "",.Q.m.mp[`di.qsp],""/test/equities.q""",1,,fixtures: the equities example
+comment,0,0,q,,1,,cache: results by the md5 of qsp's rewrite
+run,0,0,q,"ca:use`di.qsp.cache; .t.cn:0; .t.cev:ca.wrap {[m] .t.cn+:1; value m}; .t.cq:{[u;q] .t.cev (eval;qsp.rewrite[.t.P;u;q])}; .t.c1:""select v:sum size by sym from trades where date=2026.10.07""; .t.c2:""select n:count sym by sym from trades where date=2026.10.07""",1,,
+true,0,0,q,.t.eq[.t.cq[`quant1;.t.c1];qsp.run[.t.P;`quant1;.t.c1]],1,,"a result, as without the cache"
+true,0,0,q,.t.cq[`quant1;.t.c1]; .t.eq[.t.cn;1],1,,"...asked again, from the cache"
+true,0,0,q,".t.cq[`quant1;.t.c2]; .t.cq[`quant1;""("",.t.c1,"") lj ("",.t.c2,"")""]; .t.eq[.t.cn;2]",1,,"a join of kept parts is evaluated here, without f"
+true,0,0,q,".t.eq[.t.cq[`quant1;""("",.t.c1,"") lj ("",.t.c2,"")""];qsp.run[.t.P;`quant1;""("",.t.c1,"") lj ("",.t.c2,"")""]]",1,,...and is right
+true,0,0,q,.t.eq[ca.result ca.keyof qsp.rewrite[.t.P;`quant1;.t.c1];qsp.run[.t.P;`quant1;.t.c1]],1,,"a kept result, by the key of its rewrite"
+true,0,0,q,`id`bytes`keptat`hits`tree`deps~cols ca.entries[],1,,entries: one row per result in memory
+true,0,0,q,0<exec first hits from ca.entries[] where id=ca.keyof qsp.rewrite[.t.P;`quant1;.t.c1],1,,...counting its hits
+true,0,0,q,"{.t.cq[x;""select n:count orderID by sym from orders where date=2026.10.07""]} each `sales_na`sales_emea; .t.eq[.t.cn;4]",1,,users with different row filters share nothing
+true,0,0,q,"do[2;.t.cq[`sales_na;""select from accounts""]]; .t.eq[.t.cn;6]",1,,a table that is not partitioned is never kept
+true,0,0,q,"ca.clear[]; ca.setup ([dir:.t.dir,""/cache"";maxmem:0]); .t.cq[`quant1;.t.c1]; .t.cq[`quant1;.t.c1]; .t.eq[.t.cn;7]",1,,"kept on disk, with nothing in memory"
+true,0,0,q,"1=count key hsym`$.t.dir,""/cache""",1,,...under the first 8 hex of the md5
+true,0,0,q,.t.eq[exec inmem from ca.disk[];enlist 0b],1,,"disk: what is kept there, and whether it is in memory too"
+true,0,0,q,.t.eq[ca.result first exec id from ca.disk[];-9!-8!qsp.run[.t.P;`quant1;.t.c1]],1,,...and result reads one from disk
+true,0,0,q,"ca.clear[]; .t.eq[key hsym`$.t.dir,""/cache"";`symbol$()]",1,,clear empties it
+comment,0,0,q,,1,,cache watch: results evaluated again when what they depend on changes (needs di.state)
+run,0,0,q,".t.state:@[{use x;1b};`di.state;0b]; if[not .t.state;-1""  di.state is not on QPATH: the cache watch tests are skipped""]",1,,
+run,0,0,q,"if[.t.state;ca.clear[]; ca.setup ([dir:"""";maxmem:1000000000]); ca.watch[]; .t.cn:0]; .t.wq:""select n:count orderID by desk from orders where date=2026.10.07""; .t.dh:deskheads",1,,
+true,0,0,q,$[.t.state;[all `deskof`deskheads in key ca.depfp`deskof];1b],1,,"a function's dependencies: what it reads, to the end"
+true,0,0,q,$[.t.state;[.t.cq[`cash_head;.t.wq]; .t.eq[.t.cn;2]];1b],1,,"a result is kept with its dependencies' fingerprints, taken through f"
+true,0,0,q,$[.t.state;[.t.eq[count ca.check[]`refreshed;0]];1b],1,,nothing changed: nothing evaluated again
+true,0,0,q,"$[.t.state;[deskheads,:([]user:enlist`cash_head;desk:enlist`ETF); .t.eq[count ca.check[]`refreshed;0]];1b]",1,,"a row filter's lookup (deskof) runs as qsp compiles the query, and the tree holds its answer: when deskheads changes, the kept result is still the right answer to its own tree"
+true,0,0,q,$[.t.state;[.t.c0:.t.cn; .t.n:count .t.cq[`cash_head;.t.wq]; .t.eq[(.t.n;.t.cn>.t.c0);(2;1b)]];1b],1,,"...and the next query is a different tree - desk in `CASH`ETF - so a different key: evaluated, never answered with the old result"
+true,0,0,q,$[.t.state;[deskheads:.t.dh; .t.c0:.t.cn; .t.n:count .t.cq[`cash_head;.t.wq]; .t.eq[(.t.n;.t.cn);(1;.t.c0)]];1b],1,,"...and when it changes back, the first tree's result is answered from the cache"
+true,0,0,q,"$[.t.state;[ca.setup ([maxrefresh:0]); .t.cq[`quant1;""select n:count price by date from trades where date within 2026.10.01 2026.10.31""]; .t.cq[`quant1;""select v:sum size by sym from trades where date=2026.10.07""]; .Q.pv,:2026.10.12; .t.r:ca.check[]; .Q.pv:-1_.Q.pv; .t.eq[exec name from .t.r`changes;enlist`.Q.pv]];1b]",1,,a new partition changes .Q.pv
+true,0,0,q,$[.t.state;[.t.eq[count .t.r`dropped;1]];1b],1,,"...which a range of partitions depends on, and a list of them does not (maxrefresh 0: dropped, not evaluated again)"
+true,0,0,q,$[.t.state;[ca.setup ([maxrefresh:100]); .t.eq[count ca.check[]`dropped;0]];1b],1,,
+run,0,0,q,"system""rm -rf "",.t.dir",1,,tidy up

@@ -65,14 +65,16 @@ getdailyadjustment:{
   `timespan$tz.gmttolocal[datatimezone;p]-p
   };
 
-/ returns normalised roll time-of-day (utc) for the zone offset at timestamp p, wrapped to [0D,1D)
-rolltod:{[p]`timespan$(mod) . "j"$(rolltimeoffset-adjtime[p]),1D};
-
 / returns utc timestamp of next eod roll after utc timestamp p
 getroll:{[p]
-  z:rolltod[p];
-  / roll time already passed today: use tomorrow's roll time at tomorrow's offset
-  $[z<=p;("d"$p+1D)+rolltod[p+1D];("d"$p)+z]
+  / work in rolltimezone's local time, as TorQ's getroll
+  u:rolltimezone in utczones;
+  l:$[u;p;tz.gmttolocal[rolltimezone;p]];
+  r:("d"$l)+`timespan$(mod) . "j"$rolltimeoffset,1D;
+  / roll time already passed today: use tomorrow's
+  r:$[r<=l;r+1D;r];
+  / back to utc at the offset in force at the roll
+  $[u;r;tz.localtogmt[rolltimezone;r]]
   };
 
 / state getters

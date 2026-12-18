@@ -94,11 +94,7 @@ eodtime.getdailyadjustment[]
 ```
 
 ### `getroll[p]`
-Compute the UTC timestamp of the next EOD roll after UTC timestamp `p`. Returns today's roll time if the roll has not yet passed; tomorrow's if it has.
-
-`getroll` can be wrong around a clock change, because it combines a UTC date with a roll time worked out from the offset at `p` (or at `p+1D` once today's roll has passed). The error is usually an hour, but can be about a day when the change moves the roll across midnight UTC:
-- `rolltimezone` America/New_York, `rolltimeoffset` -0D07:00: `getroll[2026.03.08D03:00]` gives 2026.03.08D22:00, not 2026.03.08D21:00.
-- `rolltimezone` Europe/London, `rolltimeoffset` 0D: `getroll[2026.03.29D00:30]` gives 2026.03.30D23:00, not 2026.03.29D23:00.
+Compute the UTC timestamp of the next EOD roll after UTC timestamp `p`. Returns today's roll time if the roll has not yet passed; tomorrow's if it has. It works in the roll timezone's local time and converts the roll to UTC at the offset in force at the roll, so it is right on a day the clocks change (as TorQ's `getroll` from v6.0.0).
 
 For the start of a given partition, use `getpartitionstart`, which returns a time on the data clock (UTC only if `datatimezone` is UTC-equivalent).
 ```q
@@ -206,7 +202,7 @@ k4unit:use`di.k4unit
 k4unit.moduletest`di.eodtime
 ```
 
-The test suite injects a no-op mock logger and a capturing logger that records `(level;msg)` pairs for assertion. It covers: dependency validation (non-dict deps throws; missing `log` key throws; non-dict log value throws; missing `info` key throws; `info`-only log dict succeeds); config defaults and overrides; `getroll` with GMT and non-GMT roll timezones including DST transitions (London winter vs summer, and an overnight DST-transition rollover); `getday` with a roll offset and across London winter and summer; `getdailyadjustment` with UTC shortcuts and DST-aware timezones; state setters (`setnextroll`, `setdailyadj`, `setd`) and their corresponding getters; and a six-level log dict (matching `di.util.log`'s `logdict` shape) accepted as-is by `init`.
+The test suite injects a no-op mock logger and a capturing logger that records `(level;msg)` pairs for assertion. It covers: dependency validation (non-dict deps throws; missing `log` key throws; non-dict log value throws; missing `info` key throws; `info`-only log dict succeeds); config defaults and overrides; `getroll` with GMT and non-GMT roll timezones including DST transitions (London winter vs summer, an overnight DST-transition rollover, a London midnight roll whose clock change crosses midnight UTC with the tickerplant's chain of rolls through March and October, and a 17:00 New York roll on both clock-change days); `getday` with a roll offset and across London winter and summer; `getdailyadjustment` with UTC shortcuts and DST-aware timezones; state setters (`setnextroll`, `setdailyadj`, `setd`) and their corresponding getters; and a six-level log dict (matching `di.util.log`'s `logdict` shape) accepted as-is by `init`.
 
 ---
 

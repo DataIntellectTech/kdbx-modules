@@ -40,7 +40,8 @@ Requires `log`, `timer` and `handlers`. It initialises `di.pubsub` (with the log
 `di.subscriptions`, registers `.stpps.closesub` on `.z.pc`, applies the settings (signalling if any is
 missing), then:
 
-1. registers a `.z.pc` observer that logs and exits 0 when the upstream handle closes;
+1. registers a `.z.pc` observer that logs and exits 1 when the upstream handle closes, so the unit `torqx.sh export-systemd`
+   writes (`Restart=on-failure`) restarts it (TorQ's chainedtp exits 0);
 2. sets `upd` from `createlogfile`/`pubinterval`, and root `upd` if absent;
 3. `.ps.initialise[]`;
 4. `.servers.startupdepnamecycles[tickerplantname;tpconnsleep;tpcheckcycles]`;

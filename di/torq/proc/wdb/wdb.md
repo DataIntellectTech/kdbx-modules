@@ -233,10 +233,12 @@ and `mergenumtab` keep legacy's `` `quote`trade!10000 50000 `` default, so `numr
 dictionary.** A config with no `numtab` key therefore flushes `quote` at 10,000 rows and `trade`
 at 50,000 instead of at `numrows`, so those two tables write down more often than they did on
 0.2.0. This restores TorQ's default (`code/wdb/writedown.q`) and matches `mergenumtab`, which
-already shipped it. To keep 0.2.0's behaviour, set `numtab` explicitly:
+already shipped it. To keep 0.2.0's behaviour, set `numtab` to an empty section, last in the
+file (keys after a section header belong to it; di.util.toml has no inline tables, so `numtab = {}`
+is rejected):
 
 ```toml
-numtab = {}        # every table uses numrows, as in 0.2.0
+[numtab]           # an empty section: every table uses numrows, as in 0.2.0
 ```
 
 ## Module-namespace notes

@@ -719,9 +719,10 @@ init:{[config;deps]
   sd:.sub.subscribe[.z.m.subscribeto;.z.m.subscribesyms;1b;.z.m.replaylog;tp];
   / () when re-initialised: already subscribed
   if[count sd;fixpartition sd`d];
-  / exit on losing the tickerplant, so a restart replays its whole log
+  / with replay on, exit on losing the tickerplant so a restart replays its whole log
   .z.m.tph:tp`w;
-  (deps[`handlers]`register)[`.z.pc;`;`wdb;0j;{[w] if[w=.z.m.tph;.z.m.log[`error][`.z.pc;"lost connection to the tickerplant, exiting"];exit 0]}];
+  if[.z.m.replaylog;
+    (deps[`handlers]`register)[`.z.pc;`;`wdb;0j;{[w] if[w=.z.m.tph;.z.m.log[`error][`.z.pc;"lost connection to the tickerplant, exiting"];exit 1]}]];
   .z.m.log[`info][`wdb;"subscribed, partition ",string .z.m.currentpartition];
   if[.z.m.writedownmode in `default`partbyenum;initmissingtables .z.m.currentpartition];
   if[(not .z.m.numtab~.z.m.replaynumtab) or .z.m.numrows<>.z.m.replaynumrows;

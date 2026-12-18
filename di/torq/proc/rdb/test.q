@@ -156,18 +156,43 @@ starttp:{[]
 
 stoptp:{[] @[{neg[x]"exit 0";neg[x][]};TPH;::]; @[hclose;TPH;::]; `TPH set 0Ni;};
 
-/ init watches the subscription handle for a close; a close on another handle leaves the rdb running
-tplossobserver:{[]
+/ a spawned tickerplant and servers connected to it, once per process
+tpup:{[]
+  if[not null TPH;:()];
   starttp[];
   (hsym `$BASE,"/process.csv") 0: ("host,port,proctype,procname";"localhost,",(string TPPORT),",tickerplant,tickerplant1");
   svc.init `log`timer`handlers`proctype`procname`processcsv`connections`discoveryregister`connectionsfromdiscovery!(reclog;deps`timer;rechandlers;`rdb;`rdb1;BASE,"/process.csv";`tickerplant;0b;0b);
   .servers.startup ()!();
+  };
+
+/ init subscribing to the spawned tickerplant, with extra config c
+tpinit:{[c]
+  tpup[];
+  `hcalls set 0#hcalls;
+  delete from `.sub.SUBSCRIPTIONS;
   d:deps,`servers`handlers!(@[servers;`waitfortype;:;{[t;to;p] 1b}];rechandlers);
-  rdb.init[((use`di.torq.config)[`parsefile] "di/torq/settings/default.q"),`hdbdir`ignorelist!(BASE,"/hdb";`heartbeat`logmsg,tables`.);d];
+  rdb.init[((use`di.torq.config)[`parsefile] "di/torq/settings/default.q"),(`hdbdir`ignorelist!(BASE,"/hdb";`heartbeat`logmsg,tables`.)),c;d];
+  };
+
+/ with replay off init registers no observer, so the rdb stays up on tickerplant loss
+tplossnoreplay:{[] tpinit (enlist`replaylog)!enlist 0b; 0=count select from hcalls where ev=`.z.pc,nm=`rdb};
+
+/ init watches the subscription handle for a close; a close on another handle leaves the rdb running
+tplossobserver:{[]
+  tpinit ()!();
   f:last exec fn from hcalls where ev=`.z.pc,nm=`rdb;
   t:.m.di.0torq.0proc.0rdb.tph;
   f t+1000i;
   r:chk `registered`subhandle`othersurvives!(100h<=type f;t in exec w from .sub.SUBSCRIPTIONS;1b);
   stoptp[];
   r
+  };
+
+/ run the observer in a child process and check its exit code (9: it did not exit)
+tplossexit:{[]
+  f:BASE,"/child.q";
+  (hsym `$f) 0: ("rdb:use`di.torq.proc.rdb;";"system \"l di/torq/proc/rdb/test.q\";";"BASE:\"",BASE,"\";";"TPPORT:25964;";
+    "tplossobserver[];";"(last exec fn from hcalls where ev=`.z.pc,nm=`rdb) .m.di.0torq.0proc.0rdb.tph;";"exit 9;");
+  (hsym `$BASE,"/child.sh") 0: enlist (first .z.X)," ",f," -q </dev/null >/dev/null 2>&1; echo $?";
+  (enlist"1")~last system "sh ",BASE,"/child.sh"
   };

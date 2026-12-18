@@ -26,5 +26,7 @@ true,0,0,q,updreplay[],1,,-11! replay of a tickerplant log appends to the root t
 true,0,0,q,updinplace[],1,,upd appends in place rather than copying the table per message
 
 comment,,,,,,,tickerplant loss: init subscribes to a spawned tickerplant
+true,0,0,q,tplossnoreplay[],1,,with replaylog off init registers no .z.pc observer
 true,0,0,q,tplossobserver[],1,,init registers a .z.pc observer that exits only when the tickerplant subscription handle closes
+true,0,0,q,tplossexit[],1,,the process exits with code 1 when the tickerplant handle closes
 run,0,0,q,"system ""rm -rf "",BASE",1,,remove the fixture hdb

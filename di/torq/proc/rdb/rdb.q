@@ -121,9 +121,10 @@ init:{[config;deps]
   tp:first .sub.getsubscriptionhandles[tpt;`;()!()];
   sd:.sub.subscribe[subscribeto;subscribesyms;1b;replaylog;tp];
   if[count sd;.z.m.partition:enlist $[-14h=type sd`d;sd`d;.z.d];.z.m.log[`info][`rdb;"subscribed, partition date ",string sd`d]];
-  / exit on losing the tickerplant, so a restart replays its whole log
+  / with replay on, exit on losing the tickerplant so a restart replays its whole log
   .z.m.tph:tp`w;
-  (deps[`handlers]`register)[`.z.pc;`;`rdb;0j;{[w] if[w=.z.m.tph;.z.m.log[`error][`.z.pc;"lost connection to the tickerplant, exiting"];exit 0]}];
+  if[replaylog;
+    (deps[`handlers]`register)[`.z.pc;`;`rdb;0j;{[w] if[w=.z.m.tph;.z.m.log[`error][`.z.pc;"lost connection to the tickerplant, exiting"];exit 1]}]];
   / the gateway attributes, published once the partition holds the tickerplant's date
   set[`.proc.getattributes;getattributes];
 

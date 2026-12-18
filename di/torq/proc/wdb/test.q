@@ -226,6 +226,22 @@ tplossobserver:{[]
   chk `registered`subhandle`othersurvives!(100h<=type f;t in exec w from .sub.SUBSCRIPTIONS;1b)
   };
 
+/ with replay off init registers no observer, so the wdb stays up on tickerplant loss
+tplossnoreplay:{[]
+  `hcalls set 0#hcalls;
+  freshwdb cfg[],(enlist`replaylog)!enlist 0b;
+  0=count select from hcalls where ev=`.z.pc,nm=`wdb
+  };
+
+/ run the observer in a child process and check its exit code (9: it did not exit)
+tplossexit:{[]
+  f:BASE,"/child.q";
+  (hsym `$f) 0: ("wdb:use`di.torq.proc.wdb;";"system \"l di/torq/proc/wdb/test.q\";";"BASE:\"",BASE,"/child\";";"TPPORT:25964;";
+    "setup[];";"tplossobserver[];";"stoptp[];";"(last exec fn from hcalls where ev=`.z.pc,nm=`wdb) mv`tph;";"exit 9;");
+  (hsym `$BASE,"/child.sh") 0: enlist (first .z.X)," ",f," -q </dev/null >/dev/null 2>&1; echo $?";
+  (enlist"1")~last system "sh ",BASE,"/child.sh"
+  };
+
 / the flush job reschedules from the end of the previous run (di.timer mode 3)
 savejobmode:{[]
   `tmodes set (`symbol$())!`short$();

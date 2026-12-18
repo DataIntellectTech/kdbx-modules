@@ -60,6 +60,8 @@ true,0,0,q,pattrcheck[],1,,a partitioned writedown mode without a default p attr
 true,0,0,q,replaythreshold[],1,,replay uses replaynumrows while live flushing uses numrows
 true,0,0,q,initidempotent[],1,,init can be called twice without colliding on its timer job
 true,0,0,q,tplossobserver[],1,,init registers a .z.pc observer that exits only when the tickerplant subscription handle closes
+true,0,0,q,tplossnoreplay[],1,,with replaylog off init registers no .z.pc observer
+true,0,0,q,tplossexit[],1,,the process exits with code 1 when the tickerplant handle closes
 true,0,0,q,savejobmode[],1,,the flush job is scheduled from the end of the previous run (mode 3)
 true,0,0,q,numtabdefault[],1,,numtab defaults to quote/trade thresholds and replaynumtab follows it
 true,0,0,q,endofperiodstub[],1,,a root endofperiod stub is published so an stp period roll does not raise

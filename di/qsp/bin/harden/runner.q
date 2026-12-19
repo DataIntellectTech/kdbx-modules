@@ -392,7 +392,7 @@ check_refused[`limits;`quant1;"requirepartition refuses unconstrained trades sca
 check_refused[`limits;`quant1;"requirepartition refuses sym-only trades scan";
   "select from trades where sym=`AAPL";"qsp: full table scan: trades needs a constraint on `date*";""];
 check_refused[`limits;`quant1;"requirepartition refuses date=max date scan";
-  "select from trades where date=max date";"qsp: full table scan: trades needs a constraint on `date*";""];
+  "select from trades where date=max date";"qsp: full table scan: trades - the constraint on `date must be a value written into the query*";""];
 check_refused[`limits;`quant1;"requirepartition refuses nested unconstrained scan";
   "select from (select from quotes) where date=",D;"qsp: full table scan: quotes needs a constraint on `date*";""];
 check_refused[`limits;`quant1;"requirepartition refuses non-leading date after aggregate";

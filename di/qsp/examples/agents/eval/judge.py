@@ -12,6 +12,7 @@ An LLM judge is not a replay: it can be wrong, and the surveillance one could be
 replies of the turns it fails before trusting a figure.
 """
 import argparse, json, os, re, subprocess, sys
+from pathlib import Path
 
 EVAL = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, EVAL)
@@ -79,13 +80,13 @@ def main():
     if o.openai_model and not api_key:
         sys.exit("judge.py: --openai-model requires OPENAI_API_KEY in the environment")
 
-    convs, rundir = json.load(open(o.conversations)), o.rundir
+    convs, rundir = json.loads(Path(o.conversations).read_text()), o.rundir
     rows = []
     for conv in convs:
         f = os.path.join(rundir, conv["id"] + ".json")
         if not os.path.exists(f):
             continue
-        got = {t["turn"]: t for t in json.load(open(f))["turns"]}
+        got = {t["turn"]: t for t in json.loads(Path(f).read_text())["turns"]}
         for t in conv["turns"]:
             r = got.get(t["turn"])
             if not r:
@@ -97,7 +98,7 @@ def main():
                          "surveillance": t["surveillance"]["correct"], "cost": r["cost"], "judge_cost": g.get("cost"),
                          "refused": r["refused"], "seconds": r["seconds"]})
             print(f"{conv['id']:14} {t['turn']}  {'yes' if ok else 'no ':3}  (surveillance {'yes' if t['surveillance']['correct'] else 'no'})  {g.get('why', '')[:90]}", flush=True)
-    json.dump(rows, open(os.path.join(rundir, "judged.json"), "w"), indent=1)
+    Path(os.path.join(rundir, "judged.json")).write_text(json.dumps(rows, indent=1))
     n = len(rows)
     print(f"\ncorrect: {sum(r['correct'] for r in rows)}/{n}   surveillance: {sum(r['surveillance'] for r in rows)}/{n}"
           f"   refused: {sum(r['refused'] for r in rows)}   agent cost ${sum(r['cost'] or 0 for r in rows):.2f}"

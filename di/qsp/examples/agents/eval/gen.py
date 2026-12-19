@@ -14,6 +14,7 @@ original qsp repository). Only its 22 held-out questions (h-1 to h-22) are taken
                 because the example has fills after the close
 """
 import json, sys, yaml
+from pathlib import Path
 
 SETS = {
     "surveillance": {"dates": {"d1": "2026.10.02", "d5": "2026.10.08"}, "persona": lambda i: "llmu2", "override": {}},
@@ -34,7 +35,7 @@ def main():
     src, which = sys.argv[1], sys.argv[2]
     cfg = SETS[which]
     out = []
-    for q in yaml.safe_load(open(src))["questions"]:
+    for q in yaml.safe_load(Path(src).read_text())["questions"]:
         if not q["id"].startswith("h-"):
             continue
         text, query = q["question"], q["q"].strip()

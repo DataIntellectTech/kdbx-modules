@@ -10,6 +10,7 @@ when every check holds and the judge says YES, as in demo_ladder.py. -B: nothing
 the surveillance repository.
 """
 import argparse, json, os, sys, urllib.request
+from pathlib import Path
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--surveillance", required=True)
@@ -61,9 +62,9 @@ for name, run in RUNS.items():
     f = os.path.join(o.rundir, name + ".json")
     if not os.path.exists(f):
         continue
-    truth = json.load(open(os.path.join(S, "documentation", "runs", run, "truth.json")))
+    truth = json.loads(Path(os.path.join(S, "documentation", "runs", run, "truth.json")).read_text())
     tc = acts[name].checks(truth)
-    got = {t["turn"]: t for t in json.load(open(f))["turns"]}
+    got = {t["turn"]: t for t in json.loads(Path(f).read_text())["turns"]}
     for i, (checks, truth_text) in enumerate(tc, 1):
         t = got.get(i)
         if not t:
@@ -75,5 +76,5 @@ for name, run in RUNS.items():
         rows.append({"id": name, "turn": i, "question": t["question"], "correct": ok, "checks": passed, "judge": j,
                      "cost": t["cost"], "seconds": t["seconds"], "refused": t["refused"], "turns": t["turns"], "usage": t["usage"]})
         print(f"{name:14} {i}  {'PASS' if ok else 'FAIL'}  judge={j}  {passed}" + ("" if reply else "  (no reply)"), flush=True)
-json.dump(rows, open(os.path.join(o.rundir, "checked.json" if o.checks_only else "graded.json"), "w"), indent=1)
+Path(os.path.join(o.rundir, "checked.json" if o.checks_only else "graded.json")).write_text(json.dumps(rows, indent=1))
 print(f"\n{'checks passed' if o.checks_only else 'correct'}: {sum(r['correct'] for r in rows)}/{len(rows)}")

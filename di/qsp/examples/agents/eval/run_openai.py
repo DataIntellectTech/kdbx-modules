@@ -12,6 +12,7 @@ Writes RUNDIR/<id>.json (scored by score.q) and RUNDIR/<id>.jsonl (message/tool 
 A qsp server must be listening on --port: start one with ../server.q.
 """
 import argparse
+from pathlib import Path
 import json
 import os
 import subprocess
@@ -243,12 +244,10 @@ def parse_response_output(resp):
 
 
 def calc_cost(model, usage):
-    rates = PRICING.get(model)
-    if not rates:
-        for prefix, r in PRICING.items():
-            if model.startswith(prefix):
-                rates = r
-                break
+    # an exact name, or the longest that prefixes it: a dated snapshot such as gpt-5.4-mini-2026-03-17
+    # is priced as gpt-5.4-mini, not gpt-5.4
+    prefix = max((p for p in PRICING if model.startswith(p)), key=len, default=None)
+    rates = PRICING.get(prefix)
     if not rates:
         return 0.0
     in_r, cache_r, out_r = rates
@@ -354,8 +353,32 @@ def ask(q, port, outdir, model, api_key, base_url, use_primer, max_turns, instru
                 messages.append(tool_msg)
                 trace.append({"turn": turns, "tool_result": {"name": name, "ok": ok, "len": len(text)}})
         else:
-            if not answer and messages and messages[-1].get("role") == "assistant":
-                answer = messages[-1].get("content") or ""
+            # out of turns with tool calls still coming: ask once more, with no tools, for the answer
+            # from what it has - as converse_openai.py does
+            turns += 1
+            final = {"role": "user", "content": "Please provide your final answer now based on the tool results above."}
+            if use_responses:
+                # the last turn's tool results go with it: a response's calls must all be answered
+                resp = openai_response(
+                    api_key, base_url, model, system, next_input + [final],
+                    tools=None, reasoning_effort=reasoning_effort, previous_response_id=prev_id,
+                )
+                resolved_model = resp.get("model") or model
+                answer, _, u = parse_response_output(resp)
+                usage["prompt_tokens"] += u["prompt_tokens"]
+                usage["cached_tokens"] += u["cached_tokens"]
+                usage["completion_tokens"] += u["completion_tokens"]
+            else:
+                messages.append(final)
+                resp = openai_chat(api_key, base_url, model, messages, tools=None)
+                resolved_model = resp.get("model") or model
+                u = resp.get("usage") or {}
+                usage["prompt_tokens"] += u.get("prompt_tokens", 0)
+                usage["cached_tokens"] += (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
+                usage["completion_tokens"] += u.get("completion_tokens", 0)
+                answer = resp["choices"][0]["message"].get("content") or ""
+                messages.append({"role": "assistant", "content": answer})
+            trace.append({"turn": turns, "final": True, "text": answer[:500]})
     except Exception as e:
         exit_code = 1
         stderr = str(e)
@@ -413,9 +436,9 @@ def main():
 
     effort = o.reasoning_effort if o.reasoning_effort is not None else default_reasoning_effort(o.model)
     os.makedirs(o.rundir, exist_ok=True)
-    instructions = open(INSTRUCTIONS_MD).read()
+    instructions = Path(INSTRUCTIONS_MD).read_text()
     primer_cache = {}
-    qs = [q for q in json.load(open(o.questions)) if not o.ids or q["id"] in o.ids]
+    qs = [q for q in json.loads(Path(o.questions).read_text()) if not o.ids or q["id"] in o.ids]
     for q in qs:
         if o.skip_existing and os.path.exists(os.path.join(o.rundir, q["id"] + ".json")):
             print(f"{q['id']:5} skipped (exists)", flush=True)

@@ -37,7 +37,7 @@ questions = {q.id: q for q in load_questions(truth / "questions.yaml")}
 
 recs = []
 for f in sorted(Path(o.rundir).glob("h-*.json")):
-    r = json.load(open(f))
+    r = json.loads(Path(f).read_text())
     rows = []
     for c in r["calls"]:  # the rows each read returned, for the row-count fallback
         m = re.search(r'"rows":(\d+)', c.get("result") or "")
@@ -49,11 +49,11 @@ for f in sorted(Path(o.rundir).glob("h-*.json")):
 want = sorted({(r["persona"], q) for r, _ in recs for q in r["queries"] if q})
 with tempfile.TemporaryDirectory() as d:
     fin, fout = os.path.join(d, "in.json"), os.path.join(d, "out.json")
-    json.dump([{"persona": p, "q": q} for p, q in want], open(fin, "w"))
+    Path(fin).write_text(json.dumps([{"persona": p, "q": q} for p, q in want]))
     here = os.path.dirname(os.path.abspath(__file__))
     subprocess.run(["q", os.path.join(here, "replay.q"), "-qsp", qsp, "-db", db, "-policy", policy,
                     "-in", fin, "-out", fout, "-q"], stdin=subprocess.DEVNULL, check=True, cwd=d)
-    replayed = {(x["persona"], x["q"]): x for x in json.load(open(fout))}
+    replayed = {(x["persona"], x["q"]): x for x in json.loads(Path(fout).read_text())}
 
 
 async def replay(q, persona):
@@ -79,7 +79,7 @@ async def main():
         out.append({"id": q.id, "kind": q.kind, "correct": correct, "reason": reason, "turns": r["turns"],
                     "seconds": r["seconds"], "cost": r["cost"], "usage": r["usage"], "refused": r["refused"]})
         print(f"{q.id:5} {'yes' if correct else 'NO ':3} {q.kind:7} {reason[:110]}")
-    json.dump(out, open(os.path.join(o.rundir, "scored.json"), "w"), indent=1)
+    Path(os.path.join(o.rundir, "scored.json")).write_text(json.dumps(out, indent=1))
     print(f"\ncorrect: {sum(x['correct'] for x in out)}/{len(out)}")
 
 asyncio.run(main())

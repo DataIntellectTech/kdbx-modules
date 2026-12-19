@@ -9,6 +9,7 @@ what "that" was. Writes RUNDIR/<id>.json: each turn's question, reply, the queri
 refusals, cost and seconds. Grade the run with judge.py.
 """
 import argparse, json, os, subprocess, sys, time, uuid
+from pathlib import Path
 
 EVAL = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, EVAL)
@@ -48,7 +49,7 @@ def main():
     a.add_argument("--budget", default="3")
     o = a.parse_args()
     os.makedirs(o.rundir, exist_ok=True)
-    for conv in json.load(open(o.conversations)):
+    for conv in json.loads(Path(o.conversations).read_text()):
         if o.ids and conv["id"] not in o.ids:
             continue
         session = str(uuid.uuid4())
@@ -58,8 +59,9 @@ def main():
             turns.append(r)
             print(f"{conv['id']:14} turn {r['turn']}  {len(r['tools']):2} calls  {r['refused']} refused  "
                   f"${r['cost'] or 0:.3f}  {r['seconds']:5.0f}s", flush=True)
-        json.dump({"id": conv["id"], "persona": conv["persona"], "session": session, "primer": not o.no_primer,
-                   "turns": turns}, open(os.path.join(o.rundir, conv["id"] + ".json"), "w"), indent=1)
+        rec = {"id": conv["id"], "persona": conv["persona"], "session": session, "primer": not o.no_primer,
+               "turns": turns}
+        Path(os.path.join(o.rundir, conv["id"] + ".json")).write_text(json.dumps(rec, indent=1))
 
 
 if __name__ == "__main__":

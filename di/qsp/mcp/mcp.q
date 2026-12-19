@@ -48,11 +48,16 @@ connect:{[]
 / With a connection open q would otherwise keep running, so exit then
 .z.pc:{[w] if[w=0;exit 0]; if[w=h;h::0Ni];};
 
-/ send msg, reconnecting once if the handle had dropped
+/ send msg, reconnecting once if the handle it had open has dropped. Any other failure is the
+/ answer, as it came: qsp's refusal, an error the server raised (the message is not sent twice),
+/ or no server to connect to
 ask:{[msg]
+  was:h;
   r:@[{(1b;connect[] x)};msg;{(0b;x)}];
   if[r 0;:r 1];
-  if[r[1] like "qsp: *";'r 1];
+  if[null was;'r 1];
+  if[(not null h)and h in key .z.W;'r 1];
+  -2"qsp mcp: the connection to qsp dropped (",r[1],"); reconnecting";
   h::0Ni;
   :connect[] msg;
   };
@@ -83,10 +88,9 @@ asdata:{[ran;res]
   };
 
 querytool:{[a]
-  q:a`query;
-  tree:10h=type q;
-  if[not tree;'"query must be a string of q-SQL"];
-  r:ask (`.qsp.execasx;q;userof a);
+  qry:a`query;
+  if[not 10h=type qry;'"query must be a string of q-SQL"];
+  r:ask (`.qsp.execasx;qry;userof a);
   :api.encode[`json;asdata[r 1;r 0]];
   };
 
@@ -112,8 +116,8 @@ termtool:{[a]
   u:userof a;
   n:`$a`term;
   args:termargs[u;n;$[`args in key a;a`args;()!()]];
-  q:ask $[bound;(`.qsp.api;`term;n;args);(`.qsp.api;`term;u;n;args)];
-  r:ask (`.qsp.execasx;q;u);
+  qry:ask $[bound;(`.qsp.api;`term;n;args);(`.qsp.api;`term;u;n;args)];
+  r:ask (`.qsp.execasx;qry;u);
   :api.encode[`json;asdata[r 1;r 0]];
   };
 
@@ -166,8 +170,8 @@ instructions:$[bound;"This server is bound to qsp user ",string[login],": every 
 / ------------------------------------------------------------------ JSON-RPC
 
 out:{[m] -1 .j.j m;};
-reply:{[id;r] out `jsonrpc`id`result!("2.0";id;r);};
-fail:{[id;c;m] out `jsonrpc`id`error!("2.0";id;`code`message!(c;m));};
+reply:{[id;r] :`jsonrpc`id`result!("2.0";id;r);};
+fail:{[id;c;m] :`jsonrpc`id`error!("2.0";id;`code`message!(c;m));};
 
 / a tool's text reply: success, or an error the model reads and can act on
 text:{[t;iserr] :`content`isError!(enlist `type`text!("text";t);iserr);};
@@ -181,13 +185,16 @@ calltool:{[p]
   :$[r 0;text[$[10h=type r 1;r 1;api.encode[`json;r 1]];0b];text[r 1;1b]];
   };
 
+/ the reply to one message, or (::) for a notification, which has none
 handle:{[m]
-  if[not 99h=type m;:fail[0N;-32600;"invalid request"]];
-  isreq:`id in key m;
-  id:$[isreq;m`id;(::)];
+  if[not 99h=type m;:fail[(::);-32600;"invalid request"]];
+  if[not `id in key m;:(::)];
+  id:m`id;
   me:$[`method in key m;m`method;""];
+  if[not 10h=type me;:fail[id;-32600;"invalid request: method must be a string"]];
   p:$[`params in key m;m`params;()!()];
-  if[not isreq;:()];
+  if[not 99h=type p;p:()!()];
+  / the version the client asks for if it is one of ours, else our latest, as MCP says
   if[me~"initialize";
     v:$[`protocolVersion in key p;p`protocolVersion;first versions];
     :reply[id;`protocolVersion`capabilities`serverInfo`instructions!(
@@ -196,16 +203,24 @@ handle:{[m]
   if[me~"ping";:reply[id;()!()]];
   if[me~"tools/list";:reply[id;enlist[`tools]!enlist tooldefs[]]];
   if[me~"tools/call";:reply[id;calltool p]];
-  fail[id;-32601;"method not found: ",me];
+  :fail[id;-32601;"method not found: ",me];
   };
+/ ...and a request whose handling fails still gets an answer: an internal error, with its id
+answer:{[m] :@[handle;m;{[m;e] -2"qsp mcp: ",e; :$[(99h=type m)and`id in key m;fail[m`id;-32603;"internal error: ",e];(::)]}[m]];};
 
-/ one line from the client: a message, or (2025-03-26) a batch of them
+/ one line from the client: a message, or (2025-03-26) a batch of them - a JSON array, which .j.k
+/ reads as a list (0h), a table (98h) or a vector (1h, 9h) - answered with one array of the
+/ replies, and nothing if every one was a notification. An empty array is an invalid request
 line:{[x]
   x:trim x;
   if[0=count x;:()];
   m:@[.j.k;x;{(::)}];
-  if[(::)~m;:fail[(::);-32700;"parse error"]];
-  $[98h=type m;handle each m;(0h=type m)&0<count m;handle each m;handle m];
+  if[(::)~m;:out fail[(::);-32700;"parse error"]];
+  if[not (type m) in 0 1 9 98h;:{if[not (::)~x;out x]} answer m];
+  if[0=count m;:out fail[(::);-32600;"invalid request: an empty batch"]];
+  rs:answer each m;
+  rs:rs where not (::)~/:rs;
+  if[count rs;out rs];
   };
 
 .z.pi:{[x] @[line;x;{[e] -2"qsp mcp: ",e;}];};

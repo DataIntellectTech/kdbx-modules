@@ -6,6 +6,9 @@
 / functions by name, and they read its tables (coverage, deskheads). -large loads the large
 / equities HDB and its policy's defs.q instead, as bin/serve.q -large does.
 / It counts what it evaluates for qsp, for bench.q: .gw.n queries, .gw.ms milliseconds
+/ Like the gateway it stands in for, it evaluates whatever it is sent, unpoliced: qsp is the
+/ enforcement point. Only the qsp process may reach it - start it with -U and a users file holding
+/ qsp's login alone, or keep its port where only qsp can connect (docs/gateway.md)
 
 here:{[f] d:$[count i:where f="/";(1+last i)#f;"./"]; if["/"<>first d;d:system["cd"],"/",d]; :d;} string .z.f;
 

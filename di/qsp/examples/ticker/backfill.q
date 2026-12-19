@@ -68,37 +68,52 @@ touch:{[b;s;t] x:b s; i:0|x[`time] bin t; :(x[`bid] i;x[`ask] i);};
 / parent orders, worked by feed.q's algo: a child route whenever the order is behind its linear
 / schedule, checked every 1-3 seconds; up to 500 shares a child; a lit venue fills 80% of routes,
 / the dark pool 30%; a route that would breach the client's limit is not sent
+
+/ one check of an order being worked, c the order: a child route if it is behind its schedule and
+/ within its limit, the route's fill or cancel, then the time of the next check. y is the state
+/ the check moves on: filled, t (this check), last0 (the last fill), cid, xid and the R and E rows
+fill:{[b;c;y]
+  if[y[`filled]<c[`qty]*1&(y[`t]-c`s0)%c[`e0]-c`s0;
+    ch:(c[`qty]-y`filled)&100*1+rand 5; v:rand venues; lq:$[v in dark;"M";rand"AR"];
+    ba:touch[b;c`s;y`t]; m:avg ba;
+    p:$["M"=lq;m;"R"=lq;ba c[`sg]>0;ba c[`sg]<0];  / crossing pays the far side (a buy, the ask), resting earns the near side
+    if[(null c`lim)or(c[`sg]*p)<=c[`sg]*c`lim;
+      y[`cid]+:1;
+      y[`R],:enlist (y`t;c`s;c`oid;y`cid;v;c`sd;p;ch;`NEW);
+      tf:y[`t]+"n"$1e6*1+rand 50;                         / 1-50ms to the venue's answer
+      $[rand[1f]<fr v;
+        [y[`xid]+:1;                                     / the touch the price was set from
+         y[`E],:enlist (tf;c`s;c`oid;y`cid;y`xid;c`sd;p;ch;v;lq;ba 0;ba 1;ch*fee[v;lq]);
+         y[`R],:enlist (tf;c`s;c`oid;y`cid;v;c`sd;p;ch;`FILLED);
+         y[`filled]+:ch; y[`last0]:tf];
+        y[`R],:enlist (tf;c`s;c`oid;y`cid;v;c`sd;p;ch;`CANCELLED)]]];
+  y[`t]+:"n"$1e9*1+rand 2f;
+  :y;
+  };
+
+/ one parent order, k: from w - the O, R and E rows so far and the last ids used - to w with this
+/ order's rows. It is worked from its start, checked until it is filled or its end time passes.
+/ Orders are made one after another, so the random draws, and the data, are as feed.q's run
+order:{[d;b;st;w;k]
+  oid:w[`oid]+1; s:rand syms; sd:rand`BUY`SELL; sg:sgn sd; c:rand`C1`C2`C3; qty:100*10+rand 90; a:rand`VWAP`TWAP`POV`IS;
+  s0:st oid-1+idbase d; e0:s0+"n"$60e9*1+rand 3f;
+  ba:touch[b;s;s0]; arr:avg ba;
+  lim:$[0=rand 3;arr*1+0.01*sg;0n];
+  o:(s;oid;c;sd;qty;a;lim;arr;s0;e0);
+  w[`O],:enlist (enlist s0),o,`NEW;
+  y:fill[b;`s`sd`sg`oid`qty`lim`s0`e0!(s;sd;sg;oid;qty;lim;s0;e0)]/[
+    {[qty;e0;y] (y[`filled]<qty)and e0>=y`t}[qty;e0];
+    `filled`t`last0`cid`xid`R`E!(0;s0+"n"$1e9*1+rand 2f;0Nn;w`cid;w`xid;w`R;w`E)];
+  w[`O],:enlist $[y[`filled]=qty;(enlist y`last0),o,`FILLED;(enlist e0),o,`CANCELLED];
+  :`O`R`E`oid`cid`xid!(w`O;y`R;y`E;oid;y`cid;y`xid);
+  };
+
 work:{[d;q]
   b:{[q;s] select time,bid,ask from q where sym=s}[q] each syms!syms;
-  O::0#orders; R::0#routes; E::0#execs;
-  oid:idbase d; cid:idbase d; xid:idbase d;
   n:280+rand 60;
   st:t0+"n"$"j"$asc n?"j"$0D06:20;
-  do[n;
-    oid+:1; s:rand syms; sd:rand`BUY`SELL; sg:sgn sd; c:rand`C1`C2`C3; qty:100*10+rand 90; a:rand`VWAP`TWAP`POV`IS;
-    s0:st oid-1+idbase d; e0:s0+"n"$60e9*1+rand 3f;
-    ba:touch[b;s;s0]; arr:avg ba;
-    lim:$[0=rand 3;arr*1+0.01*sg;0n];
-    o:(s;oid;c;sd;qty;a;lim;arr;s0;e0);
-    `O insert (enlist s0),o,`NEW;
-    filled:0; t:s0; last0:0Nn;
-    while[(filled<qty)and e0>=t:t+"n"$1e9*1+rand 2f;
-      if[filled<qty*1&(t-s0)%e0-s0;
-        ch:(qty-filled)&100*1+rand 5; v:rand venues; lq:$[v in dark;"M";rand"AR"];
-        ba:touch[b;s;t]; m:avg ba;
-        p:$["M"=lq;m;"R"=lq;ba sg>0;ba sg<0];          / crossing pays the far side (a buy, the ask), resting earns the near side
-        if[(null lim)or(sg*p)<=sg*lim;
-          cid+:1;
-          `R insert (t;s;oid;cid;v;sd;p;ch;`NEW);
-          tf:t+"n"$1e6*1+rand 50;                         / 1-50ms to the venue's answer
-          $[rand[1f]<fr v;
-            [xid+:1;                                     / the touch the price was set from
-             `E insert (tf;s;oid;cid;xid;sd;p;ch;v;lq;ba 0;ba 1;ch*fee[v;lq]);
-             `R insert (tf;s;oid;cid;v;sd;p;ch;`FILLED);
-             filled+:ch; last0:tf];
-            `R insert (tf;s;oid;cid;v;sd;p;ch;`CANCELLED)]]]];
-    `O insert $[filled=qty;(enlist last0),o,`FILLED;(enlist e0),o,`CANCELLED]];
-  :`orders`routes`execs!(`time xasc O;`time xasc R;`time xasc E);
+  w:order[d;b;st]/[`O`R`E`oid`cid`xid!(0#orders;0#routes;0#execs;idbase d;idbase d;idbase d);til n];
+  :`orders`routes`execs!(`time xasc w`O;`time xasc w`R;`time xasc w`E);
   };
 
 / ------------------------------------------------------------------ write

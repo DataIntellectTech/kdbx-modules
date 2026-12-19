@@ -1,5 +1,5 @@
 / Build a realistic 10-day Renewable Energy Wind Fleet HDB for qsp + agenticq demos
-/   q mkhdb.q   -> builds in /tmp/windfleet-db (or pass dir as arg)
+/   q mkhdb.q [DIR] -q   -> builds in DIR, by default /tmp/windfleet-db
 / Highlights baked into the data:
 /   - 6 wind farms across NorthSea (offshore, high wind), Scotland, Texas
 /   - 30 turbines across Vestas, Siemens, GE
@@ -65,8 +65,11 @@
     mnt:([]time:`timestamp$();turbine:`symbol$();site:`symbol$();workType:`symbol$();hours:`float$();
            technicianId:`symbol$();repairCostUsd:`float$());
 
-    j:0;
-    while[j<count turbines;
+    / one turbine's day, j its row in turbines: (telemetry; faults; maintenance). Turbines are
+    / generated in order, so the random draws - and the data - are as they were
+    rs:{[cfg;d;di;storm;tel;flt;mnt;j]
+      sites:cfg`sites; turbines:cfg`turbines; pcurve:cfg`pcurve;
+      step5:cfg`step5; diurnal:cfg`diurnal; techs:cfg`techs; fcodes:cfg`fcodes;
       tr:turbines j;
       srow:first select from sites where site=tr`site;
       bw:srow[`baseWind]+$[srow[`env]=`offshore;storm;0.4*storm];
@@ -106,19 +109,20 @@
       / Expected faults per turbine-day
       pFault:mfgMult*$[isGale;0.75;0.14];
       nf:$[(first 1?1f)<pFault;1;0]+$[(first 1?1f)<0.35*pFault;1;0];
-      if[nf>0;
-        k:0;
-        while[k<nf;
-          ft:d+0D00:05*(first 1?280);
-          fc:first 1?fcodes;
-          sev:$[isGale and 0=first 1?3;`critical;0=first 1?2;`med;`low];
-          dm:$[sev=`critical;120+first 1?180;sev=`med;45+first 1?75;15+first 1?30];
-          cost:`float$$[sev=`critical;18000+first 1?22000;sev=`med;4500+first 1?5500;800+first 1?1400];
-          tc:first 1?techs;
-          flt,:enlist (ft;tr`turbine;tr`site;fc;sev;dm;tc;cost);
-          if[sev in `med`critical;
-            mnt,:enlist (ft+0D00:30;tr`turbine;tr`site;`corrective;`float$(dm%60f);tc;cost)];
-          k+:1]];
+      / each fault, one after another: (faults; maintenance) with its rows added
+      fm:{[d;tr;isGale;techs;fcodes;fm;k]
+        ft:d+0D00:05*(first 1?280);
+        fc:first 1?fcodes;
+        sev:$[isGale and 0=first 1?3;`critical;0=first 1?2;`med;`low];
+        dm:$[sev=`critical;120+first 1?180;sev=`med;45+first 1?75;15+first 1?30];
+        cost:`float$$[sev=`critical;18000+first 1?22000;sev=`med;4500+first 1?5500;800+first 1?1400];
+        tc:first 1?techs;
+        fm:@[fm;0;,;enlist (ft;tr`turbine;tr`site;fc;sev;dm;tc;cost)];
+        if[sev in `med`critical;
+          fm:@[fm;1;,;enlist (ft+0D00:30;tr`turbine;tr`site;`corrective;`float$(dm%60f);tc;cost)]];
+        :fm;
+        }[d;tr;isGale;techs;fcodes]/[(flt;mnt);til nf];
+      flt:fm 0; mnt:fm 1;
 
       / Scheduled preventive maintenance occasionally
       if[0=(j+di) mod 13;
@@ -128,7 +132,9 @@
               windMs:0.01*floor 0.5+100*w;powerMw:0.01*floor 0.5+100*pw;
               rpm:0.01*floor 0.5+100*rpm;gearboxTempC:0.01*floor 0.5+100*gtemp;
               vibrationMmS:0.01*floor 0.5+100*vib;curtailed:curt);
-      j+:1];
+      :(tel;flt;mnt);
+      }[cfg;d;di;storm;tel;flt;mnt] each til count turbines;
+    tel:raze rs[;0]; flt:raze rs[;1]; mnt:raze rs[;2];
 
     tel:`turbine`time xasc tel;
     flt:`turbine`time xasc flt;
@@ -145,4 +151,5 @@
   -1"Built windfleet HDB in ",dir," (",string[count dates]," days, 30 turbines, 6 sites)";
   };
 
-if[count .z.x;.wf.mk first .z.x;exit 0];
+.wf.mk $[count .z.x;first .z.x;"/tmp/windfleet-db"];
+exit 0;

@@ -1229,6 +1229,7 @@ true,0,0,q,".t.eq[(.t.post[`open;(enlist`dir)!enlist .t.tmp,""/nosuch""])[`data;
 true,0,0,q,"(.t.post[`run;`user`query!(""llmu"";""1+1"")])[`error] like ""qsp: no policy is loaded*""",1,,...and nothing runs without a policy
 true,0,0,q,".z.ph[enlist """"] like ""HTTP/1.1 200 OK*""",1,,the page is served from admin/ui/
 true,0,0,q,"{(x like ""HTTP/1.1 200 OK*"")and 0<count x ss ""text/javascript""} .z.ph enlist ""views/map.js""",1,,"...its scripts, as JavaScript"
+true,0,0,q,"{(x like ""HTTP/1.1 200 OK*"")and 0<count x ss ""text/javascript""} .z.ph enlist ""views/terms.js""",1,,"...including the terms view"
 true,0,0,q,".z.ph[enlist ""../init.q""] like ""HTTP/1.1 404*""",1,,...and nothing outside it
 true,0,0,q,"(.t.post[`nosuch;()!()])[`error] like ""unknown call*""",1,,an unknown call
 true,0,0,q,".t.eq[qsp.adminui`stop;""the admin UI has stopped""]",1,,stop

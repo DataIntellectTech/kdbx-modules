@@ -155,6 +155,14 @@ export function renderConfig(host, x) {
   const reset = k => { const r = rowFor(k); if (r) { delLine(doc, r[1]); x.changed(true); paint(); } };
   // the limit a setting had before ∞ made it unlimited, so ∞ again puts it back
   const lastLimit = {};
+  const unlimited = v => v === '0W' || v === '0w';
+  // ∞ flips the setting as the file has it now - typing changes the file before the page redraws,
+  // so the button as drawn may be out of date
+  const toggleLimit = k => {
+    const v = valueOf(k), d = defs[k];
+    if (!unlimited(v)) { if (v !== '') lastLimit[k] = v; return set(k, '0W'); }
+    set(k, lastLimit[k] ?? (unlimited(d.default) ? '1000' : d.default));
+  };
 
   const control = (k, v, d) => {
     const t = d ? d.qtype : 10;
@@ -163,7 +171,7 @@ export function renderConfig(host, x) {
     if (t === -7 || t === -6 || t === -9) {
       const inf = v === '0W' || v === '0w';
       return `<div class="cfg-num"><input class="gc mono num" data-in="${k}" value="${inf ? '' : esc(v)}" placeholder="${inf ? 'no limit' : ''}" inputmode="numeric">
-        <button type="button" class="cfg-inf ${inf ? 'on' : ''}" data-set="${k}" data-v="${inf ? (lastLimit[k] ?? (d.default === '0W' ? '1000' : d.default)) : '0W'}" data-tip="${inf ? 'set a limit' : 'no limit (0W)'}">∞</button></div>`;
+        <button type="button" class="cfg-inf ${inf ? 'on' : ''}" data-inf="${k}" data-tip="${inf ? 'set a limit' : 'no limit (0W)'}">∞</button></div>`;
     }
     if (k === 'agentgroup' || k === 'exportgroup')
       return `<input class="gc" list="dl-groups" data-in="${k}" data-sym="1" value="${esc(v.replace(/^`/, ''))}" placeholder="no one" spellcheck="false">`;
@@ -198,12 +206,8 @@ export function renderConfig(host, x) {
   }
   host.onclick = e => {
     const t = e.target.closest('[data-tog]'); if (t) return set(t.dataset.tog, t.classList.contains('on') ? '0b' : '1b');
-    const s = e.target.closest('[data-set]');
-    if (s) {
-      const k = s.dataset.set, v = valueOf(k);
-      if (s.dataset.v === '0W' && s.classList.contains('cfg-inf') && v !== '0W' && v !== '0w' && v !== '') lastLimit[k] = v;
-      return set(k, s.dataset.v);
-    }
+    const n = e.target.closest('[data-inf]'); if (n) return toggleLimit(n.dataset.inf);
+    const s = e.target.closest('[data-set]'); if (s) return set(s.dataset.set, s.dataset.v);
     const r = e.target.closest('[data-reset]'); if (r) return reset(r.dataset.reset);
     const d = e.target.closest('[data-delrow]'); if (d) { delLine(doc, Number(d.dataset.delrow)); x.changed(true); paint(); }
   };
@@ -219,8 +223,12 @@ export function renderConfig(host, x) {
     it.classList.toggle('changed', d && v !== d.default);
     const h = it.querySelector('.cfg-h');
     if (h && d && (d.qtype === -7 || d.qtype === -6 || d.qtype === -9)) h.textContent = human(v, (SETTINGS[k] || [])[2]);
+    it.querySelector('.cfg-inf')?.classList.toggle('on', unlimited(v));
   };
   host.onchange = e => { if (e.target.closest('[data-in]')) paint(); };
+  // a button pressed while a field has focus keeps it there: leaving the field redraws the page,
+  // which would replace the button between the press and the click, and the click would be lost
+  host.onmousedown = e => { if (e.target.closest('button')) e.preventDefault(); };
   paint();
 }
 

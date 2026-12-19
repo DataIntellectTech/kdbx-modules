@@ -13,6 +13,7 @@ the queries it ran, the last that succeeded, turns, cost, seconds and the model.
 with score.q. A qsp server must be listening on the port: start one with ../server.q.
 """
 import argparse, json, os, subprocess, sys, time
+from pathlib import Path
 
 EVAL = os.path.dirname(os.path.abspath(__file__))
 AGENT = os.path.join(os.path.dirname(EVAL), "claude")
@@ -74,7 +75,7 @@ def ask(q, port, out, use_primer, budget):
     p = subprocess.run(cmd, cwd=os.path.join(EVAL, "agent"), stdin=subprocess.DEVNULL,
                        capture_output=True, text=True, timeout=900)
     secs = time.time() - t0
-    open(os.path.join(out, q["id"] + ".jsonl"), "w").write(p.stdout)
+    Path(os.path.join(out, q["id"] + ".jsonl")).write_text(p.stdout)
     calls, final, model = parse(p.stdout)
     ran = [c for c in calls if c["tool"] == "qsp_query" and not c["error"]]
     rec = {"id": q["id"], "persona": user, "question": q["question"], "model": model, "primer": use_primer,
@@ -83,7 +84,7 @@ def ask(q, port, out, use_primer, budget):
            "tools": [c["tool"] for c in calls], "refused": sum(c["error"] for c in calls),
            "turns": final.get("num_turns"), "cost": final.get("total_cost_usd"), "seconds": round(secs, 1),
            "answer": final.get("result"), "exit": p.returncode, "stderr": p.stderr[-2000:]}
-    json.dump(rec, open(os.path.join(out, q["id"] + ".json"), "w"), indent=1)
+    Path(os.path.join(out, q["id"] + ".json")).write_text(json.dumps(rec, indent=1))
     print(f"{q['id']:5} {len(calls):2} calls  {rec['refused']} refused  ${rec['cost'] or 0:.3f}  {secs:5.0f}s  {model}", flush=True)
 
 
@@ -97,7 +98,7 @@ def main():
     a.add_argument("--budget", default="3")
     o = a.parse_args()
     os.makedirs(o.rundir, exist_ok=True)
-    qs = [q for q in json.load(open(o.questions)) if not o.ids or q["id"] in o.ids]
+    qs = [q for q in json.loads(Path(o.questions).read_text()) if not o.ids or q["id"] in o.ids]
     for q in qs:
         ask(q, o.port, o.rundir, not o.no_primer, o.budget)
 

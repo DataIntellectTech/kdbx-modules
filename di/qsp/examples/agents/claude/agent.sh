@@ -63,7 +63,9 @@ trap cleanup EXIT
 if ! "$QBIN" "$HERE/client.q" -port "$PORT" -call users -q >/dev/null 2>&1; then
   SERVER_LOG="${TMPDIR:-/tmp}/qsp-agent-server-$PORT.log"
   echo "Starting qsp server on port $PORT (log: $SERVER_LOG)..." >&2
-  tail -f /dev/null | "$QBIN" "$HERE/../server.q" -p "$PORT" -q >"$SERVER_LOG" 2>&1 &
+  # hold the server's console input open, feeding it nothing, until this script ends: the feeder
+  # then stops by itself, on any OS, and cleanup stops the server
+  while kill -0 $$ 2>/dev/null; do sleep 1; done | "$QBIN" "$HERE/../server.q" -p "$PORT" -q >"$SERVER_LOG" 2>&1 &
   SERVER_PID=$!
   for _ in {1..40}; do
     if "$QBIN" "$HERE/client.q" -port "$PORT" -call users -q >/dev/null 2>&1; then
@@ -100,16 +102,16 @@ fi
 
 # qsp's MCP server, in q (di/qsp/mcp): bound to the user, or, in demo mode, logged in as the gateway
 MCP="$HERE/../../../mcp/qsp-mcp"
+# js: a value as a JSON string, its backslashes and double quotes escaped, so any path or name
+# makes valid JSON
+js() { local s="${1//\\/\\\\}"; s="${s//\"/\\\"}"; printf '"%s"' "$s"; }
 if [[ "$DEMO" == 1 ]]; then
-  MODE_ARGS="\"-gateway\",\"gateway\",\"-default\",\"$USER_NAME\""
+  MODE_ARGS="$(js -gateway),$(js gateway),$(js -default),$(js "$USER_NAME")"
 else
-  MODE_ARGS="\"-user\",\"$USER_NAME\""
+  MODE_ARGS="$(js -user),$(js "$USER_NAME")"
 fi
 
-MCP_JSON=$(cat <<EOF
-{"mcpServers":{"qsp":{"command":"$MCP","args":["-port","$PORT",$MODE_ARGS],"env":{"QBIN":"$QBIN"}}}}
-EOF
-)
+MCP_JSON="{\"mcpServers\":{\"qsp\":{\"command\":$(js "$MCP"),\"args\":[$(js -port),$(js "$PORT"),$MODE_ARGS],\"env\":{\"QBIN\":$(js "$QBIN")}}}}"
 
 TOOLS="mcp__qsp__qsp_users,mcp__qsp__qsp_describe,mcp__qsp__qsp_rules,mcp__qsp__qsp_primer,mcp__qsp__qsp_validate,mcp__qsp__qsp_explain,mcp__qsp__qsp_estimate,mcp__qsp__qsp_query,mcp__qsp__qsp_history"
 
@@ -126,6 +128,7 @@ else
   "$CLAUDE_BIN" \
     --mcp-config "$MCP_JSON" \
     --strict-mcp-config \
+    --tools "" \
     --allowedTools "$TOOLS" \
     --append-system-prompt "$SYSTEM"
 fi

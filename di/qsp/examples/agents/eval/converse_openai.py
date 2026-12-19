@@ -8,6 +8,7 @@ Each conversation keeps one message history across its turns, bound to the conve
 same qsp tools as run_openai.py. Writes RUNDIR/<id>.json for judge.py.
 """
 import argparse
+from pathlib import Path
 import json
 import os
 import sys
@@ -67,9 +68,10 @@ def run_turn(user, question, messages, port, model, api_key, base_url, max_turns
                     calls.append({"tool": name, "input": args, "error": not ok, "result": out_text[:4000]})
                     next_input.append({"type": "function_call_output", "call_id": fc["id"], "output": out_text})
             else:
+                # the last turn's tool results go with it: a response's calls must all be answered
                 resp = ro.openai_response(
                     api_key, base_url, model, system,
-                    [{"role": "user", "content": "Please provide your final answer now based on the tool results above."}],
+                    next_input + [{"role": "user", "content": "Please provide your final answer now based on the tool results above."}],
                     tools=None, reasoning_effort=reasoning_effort, previous_response_id=prev_id,
                 )
                 prev_id = resp.get("id")
@@ -167,10 +169,10 @@ def main():
 
     effort = o.reasoning_effort if o.reasoning_effort is not None else ro.default_reasoning_effort(o.model)
     os.makedirs(o.rundir, exist_ok=True)
-    instructions = open(ro.INSTRUCTIONS_MD).read()
+    instructions = Path(ro.INSTRUCTIONS_MD).read_text()
     primer_cache = {}
 
-    for conv in json.load(open(o.conversations)):
+    for conv in json.loads(Path(o.conversations).read_text()):
         if o.ids and conv["id"] not in o.ids:
             continue
         out_path = os.path.join(o.rundir, conv["id"] + ".json")

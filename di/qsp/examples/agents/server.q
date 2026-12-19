@@ -7,7 +7,7 @@
 / Run it in the foreground: q exits when its console's input ends
 
 here:{[f] d:$[count i:where f="/";(1+last i)#f;""]; if["/"<>first d;d:system["cd"],"/",d];
-  while[d like "*/./*";d:ssr[d;"/./";"/"]]; :d;} string .z.f;
+  :{ssr[x;"/./";"/"]}/[d];} string .z.f;
 eqdir:here,"../equities/";
 
 if[not @[{get x;1b};`.Q.m.SP;0b];
@@ -41,27 +41,24 @@ appendaudit:{[r]
   rec:`time`user`allowed`decision`query`rewritten`reason!(
     string r`time;r`user;r`allowed;r`decision;r`query;
     $[10h=type r`rewritten;r`rewritten;-3!r`rewritten];r`reason);
-  neg[audith] .j.j[rec],"\n";
+  neg[audith] .j.j rec;
   };
 
-/ log each IPC request after qsp handles it: what the agent asked for and what happened
-origpg:.z.pg;
-shown:0;
-lognew:{[]
-  / print any new rows added to auditlog since the last message
-  n:count auditlog;
-  if[n<=shown;:()];
-  rows:shown _ auditlog;
-  shown::n;
-  {[r]
-    appendaudit r;
-    tag:$[r`allowed;"ALLOWED";upper string r`decision];
-    -1"\n[",string[`second$r`time],"] ",string[r`user],"  ",tag;
-    -1"  sent: ",r`query;
-    if[count r`rewritten;-1"  ran:  ",$[10h=type r`rewritten;r`rewritten;-3!r`rewritten]];
-    if[count r`reason;-1"  why:  ",r`reason];
-    } each rows;
+/ print each decision, and append it to the audit file: qsp hands its audit sink every decision
+/ once, as it is recorded, so none is missed or repeated however auditmax trims auditlog
+showdecision:{[r]
+  appendaudit r;
+  tag:$[r`allowed;"ALLOWED";upper string r`decision];
+  -1"\n[",string[`second$r`time],"] ",string[r`user],"  ",tag;
+  -1"  sent: ",r`query;
+  if[count r`rewritten;-1"  ran:  ",$[10h=type r`rewritten;r`rewritten;-3!r`rewritten]];
+  if[count r`reason;-1"  why:  ",r`reason];
   };
+qsp.auditsink showdecision;
+
+/ log each IPC request as it arrives: what the agent asked for. qsp then decides, and the sink
+/ prints what happened
+origpg:.z.pg;
 
 .z.pg:{[x]
   isapi:$[(type x) in 0 11h;(2<=count x)&(first x)~`.qsp.api;0b];
@@ -70,10 +67,7 @@ lognew:{[]
   if[not isapi;
     qtxt:$[(type x)=10h;x;((type x) in 0 11h)&(3=count x)&(first x) in `.qsp.execas`.qsp.execasx;x 1;-3!x];
     -1"\n[",string[.z.t],"] ",string[.z.u],"  RUN  ",200 sublist qtxt];
-  r:@[{(1b;origpg x)};x;{(0b;x)}];
-  lognew[];
-  if[not r 0;'r 1];
-  :r 1;
+  :origpg x;
   };
 
 -1"";

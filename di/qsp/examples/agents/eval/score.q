@@ -19,8 +19,11 @@
 
 evaldir:{[f] d:$[count i:where f="/";(1+last i)#f;""]; :$["/"=first d;d;system["cd"],"/",d];} string .z.f;
 o:.Q.opt .z.x;
-qfile:{$["/"=first x;x;evaldir,x]} first o`questions;
-rundir:$[`run in key o;{$["/"=first x;x;evaldir,x]} first o`run;""];
+/ -questions and -run are relative to where q was started: made absolute now, as setup.q's \l of the
+/ database changes directory
+fromcwd:{[x] :$["/"=first x;x;system["cd"],"/",x];};
+qfile:fromcwd first o`questions;
+rundir:$[`run in key o;fromcwd first o`run;""];
 / setup.q loads the equities example - or -db and -policy - and qsp, from the example's directory
 here:evaldir,"../../equities/";
 system"l ",here,"setup.q";
@@ -57,8 +60,15 @@ tablehas:{[tol;res;truth] truth:(cols[truth] where not fixed truth)#truth; :all 
 numhas:{[tol;res;v] :any same[tol;;v] each raze rows 5 sublist res;};
 tolof:{[x] t:x`tolerance; :$[10h=type t;$["%"=last t;0.01*"F"$-1_t;"F"$t];(-9h=type t)&not null t;1e-6|t;1e-6];};
 
-truthof:{[x] :astable qsp.run[p;`$x`persona;x`q];};
+/ the truth, or, when the reference query fails, an empty table and why on stderr: -check reports it
+/ as an empty truth, and score leaves the question out
+truthof:{[x]
+  r:@[{(1b;astable qsp.run[p;`$x`persona;x`q])};x;{(0b;x)}];
+  if[not r 0;-2 x[`id],": the reference query fails: ",r 1;:([]v:())];
+  :r 1;
+  };
 judge:{[x;truth;qry]
+  if[0=count truth;:0b];
   r:@[{(1b;astable qsp.run[p;`$x`persona;y])}[x];qry;{(0b;x)}];
   if[not r 0;:0b];
   :$[x[`kind]~"number";numhas[tolof x;r 1;last value first truth];tablehas[tolof x;r 1;truth]];
@@ -79,6 +89,7 @@ score:{[x]
   if[()~key f;:()];
   rec:.j.k raze read0 f;
   truth:truthof x;
+  if[0=count truth;:()];
   qs:rec`queries; qs:qs where 10h=type each qs;
   ok:judge[x;truth] each qs;
   last1:$[10h=type ran:rec`query;judge[x;truth;ran];0b];

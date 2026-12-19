@@ -411,7 +411,12 @@ export function render(el, ctx) {
     if (b.dataset.m === 'table') delete docs[file];
     modes[file] = b.dataset.m; show();
   };
-  $('#revert').onclick = () => { texts[file] = orig(file) || HEAD(file) + '\n'; delete docs[file]; onEdit(true); show(); };
+  $('#revert').onclick = () => {
+    texts[file] = orig(file) || HEAD(file) + '\n'; delete docs[file];
+    // the members board's new, still empty groups are part of the edit being undone
+    if (file === 'members.csv' && state.pendingGroups) state.pendingGroups.length = 0;
+    onEdit(true); show();
+  };
   $('#find').oninput = debounce(e => { find = e.target.value.trim(); if (gridHost) { gridHost.dataset.find = find; renderGrid(gridHost, gridSpec, gridCtx); } }, 120);
   const goto = g => {
     const [f, l] = g.split(':');

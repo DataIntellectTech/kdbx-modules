@@ -240,6 +240,9 @@ export function renderMembers(host, x) {
   let hl = null;
   function paint() {
     const rs = rowsOf(doc);
+    // a new group waits here only until it has a member: then the file has it. Changed in place,
+    // as it is kept for the session (x.state) and this view holds it
+    for (let k = pending.length - 1; k >= 0; k--) if (rs.some(([l]) => l.cells[1] === pending[k])) pending.splice(k, 1);
     const groups = [...new Set([...rs.map(([l]) => l.cells[1]).filter(Boolean), ...pending])];
     const isGroup = n => groups.includes(n) || x.lists.groups.includes(n);
     const people = [...new Set(rs.map(([l]) => l.cells[0]).filter(n => n && !isGroup(n)))].sort();
@@ -291,7 +294,6 @@ export function renderMembers(host, x) {
     const g = inp.dataset.g;
     if (rowsOf(doc).some(([l]) => l.cells[0] === v && l.cells[1] === g)) { inp.value = ''; return; }
     addRow(doc, [v, g]);
-    x.state.pendingGroups = pending.filter(p => p !== g);
     x.changed(true); paint();
     host.querySelector(`.madd[data-g="${CSS.escape(g)}"]`)?.focus();
   };

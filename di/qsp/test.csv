@@ -1211,6 +1211,10 @@ true,0,0,q,".t.eq[count (.t.post[`checkterms;()!()])[`data];0]",1,,checkterms pa
 true,0,0,q,".t.eq[(.t.post[`run;`user`query!(""llmu"";""select from trade"")])[`data;`result;`count];4f]",1,,it runs a query as a user
 true,0,0,q,"(.t.post[`run;`user`query!(""llmu"";""select pnl from trade"")])[`data;`error] like ""qsp: unknown or not-permitted column: pnl""",1,,...through qsp
 true,0,0,q,"(.t.post[`test;(enlist`i)!enlist 0])[`data;`pass]",1,,it runs the policy's tests
+run,0,0,q,".t.dq:{[t] .t.post[`check;(enlist`files)!enlist (enlist`$""defs.q"")!enlist t]}; .t.dqf:{[] ($[count t:getenv`TMPDIR;t;""/tmp""],""/qsp-admin-"",string .z.i),/:("".stubs"";"".out"";"".log"")}",1,,
+true,0,0,q,".t.eq[count (.t.dq ""x:1\n"")[`data];0]",1,,"check: an edited defs.q is checked in a q of its own, and a sound one has no problems"
+true,0,0,q,".t.eq[(.t.dq ""x:1\ny:1+`a\nz:3\n"")`data;flip `file`line`error!(enlist""defs.q"";enlist 2f;enlist""does not load: type"")]",1,,"...and one that does not load is marked on the line that fails"
+true,0,0,q,"all ()~/:key each hsym`$.t.dqf[]",1,,...and the files that q was given and wrote are not kept
 run,0,0,q,"MB:(enlist`$""members.csv"")!enlist ""user,entity\nllmu,llm\njunior,llm\nana,analyst\nalice,desk\nbob,desk\ncarol,call\nnewbie,llm\n""",1,,
 true,0,0,q,"{d:x[`data;`diff];(`newbie in `$d`user)and`gains in `$d`change} .t.post[`preview;(enlist`files)!enlist MB]",1,,"preview: what an edit changes for whom, checked on a copy"
 true,0,0,q,"not any (read0 hsym`$AD,""/members.csv"") like ""newbie*""",1,,...without writing the files

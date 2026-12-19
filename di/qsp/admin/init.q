@@ -414,8 +414,14 @@ childcheck:{[d;old]
   to:$[count @[system;"command -v timeout";()];"timeout -s KILL ",string[checksecs]," ";""];
   c:to,"'",qexe[],"' '",admindir[],"defscheck.q' -mods '",moddir[],"' -dir '",d,"' -stubs '",sf,"' -out '",of,"' </dev/null >'",lf,"' 2>&1; echo $?";
   rc:"J"$first @[system;c;{enlist"1"}];
-  if[not ()~key hsym`$of;r:get hsym`$of;:(r`problems;r`defined;1b)];
-  lg:@[read0;hsym`$lf;{()}];
+  r:$[()~key hsym`$of;childfailed[rc;@[read0;hsym`$lf;{()}]];[o:get hsym`$of;(o`problems;o`defined;1b)]];
+  / the files the check's q was given and wrote are not kept
+  {@[hdel;hsym`$x;::]} each (sf;of;lf);
+  :r;
+  };
+/ the answer for a check whose q wrote nothing: it was killed after checksecs (rc 124 or 137), or
+/ ended as it loaded, its log's last line saying why
+childfailed:{[rc;lg]
   m:$[rc in 124 137;"does not load in ",string[checksecs],"s - it is not loaded here until it does";
     "ends q as it loads",$[count lg;": ",last lg;" (exit code ",string[rc],")"]," - it is not loaded here until it does not"];
   :(([]file:enlist`defs.q;line:enlist 0;error:enlist m);`symbol$();0b);

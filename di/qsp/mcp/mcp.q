@@ -77,10 +77,10 @@ userof:{[a]
 apimsg:{[call;a;args;fmt] :(`.qsp.api;call),$[bound;();enlist userof a],args,$[null fmt;();enlist fmt];};
 
 / a result as data an agent can read whole: what ran, the full row count, the columns and their
-/ types, the first nrows rows, and whether those are all of them
+/ types, the first nrows rows, and whether those are all of them. A table with no rows has them too
 asdata:{[ran;res]
   t:$[99h=type res;$[98h=type key res;0!res;()];98h=type res;res;()];
-  if[count t;
+  if[98h=type t;
     m:0!meta t;
     :`ran`rows`columns`types`data`truncated!(ran;count t;m`c;string m`t;nrows sublist t;nrows<count t)];
   if[(98h=type res)or 99h=type res;:`ran`rows`columns`types`data`truncated!(ran;0;cols res;"";res;0b)];
@@ -147,7 +147,7 @@ addtool[`qsp_query;"Run a q-SQL query as ",who,". Returns JSON: ran (what qsp ac
   queryarg;enlist"query";querytool];
 addtool[`qsp_history;"The last n decisions qsp made on ",who,"'s queries: what was sent, what ran, allowed or not, and why.";
   enlist[`n]!enlist `type`description!("integer";"How many (default 15)");();
-  {[a] ask apimsg[`history;a;enlist $[`n in key a;`long$a`n;15];`json]}];
+  {[a] n:$[`n in key a;a`n;0n]; ask apimsg[`history;a;enlist $[0n~n;15;`long$n];`json]}];
 addtool[`qsp_term;"Run one of the business's terms - a definition from brief's terms - with its parameters, as ",who,". Returns what qsp_query returns.";
   (`term`args)!(`type`description!("string";"The term's name");`type`description!("object";"Its parameters by name, e.g. {\"date\":\"2026.10.08\",\"sym\":\"NVDA\"}"));
   enlist"term";termtool];

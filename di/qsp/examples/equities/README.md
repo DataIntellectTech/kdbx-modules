@@ -81,27 +81,27 @@ alone, so delete both lines before you reuse this policy.
 
 ## Loading it in your own process
 
-`qsp.fromfiles` reads only the CSVs. It never loads q, so load `defs.q`
-yourself first. Load the database before it, since the lookups read
-`accounts` and `traders`:
+`qsp.fromfiles` loads `defs.q` with the CSVs. Load the database first, since
+two of the lookups read `accounts` and `traders`:
 
 ```q
 \l /path/to/qsp-example-db
-\l /path/to/di/qsp/examples/equities/policy/defs.q
 qsp:use`di.qsp
 qsp.serve qsp.fromfiles "/path/to/di/qsp/examples/equities/policy"
 ```
 
-Or copy `defs.q` into the database root: `\l` on a database also loads the
-`.q` files in it. If you do this, treat the copy as a deployment step from
-the reviewed policy directory. Anyone who can write to the database could
-otherwise change what every filter returns.
+Each lookup runs as qsp rewrites the query, and its result goes into what
+runs. `deskof` reads `deskheads`, which `defs.q` holds, so it runs anywhere the
+policy is loaded. `coveredaccounts` and `desktraders` read the database's
+`accounts` and `traders`: in a qsp that holds only the policy they stay calls,
+and run where the data is, which then needs `defs.q` too. Keep a lookup's
+tables in `defs.q`, as `deskheads` is, when the policy is compiled away from the
+data.
 
-CI checks the policy without the data, from `schema.csv`, with the same
-definitions:
+CI checks the policy without the data, from `schema.csv`:
 
 ```sh
-q di/qsp/bin/policy.q -dir di/qsp/examples/equities/policy -init di/qsp/examples/equities/policy/defs.q
+q di/qsp/bin/policy.q -dir di/qsp/examples/equities/policy
 ```
 
 With `-p`, connect as any user in `policy/members.csv`, or log in as

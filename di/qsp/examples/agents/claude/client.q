@@ -31,10 +31,10 @@ h:@[hopen;addr;{-2"cannot connect to ",string[addr]," - start server.q first (",
 
 / a result as data an agent can read whole: what ran, the full row count, the columns and their
 / types, the first n rows, and whether those are all of them. A printout is cut to the console
-/ (\c), loses types, and hides how many rows there were
+/ (\c), loses types, and hides how many rows there were. A table with no rows has its columns too
 asjson:{[ran;res;n]
   t:$[99h=type res;$[98h=type key res;0!res;enlist res];98h=type res;res;()];
-  if[count t;
+  if[98h=type t;
     m:0!meta t;
     :`ran`rows`columns`types`data`truncated!(ran;count t;m`c;string m`t;n sublist t;n<count t)];
   :`ran`rows`columns`types`data`truncated!(ran;count res;();enlist .Q.t abs type res;res;0b);

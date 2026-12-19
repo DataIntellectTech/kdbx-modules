@@ -153,6 +153,8 @@ export function renderConfig(host, x) {
     paint();
   };
   const reset = k => { const r = rowFor(k); if (r) { delLine(doc, r[1]); x.changed(true); paint(); } };
+  // the limit a setting had before ∞ made it unlimited, so ∞ again puts it back
+  const lastLimit = {};
 
   const control = (k, v, d) => {
     const t = d ? d.qtype : 10;
@@ -161,7 +163,7 @@ export function renderConfig(host, x) {
     if (t === -7 || t === -6 || t === -9) {
       const inf = v === '0W' || v === '0w';
       return `<div class="cfg-num"><input class="gc mono num" data-in="${k}" value="${inf ? '' : esc(v)}" placeholder="${inf ? 'no limit' : ''}" inputmode="numeric">
-        <button type="button" class="cfg-inf ${inf ? 'on' : ''}" data-set="${k}" data-v="${inf ? (d.default === '0W' ? '1000' : d.default) : '0W'}" data-tip="${inf ? 'set a limit' : 'no limit (0W)'}">∞</button></div>`;
+        <button type="button" class="cfg-inf ${inf ? 'on' : ''}" data-set="${k}" data-v="${inf ? (lastLimit[k] ?? (d.default === '0W' ? '1000' : d.default)) : '0W'}" data-tip="${inf ? 'set a limit' : 'no limit (0W)'}">∞</button></div>`;
     }
     if (k === 'agentgroup' || k === 'exportgroup')
       return `<input class="gc" list="dl-groups" data-in="${k}" data-sym="1" value="${esc(v.replace(/^`/, ''))}" placeholder="no one" spellcheck="false">`;
@@ -196,7 +198,12 @@ export function renderConfig(host, x) {
   }
   host.onclick = e => {
     const t = e.target.closest('[data-tog]'); if (t) return set(t.dataset.tog, t.classList.contains('on') ? '0b' : '1b');
-    const s = e.target.closest('[data-set]'); if (s) return set(s.dataset.set, s.dataset.v);
+    const s = e.target.closest('[data-set]');
+    if (s) {
+      const k = s.dataset.set, v = valueOf(k);
+      if (s.dataset.v === '0W' && s.classList.contains('cfg-inf') && v !== '0W' && v !== '0w' && v !== '') lastLimit[k] = v;
+      return set(k, s.dataset.v);
+    }
     const r = e.target.closest('[data-reset]'); if (r) return reset(r.dataset.reset);
     const d = e.target.closest('[data-delrow]'); if (d) { delLine(doc, Number(d.dataset.delrow)); x.changed(true); paint(); }
   };

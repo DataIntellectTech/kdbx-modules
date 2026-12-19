@@ -18,7 +18,7 @@ def main():
     runs = sys.argv[1]
     out = []
     for arm in ARMS:
-        recs = [json.loads(l) for l in Path(os.path.join(runs, arm, "results.jsonl")).read_text().splitlines()]
+        recs = [json.loads(l) for l in Path(os.path.join(runs, arm, "results.jsonl")).read_text().splitlines() if l.strip()]
         last = recs[-1]["level_id"]
         turns = sorted((r for r in recs if r["level_id"] == last), key=lambda r: r["turn"])
         # the user it was asked as, from its report: "User llmu3, run ..."

@@ -38,7 +38,14 @@ enforces the policy. Each is general, and an existing client sees no difference.
   answers; a preview puts back what it replaced. `qsp.adminui`'s `editq` allows it: on for
   `` `local ``, off for `` `public `` unless asked for.
 - **`bin/test.q` runs every suite**, each in its own process: di.qsp, and cache, locate and estate,
-  which keep their own `test.csv`.
+  which keep their own `test.csv`. It exits 1 when one fails: it read each suite's exit code from
+  `system`, which does not signal when a q exits 1, so a failing suite was reported as passing.
+- **Decisions on secondary threads.** `run`, `runx`, `compile`, `finalize` and `runr` inside
+  `peach` were refused, every one, with `'noupdate`, as recording the decision writes a global and
+  q refuses that off the main thread. A refusal lost its own reason the same way. Off the main
+  thread a decision now goes to the `auditsink` and not into `audit[]`, a receipt is returned and
+  not stored, and `maxqueries` is checked against the main thread's count without adding to it.
+  The decision is the same as on the main thread. `test/threads.q` runs these with `-s 2`.
 - **`xrank` is permitted** (**behaviour**), and pure: quantile buckets, `4 xrank x` by a group.
   Without it an agent wrote `4&floor 4*rank x`, which puts all but one value in bucket 4. The
   primer shows the technique.

@@ -12,7 +12,9 @@ suites:`di.qsp`di.qsp.cache`di.qsp.locate`di.qsp.estate;
 o:.Q.opt .z.x;
 
 if[not `suite in key o;
-  r:{[s] -1"\n=== ",string s; 0=@[{system x;0};"q ",here,"test.q -suite ",string[s]," -q";{1}]} each suites;
+  / a q that exits 1 is not an error to system, so each suite's exit code is asked for, and its
+  / output, from the subshell, goes to the console
+  r:{[s] -1"\n=== ",string s; :(enlist"0")~last system"(q ",here,"test.q -suite ",string[s]," -q); echo $?";} each suites;
   -1"\nsuites passed: ",string[sum r],"  failed: ",", " sv string suites where not r;
   exit `long$not all r];
 

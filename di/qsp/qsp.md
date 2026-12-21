@@ -642,7 +642,7 @@ not quietly open a policy up.
 | `maxrows` | `0W` | max result rows (checked after evaluation): a table's rows, a list's items, the longest column of a dictionary |
 | `requirepartition` | `0b` | refuse a query that would scan every partition: one whose leading constraint, as rewritten, does not bound the partition column with `=`, `in` or `within`. A one-sided range (`date>d`, or an embargo's `date<cutoff`) is not enough. **Turn this on for anything an LLM talks to.** |
 | `maxpartitions` | `0W` | refuse a query that would read more partitions than this. The leading constraint is evaluated against `.Q.pv` before the query runs, so `date within 0001.01.01 9999.12.31`, which satisfies `requirepartition`, is caught here. Ignored where no partitioned database is loaded |
-| `maxqueries` | `0W` | most queries one user may run in a minute through `run`, or none past it: an agent retries and loops, and q runs one query at a time. `validate`, `estimate` and `describe` run nothing and do not count - except `estimate` on a planner, which compiles the query and so counts |
+| `maxqueries` | `0W` | most queries one user may run in a minute through `run`, or none past it: an agent retries and loops, and q runs one query at a time. `validate`, `estimate` and `describe` run nothing and do not count - except `estimate` on a planner, which compiles the query and so counts. A query on a secondary thread is checked against the count and not added to it |
 | `precheck` | `0b` | estimate each query before `run` evaluates it (`qsp.estimate`), and refuse one whose result cannot fit `maxrows` or `maxsize`, or one that reads more than `largeread` rows - before the work, rather than after it. It costs a count of each read's rows |
 | `largeread` | `20000000` | the most rows one read may take before `estimate` warns that it may run past the timeout and `precheck` refuses it. q checks its timeout between operations, so a single large join (an `aj` over a week of quotes) runs on past `-T`, holding the process |
 | `audit` | `1b` | record every decision |
@@ -861,6 +861,8 @@ most `receiptcells` cells, up to `receiptmax` receipts. The audit log records
 the receipt's id and the result's hash. A stored receipt is returned to the
 user it ran as and the gateway that asked, and to no one else: anyone else is
 told there is no receipt they may read, so its existence isn't disclosed.
+A receipt issued on a secondary thread is returned and not stored, as q
+refuses a write to a global there.
 
 HMAC-SHA1 is written in q over q's own SHA-1 (`-33!`), and checked against RFC
 2202's test vectors. HMAC's security doesn't rest on SHA-1's collision
@@ -1169,6 +1171,12 @@ Each row also has the refusal's `code` (see [Refusals as data](#refusals-as-data
 
 The log is kept only while the policy's `audit` setting is on, and is trimmed
 to its newest `auditmax` rows.
+
+**Secondary threads.** A decision made on a secondary thread, by `run` inside
+`peach` say, is not added to the log: q refuses a write to a global there. It
+is handed to the `auditsink`, as every decision is, so set one where decisions
+are made on threads and their record matters. The decision itself is the same
+as on the main thread.
 
 ```q
 select from qsp.audit[] where decision=`denied

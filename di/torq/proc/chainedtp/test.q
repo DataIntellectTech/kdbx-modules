@@ -4,8 +4,8 @@ logrows:([]lvl:`symbol$();ctx:`symbol$();msg:())
 mocklog:`info`warn`error!({[c;m]`logrows upsert(`info;c;m)};{[c;m]`logrows upsert(`warn;c;m)};{[c;m]`logrows upsert(`error;c;m)})
 timercalls:([]id:`symbol$();period:`timespan$();mode:`long$())
 mocktimer:enlist[`addjob]!enlist {[id;func;params;period;mode;opts] `timercalls upsert (id;period;`long$mode);}
-handlercalls:([]event:`symbol$();name:`symbol$())
-mockhandlers:`register`remove`list!({[ev;ph;nm;pri;fn]`handlercalls upsert(ev;nm)};{[ev;ph;nm]};{[ev]})
+handlercalls:([]event:`symbol$();name:`symbol$();fn:())
+mockhandlers:`register`remove`list!({[ev;ph;nm;pri;fn]`handlercalls upsert(ev;nm;fn)};{[ev;ph;nm]};{[ev]})
 errlogged:{[s] any (exec msg from logrows where lvl=`error) like "*",s,"*"}
 
 FIXDIR:"/tmp/dictptest"
@@ -48,3 +48,13 @@ deps:{[] `log`timer`handlers!(mocklog;mocktimer;mockhandlers)}
 rows:{[n] ([]time:n#.z.p;sym:n#`a`b;price:`float$til n)}
 
 teardownfixture:{[] {@[{(neg x)"exit 0";(neg x)[]};x;()]} each (.m.di.0torq.0proc.0chainedtp.tph;dh;sh); system "sleep 0.3"; system "rm -rf ",FIXDIR;}
+
+/ init in a child process against the upstream peer, run its tickerplant-loss observer and check it got there and the handler exited 1 (9: it did not exit)
+tplossexit:{[]
+  f:FIXDIR,"/child.q";
+  (`$":",f) 0: ("ctp:use`di.torq.proc.chainedtp;";"system \"l di/torq/proc/chainedtp/test.q\";";"initservers[];";"ctp.init[cfg[];deps[]];";
+    "-1 \"callinghandler\";";"@[last exec fn from handlercalls where event=`.z.pc,name=`chainedtp;.m.di.0torq.0proc.0chainedtp.tph;{exit 2}];";"exit 9;");
+  (`$":",FIXDIR,"/child.sh") 0: enlist "timeout 30 ",QBIN," ",f," -q </dev/null 2>/dev/null; echo $?";
+  r:system "sh ",FIXDIR,"/child.sh";
+  (any r~\:"callinghandler")&(enlist"1")~last r
+  }

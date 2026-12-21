@@ -370,7 +370,7 @@ The fix is fail-closed:
   `fbyarg`, `wjagg`) that refuses a symbol atom as the value is produced.
   Column-name positions are exempt (`` `sym xasc t ``, `` `a`b#t ``, `aj`'s
   column list). `$` allows only a type name on its left. `x?y` with two
-  arguments becomes `fns.findsafe`.
+  arguments becomes `findsafe` (now in `core/swaps.q`).
 - The function operand of `each`/`over`/`scan`/`prior`/`peach`/`fby`/`wj` and
   the iterators must be pure. That closes `` cols each `t ``, `'[cols;first]`
   and `(cols')`.

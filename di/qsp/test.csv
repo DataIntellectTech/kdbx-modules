@@ -542,6 +542,28 @@ true,0,0,q,".t.eq[(last exec m from u""select from seen where h=`pg"")[1;1];qsp.
 run,0,0,q,"(neg u)""select from trade"";u""1""",1,,
 true,0,0,q,".t.eq[last exec m from u""select from seen where h=`ps"";(eval;qsp.compile[PS;`llmu;""select from trade""]`expr)]",1,,"...and so does a .z.ps: async messages are policed exactly as sync ones"
 true,0,0,q,".t.eq[last exec m from g qsp.gatewaywrap[""select from seen where h=`pg"";`llmu];(eval;qsp.compile[PS;`llmu;""select from seen where h=`pg""]`expr)]",1,,...and a gateway's query runs through it as the user it names
+comment,0,0,q,,1,,the MCP server: JSON-RPC on stdin and stdout
+run,0,0,q,".t.mcpin:""/tmp/qspmcp"",string[.z.i],"".in""; .t.mcpout:""/tmp/qspmcp"",string[.z.i],"".out""",1,,
+run,0,0,q,".t.mcpmsg:{[m] .j.j m,enlist[`jsonrpc]!enlist""2.0""}; .t.mcpcall:{[id;n;a] .t.mcpmsg `id`method`params!(id;""tools/call"";`name`arguments!(n;a))}",1,,
+run,0,0,q,"(hsym`$.t.mcpin) 0: (.t.mcpmsg `id`method`params!(1;""initialize"";enlist[`protocolVersion]!enlist""2025-03-26"");.t.mcpmsg `method`params!(""notifications/initialized"";()!());.t.mcpmsg `id`method!(2;""tools/list"");.t.mcpcall[3;""qsp_query"";enlist[`query]!enlist""select from trade""];.t.mcpcall[4;""qsp_query"";enlist[`query]!enlist""select pnl from trade""];.t.mcpcall[5;""qsp_query"";`query`user!(""select from trade"";""ana"")];.t.mcpmsg `id`method!(6;""nosuch"");.j.j (`jsonrpc`id`method!(""2.0"";7;""ping"");`jsonrpc`method!(""2.0"";""notifications/x"");`jsonrpc`id`method!(""2.0"";8;""tools/list""));""[1,2,3]"";""[]"";.t.mcpmsg `id`method`params!(9;""tools/call"";1 2);.t.mcpcall[10;""qsp_query"";enlist[`query]!enlist""select from trade where sym=`nosuch""];.t.mcpcall[11;""qsp_history"";enlist[`n]!enlist 0n])",1,,
+run,0,0,q,".t.mcprc:system""(q "",.t.mod,""mcp/mcp.q -q -port "",string[.t.port],"" -user llmu < "",.t.mcpin,"" > "",.t.mcpout,"" 2>/dev/null); echo $?""",1,,
+run,0,0,q,.t.mcpr:.j.k each read0 hsym`$.t.mcpout,1,,
+true,0,0,q,".t.eq[first .t.mcprc;enlist ""0""]",1,,the server exits cleanly when its input ends
+true,0,0,q,".t.eq[count .t.mcpr;12]",1,,"one reply per request, none for a notification"
+true,0,0,q,".t.eq[.t.mcpr[0;`result;`protocolVersion];""2025-03-26""]",1,,it agrees the protocol version the client asks for
+true,0,0,q,"""qsp_query"" in .t.mcpr[1;`result;`tools;;`name]",1,,it lists its tools
+true,0,0,q,"not ""qsp_users"" in .t.mcpr[1;`result;`tools;;`name]",1,,"...bound to a user, none to list the users"
+true,0,0,q,".t.eq[(.j.k .t.mcpr[2;`result;`content;0;`text])`ran;qsp.explain[P;`llmu;""select from trade""]]",1,,a query's reply says what qsp ran
+true,0,0,q,".t.eq[.t.mcpr[3;`result]`isError`content;(1b;enlist `type`text!(""text"";""qsp: unknown or not-permitted column: pnl""))]",1,,a refusal is a tool error with qsp's message
+true,0,0,q,".t.mcpr[4;`result;`isError]",1,,a bound server cannot act as another user
+true,0,0,q,".t.eq[.t.mcpr[5;`error;`code];-32601f]",1,,an unknown method is a JSON-RPC error
+true,0,0,q,".t.eq[(.t.mcpr 6)`id;7 8f]",1,,"a batch is answered with one array of its replies, none for its notification"
+true,0,0,q,".t.eq[((.t.mcpr 7)`error)`code;3#-32600f]",1,,"...a batch of things that are not requests, with an invalid request for each"
+true,0,0,q,".t.eq[.t.mcpr[8;`error;`code];-32600f]",1,,...and an empty batch is an invalid request
+true,0,0,q,".t.eq[.t.mcpr[9;`id];9f]",1,,"a request whose params are not an object still gets an answer, with its id"
+true,0,0,q,".t.eq[{x`rows`columns`types} .j.k .t.mcpr[10;`result;`content;0;`text];{(0f;string cols x;string exec t from meta x)} qsp.run[P;`llmu;""select from trade where sym=`nosuch""]]",1,,"a query that matches no rows still says its columns and their types"
+true,0,0,q,".t.eq[.t.mcpr[11;`result;`isError];0b]",1,,"history with a null n gives the default number of decisions, not an error"
+run,0,0,q,"hdel each hsym`$(.t.mcpin;.t.mcpout)",1,,
 comment,0,0,q,,1,,async requests: a reply with the request's id
 run,0,0,q,".t.rep:()!();.qsp.reply:{[id;a] .t.rep[id]:a}",1,,
 run,0,0,q,"neg[u] (`.qsp.async;1;""select from trade""); u""1""",1,,

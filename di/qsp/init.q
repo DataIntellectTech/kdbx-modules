@@ -91,6 +91,14 @@ nullctx:`session`turn`question`model`client`original`fixes!(0Ng;0N;"";`;`;"";`sy
 / wants a receipt, and the receipt issued
 noextra:`gateway`ctx`wantreceipt`receipt`resulthash!(`;nullctx;0b;0Ng;"");
 
+/ -b, which q consumed from the command line: it refuses a global write while a client's message is
+/ handled, with the same 'noupdate a secondary thread gets
+blocked:(any .z.X~\:"-b")and not any .z.x~\:"-b";
+/ f[x], a write to this module's state, as 1b; or 0b where q refuses it because this is a secondary
+/ thread ('noupdate: and the name). Any other failure is signalled as it was, and so is 'noupdate
+/ under -b: there a decision could not be recorded on any thread, and is never made unrecorded
+mainwrite:{[f;x] :@[{[f;x] f x; :1b;}[f];x;{[e] if[blocked or not e like "noupdate: *";'e]; :0b;}];};
+
 record:{[p;u;q;rw;d;m;x]
   / add a decision to the audit log, keeping at most auditmax rows, and hand it to the sink
   if[not p[`config;`audit];:()];
@@ -101,12 +109,14 @@ record:{[p;u;q;rw;d;m;x]
     session:enlist c`session;turn:enlist c`turn;question:enlist c`question;model:enlist c`model;
     client:enlist c`client;original:enlist c`original;fixes:enlist c`fixes;
     receipt:enlist x`receipt;resulthash:enlist x`resulthash);
-  logname upsert r;
-  / trimmed in batches: cut back to auditmax once it is a tenth (at least 100 rows) over, so a full
-  / log is not copied on every decision. audit[] shows the newest auditmax
-  m:p[`config;`auditmax];
-  if[(m+100|m div 10)<count get logname;logname set neg[m] sublist get logname];
-  .z.m.shown:m;
+  / q refuses a global write off the main thread (a decision made inside peach): there the log is
+  / left as it is, and the decision goes to the sink alone
+  if[mainwrite[upsert[logname];r];
+    / trimmed in batches: cut back to auditmax once it is a tenth (at least 100 rows) over, so a
+    / full log is not copied on every decision. audit[] shows the newest auditmax
+    m:p[`config;`auditmax];
+    if[(m+100|m div 10)<count get logname;logname set neg[m] sublist get logname];
+    .z.m.shown:m];
   / the sink keeps what auditmax trims, outside this process. One that fails is not the query's
   / failure: it is said on stderr, and the decision stands
   if[not (::)~sink;@[sink;first r;{-2"qsp: the audit sink failed: ",x}]];
@@ -361,7 +371,9 @@ ratecheck:{[p;u]
   if[n<=count t;
     :"rate limit: ",string[count t]," queries in the last minute, the most maxqueries allows - wait ",
       string[1|ceiling (`long$(first t)+0D00:01-.z.p)%1e9],"s"];
-  .z.m.recent[u]:t,.z.p;
+  / off the main thread the cap is checked against what the main thread recorded, and this query
+  / is not added to it
+  mainwrite[{.z.m.recent[x 0]:x 1};(u;t,.z.p)];
   :"";
   };
 
@@ -556,7 +568,9 @@ receiptfor:{[p;u;q;rw;v;x]
     readable[p;rw];filtertext[p;u;rw];partitionsread[p;rw];rows v;$[98h=type v;cols v;99h=type v;cols 0!v;`symbol$()];
     resulthash v);
   r:rcpt.issue d;
-  rcpt.keep[p`config;r;v];
+  / kept, for a later fetch, by the main thread only: off it the receipt is issued and returned,
+  / and not stored
+  mainwrite[rcpt.keep[p`config;r];v];
   :r;
   };
 

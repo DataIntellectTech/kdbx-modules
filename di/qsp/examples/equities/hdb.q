@@ -63,6 +63,9 @@ rulecheck each qsp.api.rules[p;`q];
 -1"  ",string[count qsp.api.rules[p;`q]]," rules, every example as it says";
 -1"  for llm1, describe as JSON starts: ",80#qsp.api.describe[p;`llm1;`json];
 
+/ the primer an LLM agent is given is written on a made-up schema, so that it names nothing in a
+/ real database: examples/primer/check.q builds that schema and checks every example in it runs
+
 -1"\n== what actually runs (qsp.explain): sales_na's query, with the row filter and the columns pinned\n";
 -1 qsp.explain[p;`sales_na;"select notional:sum notional by account from trades where date=",D];
 

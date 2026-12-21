@@ -1176,7 +1176,10 @@ to its newest `auditmax` rows.
 `peach` say, is not added to the log: q refuses a write to a global there. It
 is handed to the `auditsink`, as every decision is, so set one where decisions
 are made on threads and their record matters. The decision itself is the same
-as on the main thread.
+as on the main thread. Under `-b`, which refuses a global write while a
+client's message is handled, a decision can't be recorded on any thread, so
+it is refused with q's `'noupdate` rather than made unrecorded. Serve without
+`-b`: qsp refuses every write a query makes itself.
 
 ```q
 select from qsp.audit[] where decision=`denied

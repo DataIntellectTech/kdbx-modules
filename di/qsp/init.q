@@ -91,9 +91,13 @@ nullctx:`session`turn`question`model`client`original`fixes!(0Ng;0N;"";`;`;"";`sy
 / wants a receipt, and the receipt issued
 noextra:`gateway`ctx`wantreceipt`receipt`resulthash!(`;nullctx;0b;0Ng;"");
 
+/ -b, which q consumed from the command line: it refuses a global write while a client's message is
+/ handled, with the same 'noupdate a secondary thread gets
+blocked:(any .z.X~\:"-b")and not any .z.x~\:"-b";
 / f[x], a write to this module's state, as 1b; or 0b where q refuses it because this is a secondary
-/ thread ('noupdate). Any other failure is signalled as it was
-mainwrite:{[f;x] :@[{[f;x] f x; :1b;}[f];x;{[e] if[not e like "noupdate*";'e]; :0b;}];};
+/ thread ('noupdate: and the name). Any other failure is signalled as it was, and so is 'noupdate
+/ under -b: there a decision could not be recorded on any thread, and is never made unrecorded
+mainwrite:{[f;x] :@[{[f;x] f x; :1b;}[f];x;{[e] if[blocked or not e like "noupdate: *";'e]; :0b;}];};
 
 record:{[p;u;q;rw;d;m;x]
   / add a decision to the audit log, keeping at most auditmax rows, and hand it to the sink

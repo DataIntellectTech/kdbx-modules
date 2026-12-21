@@ -45,7 +45,9 @@ enforces the policy. Each is general, and an existing client sees no difference.
   q refuses that off the main thread. A refusal lost its own reason the same way. Off the main
   thread a decision now goes to the `auditsink` and not into `audit[]`, a receipt is returned and
   not stored, and `maxqueries` is checked against the main thread's count without adding to it.
-  The decision is the same as on the main thread. `test/threads.q` runs these with `-s 2`.
+  The decision is the same as on the main thread. `test/threads.q` runs these with `-s 2`. Under
+  `-b`, whose `'noupdate` is the same error, a decision still cannot be recorded, and is still
+  refused rather than made unrecorded.
 - **`xrank` is permitted** (**behaviour**), and pure: quantile buckets, `4 xrank x` by a group.
   Without it an agent wrote `4&floor 4*rank x`, which puts all but one value in bucket 4. The
   primer shows the technique.

@@ -1385,5 +1385,11 @@ true,0,0,q,".t.eq[.t.th`compilefinalize;""ok""]",1,,...and compile and finalize 
 true,0,0,q,".t.eq[.t.th`runr;""ok""]",1,,"...as runr does: issued and returned, and not kept, as the main thread alone keeps receipts"
 true,0,0,q,".t.eq[.t.th`audit;""ok""]",1,,"a thread's decisions are handed to the auditsink, and kept out of audit[]"
 true,0,0,q,".t.eq[.t.th`maxqueries;""ok""]",1,,"maxqueries on a thread: checked against what the main thread recorded, adding nothing to it"
+comment,0,0,q,,1,,"-b refuses a global write while a client's message is handled, with the 'noupdate a thread gets: there a decision cannot be recorded on any thread, so it is refused, never made unrecorded"
+run,0,0,q,".t.bport:.t.port+1;system""(sleep 120 | q "",.t.mod,""test/server.q -p "",string[.t.bport],"" -b -q) >/dev/null 2>&1 &""",1,,
+run,0,0,q,".t.bh:{[p] o:.t.port; .t.port::p; h:.t.open`llmu; .t.port::o; :h;} .t.bport",1,,
+true,0,0,q,not null .t.bh,1,,the server with -b came up
+true,0,0,q,".t.err[(.t.bh;""select pnl from trade"");""noupdate: *decisions""]",1,,"a refusal there could not be recorded, and says so rather than answering unrecorded"
+run,0,0,q,hclose .t.bh,1,,
 run,0,0,q,"system""rm -rf "",.t.tmp",1,,
 run,0,0,q,"system""rm -rf /tmp/qspsuite"",string .z.i",1,,

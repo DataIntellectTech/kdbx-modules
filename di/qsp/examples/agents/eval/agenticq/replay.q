@@ -10,8 +10,13 @@ astable:{[r] :$[99h=type r;$[98h=type key r;0!r;enlist r];98h=type r;r;([]v:enli
 / minutes, seconds and times as timespans: surveillance's replay reads rows through pandas, which
 / makes each a duration, and its scorer matches a duration against the truth's timespan
 spans:{[t] c:cols[t] where (abs type each value flip t) in 17 18 19h; :$[count c;![t;();0b;c!{(`timespan$;x)} each c];t];};
+/ an infinity is not JSON: q writes 0w as a bare inf, which no reader parses, and ONE such value
+/ voids the whole file rather than the one row - the usual source is min or max over a column that
+/ is entirely null. Null them: a figure that is infinite is not one the scorer could match anyway.
+nullinf:{@[x;where 0w=abs x;:;0n]};
+finite:{[t] c:cols[t] where (abs type each value flip t) in 8 9h; :$[count c;![t;();0b;c!{(nullinf;x)} each c];t];};
 one:{[x]
-  r:@[{(1b;spans astable qsp.run[p;`$x`persona;x`q])};x;{(0b;x)}];
+  r:@[{(1b;finite spans astable qsp.run[p;`$x`persona;x`q])};x;{(0b;x)}];
   :$[r 0;x,enlist[`rows]!enlist r 1;x,enlist[`error]!enlist r 1];
   };
 (hsym`$first o`out) 0: enlist .j.j one each qs;

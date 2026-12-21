@@ -44,6 +44,7 @@ P:qsp.member[P;`carol;`call];
 P:qsp.gateway[P;`gateway];
 
 A12:select from trade where account in `A1`A2;
+
 LLMC:`date`sym`account`size`price;
 
 / ------------------------------------------------------------------ assertions

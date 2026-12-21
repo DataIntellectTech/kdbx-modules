@@ -49,11 +49,12 @@ rows:{[n] ([]time:n#.z.p;sym:n#`a`b;price:`float$til n)}
 
 teardownfixture:{[] {@[{(neg x)"exit 0";(neg x)[]};x;()]} each (.m.di.0torq.0proc.0chainedtp.tph;dh;sh); system "sleep 0.3"; system "rm -rf ",FIXDIR;}
 
-/ init in a child process against the upstream peer, run its tickerplant-loss observer and check the exit code (9: it did not exit)
+/ init in a child process against the upstream peer, run its tickerplant-loss observer and check it got there and exited 1 (9: it did not exit)
 tplossexit:{[]
   f:FIXDIR,"/child.q";
   (`$":",f) 0: ("ctp:use`di.torq.proc.chainedtp;";"system \"l di/torq/proc/chainedtp/test.q\";";"initservers[];";"ctp.init[cfg[];deps[]];";
-    "(last exec fn from handlercalls where event=`.z.pc,name=`chainedtp) .m.di.0torq.0proc.0chainedtp.tph;";"exit 9;");
-  (`$":",FIXDIR,"/child.sh") 0: enlist QBIN," ",f," -q </dev/null >/dev/null 2>&1; echo $?";
-  (enlist"1")~last system "sh ",FIXDIR,"/child.sh"
+    "-1 \"callinghandler\";";"(last exec fn from handlercalls where event=`.z.pc,name=`chainedtp) .m.di.0torq.0proc.0chainedtp.tph;";"exit 9;");
+  (`$":",FIXDIR,"/child.sh") 0: enlist "timeout 30 ",QBIN," ",f," -q </dev/null 2>/dev/null; echo $?";
+  r:system "sh ",FIXDIR,"/child.sh";
+  (any r~\:"callinghandler")&(enlist"1")~last r
   }

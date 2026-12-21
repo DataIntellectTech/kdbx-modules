@@ -233,13 +233,14 @@ tplossnoreplay:{[]
   0=count select from hcalls where ev=`.z.pc,nm=`wdb
   };
 
-/ run the observer in a child process and check its exit code (9: it did not exit)
+/ run the observer in a child process and check it reached the handler and exited 1 (9: it did not exit)
 tplossexit:{[]
   f:BASE,"/child.q";
   (hsym `$f) 0: ("wdb:use`di.torq.proc.wdb;";"system \"l di/torq/proc/wdb/test.q\";";"BASE:\"",BASE,"/child\";";"TPPORT:25964;";
-    "setup[];";"tplossobserver[];";"stoptp[];";"(last exec fn from hcalls where ev=`.z.pc,nm=`wdb) mv`tph;";"exit 9;");
-  (hsym `$BASE,"/child.sh") 0: enlist (first .z.X)," ",f," -q </dev/null >/dev/null 2>&1; echo $?";
-  (enlist"1")~last system "sh ",BASE,"/child.sh"
+    "setup[];";"tplossobserver[];";"stoptp[];";"-1 \"callinghandler\";";"(last exec fn from hcalls where ev=`.z.pc,nm=`wdb) mv`tph;";"exit 9;");
+  (hsym `$BASE,"/child.sh") 0: enlist "timeout 30 ",(first .z.X)," ",f," -q </dev/null 2>/dev/null; echo $?";
+  r:system "sh ",BASE,"/child.sh";
+  (any r~\:"callinghandler")&(enlist"1")~last r
   };
 
 / the flush job reschedules from the end of the previous run (di.timer mode 3)

@@ -188,11 +188,12 @@ tplossobserver:{[]
   r
   };
 
-/ run the observer in a child process and check its exit code (9: it did not exit)
+/ run the observer in a child process and check it reached the handler and exited 1 (9: it did not exit)
 tplossexit:{[]
   f:BASE,"/child.q";
   (hsym `$f) 0: ("rdb:use`di.torq.proc.rdb;";"system \"l di/torq/proc/rdb/test.q\";";"BASE:\"",BASE,"\";";"TPPORT:25964;";
-    "tplossobserver[];";"(last exec fn from hcalls where ev=`.z.pc,nm=`rdb) .m.di.0torq.0proc.0rdb.tph;";"exit 9;");
-  (hsym `$BASE,"/child.sh") 0: enlist (first .z.X)," ",f," -q </dev/null >/dev/null 2>&1; echo $?";
-  (enlist"1")~last system "sh ",BASE,"/child.sh"
+    "tplossobserver[];";"-1 \"callinghandler\";";"(last exec fn from hcalls where ev=`.z.pc,nm=`rdb) .m.di.0torq.0proc.0rdb.tph;";"exit 9;");
+  (hsym `$BASE,"/child.sh") 0: enlist "timeout 30 ",(first .z.X)," ",f," -q </dev/null 2>/dev/null; echo $?";
+  r:system "sh ",BASE,"/child.sh";
+  (any r~\:"callinghandler")&(enlist"1")~last r
   };

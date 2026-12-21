@@ -13,7 +13,7 @@ spans:{[t] c:cols[t] where (abs type each value flip t) in 17 18 19h; :$[count c
 / an infinity is not JSON: q writes 0w as a bare inf, which no reader parses, and ONE such value
 / voids the whole file rather than the one row - the usual source is min or max over a column that
 / is entirely null. Null them: a figure that is infinite is not one the scorer could match anyway.
-nullinf:{@[x;where 0w=abs x;:;0n]};
+nullinf:{@[x;where 0w=abs x;:;first 0#x]};   / 0#x gives the null of x's OWN type: 0n in a real column is a 'type error
 finite:{[t] c:cols[t] where (abs type each value flip t) in 8 9h; :$[count c;![t;();0b;c!{(nullinf;x)} each c];t];};
 one:{[x]
   r:@[{(1b;finite spans astable qsp.run[p;`$x`persona;x`q])};x;{(0b;x)}];

@@ -14,4 +14,4 @@ tickerclock:{[] n:@[get;`.ticker.now;0Np]; :$[null n;.z.P;n];};
 / the table coverage
 coverage:([]user:`trader1`trader1`trader2;clientId:`C1`C2`C3);
 clientsof:{[u] :exec clientId from coverage where user=u;};
-ordersof:{[cids] :exec distinct orderId from select orderId from orders where clientId in cids;}
+ordersof:{[cids] :exec distinct orderId from select orderId from orders where clientId in cids;};

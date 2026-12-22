@@ -185,4 +185,12 @@ true,0,0,q,"1=count st.tocsv st.comparestate[`cp5;`cp5loaded]",1,,tocsv handles 
 comment,0,0,q,,1,,config validation
 fail,0,0,q,st.configure enlist[`nosuch]!enlist 1,1,,configure rejects unknown keys
 fail,0,0,q,st.configure 1 2 3,1,,configure rejects non-dicts
+fail,0,0,q,st.configure enlist[`maxhistory]!enlist 0,1,,configure rejects a zero changelog limit
+fail,0,0,q,st.configure enlist[`maxstates]!enlist -1,1,,configure rejects a negative state limit
+fail,0,0,q,st.configure enlist[`aroundmode]!enlist`nosuch,1,,configure rejects an unknown around mode
+run,0,0,q,st.configure`maxstates`maxhistory!(0N;10000),1,,
+run,0,0,q,.tst.ar:([]a:til 3);st.configure enlist[`aroundmode]!enlist`hybrid;wh:st.around[{[x] `.tst.ar insert x};enlist 3],1,,
+true,0,0,q,"(enlist`.tst.ar)~exec name from wh`changes",1,,around in hybrid mode reports the change
+true,0,0,q,`hybrid=st.config[]`aroundmode,1,,
+run,0,0,q,st.configure enlist[`aroundmode]!enlist`full,1,,
 after,0,0,q,"hdel fsf;hdel sf2;delete tstv,r,l,s0,sw,snk,ta,vhits,vsrc,vv,vdef,ve,w,we,fs,fsf,sf2,hs1,hr,dd,fnr,c1,c2,c3,c4,c5,hh,audcb,sx,ab from `.;delete x,y,z,w,f,g,nullkey,partial,small,big,fn,hist,ipcvar,ipcerr,fq,dbl from `.tst",1,,tidy up

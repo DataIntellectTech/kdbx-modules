@@ -11,7 +11,7 @@ id:first 1?0Ng;
 / ------------------------------------------------------------------ configuration
 
 / runtime configuration (read with config[], update with configure[dict])
-cfg:`hashlimit`valuelimit`evalviews`maxstates`maxhistory`captureenv`capturehandles`capturememlimit!(
+cfg:`hashlimit`valuelimit`evalviews`maxstates`maxhistory`captureenv`capturehandles`capturememlimit`aroundmode!(
   10000000;     / max serialised bytes to md5-hash in a fingerprint (0 disables md5)
   65536;        / max serialised bytes kept as a value in a hybrid snapshot
   0b;           / 0b: record view definitions without evaluating; 1b: evaluate views
@@ -19,7 +19,8 @@ cfg:`hashlimit`valuelimit`evalviews`maxstates`maxhistory`captureenv`capturehandl
   10000;        / max rows retained in changelog (0N = unlimited)
   0#`;          / env var names to capture (e.g. `QHOME`QPATH`TZ)
   0b;           / 1b: capture open IPC handles from .z.W
-  0b            / 1b: capture \w memory limit
+  0b;           / 1b: capture \w memory limit
+  `full         / around's capture mode: `full sees every change but copies a large table f writes to
   );
 
 config:{[] :cfg;};
@@ -33,6 +34,9 @@ configure:{[d]
     if[-11h=type d`captureenv;d[`captureenv]:enlist d`captureenv];
     if[not 11h=type d`captureenv;'"captureenv must be a symbol list"];
     ];
+  / a limit is a positive count, or 0N for none
+  {[d;k] if[k in key d;v:d k;if[not(type[v]in -5 -6 -7h)&$[null v;1b;v>0];'string[k]," must be a positive count or 0N"]];}[d]each`maxstates`maxhistory;
+  if[`aroundmode in key d;if[not d[`aroundmode]in`full`hybrid`fp;'"aroundmode must be `full, `hybrid or `fp"]];
   .z.m.cfg:cfg,d;
   :cfg;
   };
@@ -523,10 +527,12 @@ sincestartup:{[] :diff[startup;getstate[]];};
 
 around:{[f;args]
   / apply f to the list args, trapping errors so partial side effects are still reported.
-  / returns `result`error`changes
-  b:getstate[];
+  / returns `result`error`changes. cfg`aroundmode sets the capture: a full one holds references, so a
+  / large table f writes to is copied first; `hybrid does not, but misses some changes to large values
+  m:cfg`aroundmode;
+  b:capturemode m;
   res:.[{(1b;x . y)};(f;args);{(0b;x)}];
-  c:diff[b;getstate[]];
+  c:diff[b;capturemode m];
   :$[res 0;`result`error`changes!(res 1;"";c);`result`error`changes!(::;res 1;c)];
   };
 
@@ -921,7 +927,7 @@ unaudit:{[]
   {[h]
     nm:` sv`.z,h;
     if[not auditstate[`wrap;h]~@[get;nm;::];
-      -2"di.state unaudit: .z.",string[h]," was replaced after audit; left as it is";
+      -2"di.state unaudit: .z.",string[h]," was replaced or removed after audit; left as it is";
       :()];
     $[auditstate[`has;h];
       nm set auditstate[`orig;h];

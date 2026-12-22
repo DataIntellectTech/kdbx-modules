@@ -95,7 +95,7 @@ A capture records:
 | `sincelast[]` | What changed since the last capture, without capturing. |
 | `sincestartup[]` | What changed since the module loaded. |
 | `diff[state1;state2]` | What changed between any two states (any mix of full, hybrid, and fingerprint). |
-| `around[f;args]` | Apply `f . args` with error trapping. Returns `` `result`error`changes ``; if `f` signals an error, `result` is `(::)`, `error` holds the error string, and `changes` still reports any partial side effects mutated before the failure. |
+| `around[f;args]` | Apply `f . args` with error trapping. Returns `` `result`error`changes ``; if `f` signals an error, `result` is `(::)`, `error` holds the error string, and `changes` still reports any partial side effects mutated before the failure. Captures in `aroundmode` (`` `full `` by default): a full capture holds references, so if `f` writes to a large table, q copies it first. `` `hybrid `` avoids the copy but, like any hybrid snapshot, can miss in-place changes to values above `hashlimit`; or `ignore` the table. |
 | `explain[report]` | Add a human-readable `detail` column: function source diffs, dictionary key diffs, table row/schema/attribute deltas, fingerprint summaries, and concise shapes for added/removed items. |
 | `dictdiff[d1;d2]` | Key-level diff table (`keycol`, `change`, `before`, `after`) between two dictionaries. |
 | `collapse[report]` | Fold each added or removed namespace to its single `ns` row. |
@@ -127,8 +127,8 @@ Each report has one row per change, sorted by `ns`, `kind`, and `name`:
 
 | Function | Description |
 |----------|-------------|
-| `audit[opts]` | Wrap IPC handlers to capture before/after around each query and log any state mutation to `changelog` with `.z.u`, `.z.w`, and the query string. `opts` can be `::` (defaults to `` `pg`ps ``), a handler symbol/list from `` `pg`ps`ph`pp`ws ``, or a dict with optional keys `handlers`, `mode` (`` `hybrid `` default), and `onchange` (callback `{[rows] ...}`). `pg` and `ps` fall back to `value` when not defined, as q does; `ph`, `pp` and `ws` must already be defined. Original handlers, results and errors are preserved. |
-| `unaudit[]` | Restore the original handlers (or delete them if none existed prior to `audit`). A handler that something replaced after `audit` is left as it is, with a warning on stderr. |
+| `audit[opts]` | Wrap IPC handlers to capture before/after around each query and log any state mutation to `changelog` with `.z.u`, `.z.w`, and the query string. `opts` can be `::` (defaults to `` `pg`ps ``), a handler symbol/list from `` `pg`ps`ph`pp`ws ``, or a dict with optional keys `handlers`, `mode` (`` `hybrid `` default), and `onchange` (callback `{[rows] ...}`). Calling `audit` again sets `mode` and `onchange` for every wrapped handler. `pg` and `ps` fall back to `value` when not defined, as q does; `ph`, `pp` and `ws` must already be defined. Original handlers, results and errors are preserved. |
+| `unaudit[]` | Restore the original handlers (or delete them if none existed prior to `audit`). A handler that something replaced or removed after `audit` is left as it is, with a warning on stderr. |
 | `auditing[]` | Active audited handlers. |
 
 Auditing never changes what a query gives: if a capture or the log fails, the query still runs and
@@ -157,11 +157,12 @@ Read with `config[]` and update with `configure[dict]`:
 | `hashlimit` | `10000000` | Max serialised bytes to MD5-hash in fingerprints (`0` disables MD5). |
 | `valuelimit` | `65536` | Max serialised bytes kept as a detached value in hybrid snapshots. |
 | `evalviews` | `0b` | `0b`: record view definitions without evaluating; `1b`: evaluate views. |
-| `maxstates` | `0N` | Max saved states retained (`0N` = unlimited; oldest evicted when exceeded). |
-| `maxhistory` | `10000` | Max rows retained in `changelog` (`0N` = unlimited). |
+| `maxstates` | `0N` | Max saved states retained (a positive count, or `0N` = unlimited; oldest evicted when exceeded). |
+| `maxhistory` | `10000` | Max rows retained in `changelog` (a positive count, or `0N` = unlimited). |
 | `captureenv` | `` 0#` `` | Symbol list of environment variable names to track. |
 | `capturehandles` | `0b` | `1b`: track open IPC handles from `.z.W`. |
 | `capturememlimit` | `0b` | `1b`: track `\w` memory limit as `\w` under `sys`. |
+| `aroundmode` | `` `full `` | Capture mode for `around`: `` `full ``, `` `hybrid `` or `` `fp ``. See `around`. |
 
 ## Checking modules
 

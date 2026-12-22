@@ -188,7 +188,7 @@ The full reference is in [state.md](state.md).
 | `audit[opts]` / `unaudit[]` / `auditing[]` | Wrap `.z.pg`/`.z.ps` (and `.z.ph`/`.z.pp`/`.z.ws` if defined) to log mutations with `.z.u`, `.z.w`, query, and optional `onchange` callback. |
 | `savestate[path;x]` / `loadstate[path;name]` | Save/load snapshots to disk (full states are converted to hybrid automatically). |
 | `tojson[report]` / `tocsv[report]` | Export reports or `changelog[]` safely as JSON or CSV. |
-| `config[]` / `configure[dict]` | Inspect or update runtime settings (`hashlimit`, `valuelimit`, `evalviews`, `maxstates`, `maxhistory`, `captureenv`, `capturehandles`, `capturememlimit`). |
+| `config[]` / `configure[dict]` | Inspect or update runtime settings (`hashlimit`, `valuelimit`, `evalviews`, `maxstates`, `maxhistory`, `captureenv`, `capturehandles`, `capturememlimit`, `aroundmode`). |
 
 ## Checking that modules load cleanly
 
@@ -252,6 +252,9 @@ q)`:changelog.json 0: enlist st.tojson st.changelog[]
   query still runs and the failure goes to stderr. That includes multithreaded input mode
   (negative `-p`), where handlers cannot write globals, so nothing is logged there. `unaudit`
   leaves a handler alone if something replaced it after `audit`.
+- **`around` takes full captures by default.** They see every change, but they hold references,
+  so if the function writes to a large table, q copies it first. Set `aroundmode` to `` `hybrid ``
+  with `configure`, or `ignore` the table.
 - **Views are not evaluated by default.** `evalviews` defaults to `0b`, recording view
   definition strings without triggering expensive view computation. Set `evalviews:1b` via
   `configure` if you want evaluated view values instead.

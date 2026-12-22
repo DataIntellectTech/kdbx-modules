@@ -193,4 +193,4 @@ run,0,0,q,.tst.ar:([]a:til 3);st.configure enlist[`aroundmode]!enlist`hybrid;wh:
 true,0,0,q,"(enlist`.tst.ar)~exec name from wh`changes",1,,around in hybrid mode reports the change
 true,0,0,q,`hybrid=st.config[]`aroundmode,1,,
 run,0,0,q,st.configure enlist[`aroundmode]!enlist`full,1,,
-after,0,0,q,"hdel fsf;hdel sf2;delete tstv,r,l,s0,sw,snk,ta,vhits,vsrc,vv,vdef,ve,w,we,fs,fsf,sf2,hs1,hr,dd,fnr,c1,c2,c3,c4,c5,hh,audcb,sx,ab from `.;delete x,y,z,w,f,g,nullkey,partial,small,big,fn,hist,ipcvar,ipcerr,fq,dbl from `.tst",1,,tidy up
+after,0,0,q,"hdel fsf;hdel sf2;delete tstv,r,l,s0,sw,snk,ta,vhits,vsrc,vv,vdef,ve,w,we,fs,fsf,sf2,hs1,hr,dd,fnr,c1,c2,c3,c4,c5,hh,audcb,sx,ab,wh from `.;delete x,y,z,w,f,g,nullkey,partial,small,big,fn,hist,ipcvar,ipcerr,fq,dbl,ar from `.tst",1,,tidy up

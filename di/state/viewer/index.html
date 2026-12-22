@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog viewer</title>
+<meta name="claude:search" content="A viewer for the changelog that the di.state q module records: every change to a q process's variables, functions and system settings, with who made it and when. Each change is a mark on a long timeline with one row per user; picking one shows the query that made it and its before and after values side by side with the differences marked. Filter by user, kind, change or text, drag across the timeline to zoom, and load your own changelog JSON. An audit log browser, like a git blame or a timeline of commits for a running process.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#e9eaec,#141517);--ink:light-dark(#0c0c0d,#ecedef);--mut:light-dark(#585b61,#9a9ea6);
+  --pan:light-dark(#f6f6f7,#1c1d20);--line:light-dark(#c8cace,#2e3035);--acc:#ff4f00;
+  --del:light-dark(#ffd8c6,#4d2413);--ins:light-dark(#d3e4ff,#1a3157);
+  --mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-inline:max(4vw,16px);max-width:1320px;margin-inline:auto}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-family:var(--mono);font-size:.9em}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;font-weight:600;margin:0;letter-spacing:-.01em}
+h2{font-size:17px;font-weight:600;margin:0 0 10px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding-block:28px 18px}
+header p{margin:6px 0 0;color:var(--mut);font-size:14px}
+.load{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--ink);background:transparent;font-weight:500}
+.btn.solid{background:var(--ink);color:var(--bg)}
+.btn:hover{border-color:var(--acc)}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+
+/* readout above the scale */
+.readout{display:grid;grid-template-columns:minmax(0,2.2fr) repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.readout>div{background:var(--pan);padding:14px 16px}
+.readout .k{font-size:13px;color:var(--mut)}
+.readout .v{font-size:28px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+#sel .v{font-size:22px;overflow-wrap:anywhere}
+#sel .d{font-family:var(--mono);font-size:14px;margin-top:4px;overflow-wrap:anywhere}
+@media(max-width:760px){.readout{grid-template-columns:repeat(3,minmax(0,1fr))}#sel{grid-column:1/-1}}
+
+/* the scale */
+.scale{margin-top:16px;background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:10px 0 6px;user-select:none}
+.lane{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;height:40px}
+.lane .lbl{padding-inline:14px 8px;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track{position:relative;height:100%;margin-inline-end:18px;border-bottom:1px dashed var(--line);touch-action:pan-y}
+.lane:last-of-type .track{border-bottom:0}
+.mk{position:absolute;top:50%;width:28px;height:36px;margin:-18px 0 0 -14px;border:0;padding:0;background:none;display:grid;place-items:center}
+.mk i{display:block;width:12px;height:12px;background:var(--ink)}
+.mk.changed i{transform:rotate(45deg);width:11px;height:11px}
+.mk.added i{border-radius:50%}
+.mk.removed i{border-radius:50%;background:transparent;border:2px solid var(--ink)}
+.mk:hover i{outline:2px solid var(--mut);outline-offset:2px}
+.mk.on i{background:var(--acc);border-color:var(--acc)}
+.mk.removed.on i{background:transparent}
+.mk.dim{opacity:.18}
+.ptr{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--acc);pointer-events:none}
+.axis{display:grid;grid-template-columns:96px minmax(0,1fr);height:30px}
+.ticks{position:relative;margin-inline-end:18px;border-top:1px solid var(--ink)}
+.ticks span{position:absolute;top:0;font:12px/1 var(--mono);color:var(--mut);transform:translateX(-50%);padding-top:9px;white-space:nowrap}
+.ticks span::before{content:"";position:absolute;left:50%;top:0;height:6px;border-left:1px solid var(--ink)}
+.brush{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--acc) 18%,transparent);border-inline:1px solid var(--acc);pointer-events:none}
+.hint{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between;font-size:13px;color:var(--mut);padding:8px 14px 2px}
+.hint button{border:0;background:none;color:var(--acc);font-weight:500;padding:0;min-height:0;text-decoration:underline}
+
+/* controls below the scale */
+.controls{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding-block:16px}
+#q{flex:1 1 240px;min-height:44px;padding:0 14px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--pan)}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.grp>b{font-size:13px;font-weight:500;color:var(--mut);margin-inline-end:2px}
+.chip{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:var(--pan);font-size:14px;display:inline-flex;gap:7px;align-items:center}
+.chip[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.chip .g{width:9px;height:9px;background:var(--ink)}
+.chip .g.changed{transform:rotate(45deg)}.chip .g.added{border-radius:50%}.chip .g.removed{border-radius:50%;background:none;border:1.5px solid var(--ink)}
+select{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--pan);padding:0 8px;font-size:14px}
+
+/* list and detail */
+.work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;padding-bottom:40px;align-items:start}
+@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--pan);border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--mut);font-size:13px;padding:10px 10px;border-bottom:1px solid var(--line)}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+tbody tr.on{box-shadow:inset 3px 0 var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent)}
+td.t,td.n{font-family:var(--mono);font-size:13px;white-space:nowrap}
+td.n{white-space:normal;overflow-wrap:anywhere}
+.listwrap{max-height:560px;overflow:auto}
+.empty{padding:28px 16px;color:var(--mut)}
+#detail{padding:16px 18px}
+#detail dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0 0 14px;font-size:14px}
+#detail dt{color:var(--mut)}
+#detail dd{margin:0;overflow-wrap:anywhere}
+.panes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:560px){.panes{grid-template-columns:minmax(0,1fr)}}
+.pane h3{font-size:13px;font-weight:500;color:var(--mut);margin:0 0 4px}
+.pane pre{margin:0;padding:10px 12px;background:var(--bg);border-radius:6px;font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;min-height:42px}
+pre del{background:var(--del);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--ink) 45%,transparent)}
+pre ins{background:var(--ins);text-decoration:none}
+.qline{font:13px/1.5 var(--mono);background:var(--bg);border-radius:6px;padding:8px 12px;margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.note{font-size:13px;color:var(--mut)}
+
+details{margin-top:4px}
+summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}
+textarea{width:100%;min-height:140px;font:13px/1.45 var(--mono);padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--pan)}
+.howto pre{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:13px/1.5 var(--mono);margin:8px 0}
+.err{color:var(--acc);font-weight:500}
+body.drag::after{content:"Drop a changelog JSON file";position:fixed;inset:12px;border:2px dashed var(--acc);border-radius:14px;display:grid;place-items:center;font-size:22px;font-weight:600;background:color-mix(in srgb,var(--bg) 85%,transparent)}
+@media(max-width:600px){.lane,.axis{grid-template-columns:70px minmax(0,1fr)}.lane .lbl{padding-inline:10px 4px;font-size:13px}
+  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-6.5em;color:var(--mut)}.stack td:empty{display:none}.stack tbody tr{border-bottom:1px solid var(--line)}}
+@media(prefers-reduced-motion:no-preference){.mk i{transition:transform .12s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="band">
+  <header>
+    <div>
+      <h1>Changelog viewer</h1>
+      <p id="src">Sample: <code>viewer/sample.json</code>, made by <code>viewer/sample.q</code> with di.state's audit</p>
+    </div>
+    <div class="load">
+      <label class="btn solid" for="file" style="display:inline-flex;align-items:center">Open JSON…</label>
+      <input type="file" id="file" accept=".json,application/json">
+      <button class="btn" id="paste" type="button">Paste</button>
+      <button class="btn" id="sample" type="button" hidden>Back to sample</button>
+    </div>
+  </header>
+
+  <section class="readout" aria-live="polite">
+    <div id="sel"><div class="k" id="selk">Selected change</div><div class="v" id="selv"></div><div class="d" id="seld"></div></div>
+    <div><div class="k">Changes shown</div><div class="v" id="nshow"></div></div>
+    <div><div class="k" id="nlanek">Users</div><div class="v" id="nlane"></div></div>
+    <div><div class="k">Time span</div><div class="v" id="span"></div></div>
+  </section>
+
+  <section class="scale" aria-label="Timeline of changes">
+    <div id="lanes"></div>
+    <div class="axis"><div></div><div class="ticks" id="ticks"></div></div>
+    <div class="hint"><span>Drag across the timeline to zoom. ← → step through changes.</span><span id="zoomnote"></span></div>
+  </section>
+
+  <section class="controls" aria-label="Filters">
+    <input id="q" type="search" placeholder="Search names, queries, values" aria-label="Search">
+    <div class="grp" id="gchange"><b>Change</b></div>
+    <div class="grp" id="gkind"><b>Kind</b></div>
+    <div class="grp"><b><label for="by">Rows by</label></b>
+      <select id="by"><option value="user">user</option><option value="ns">namespace</option><option value="kind">kind</option><option value="snap">snapshot</option></select>
+    </div>
+  </section>
+
+  <section class="work">
+    <div class="box">
+      <div class="listwrap"><table class="stack" id="list"><thead><tr><th>Time</th><th id="lanecol">User</th><th>Name</th><th>Change</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="empty" id="none" hidden>No changes match these filters.</div>
+    </div>
+    <div class="box" id="detail"></div>
+  </section>
+
+  <section class="howto" style="padding-bottom:48px">
+    <details id="pastebox">
+      <summary>Load your own changelog</summary>
+      <p class="note">Write it from a process that uses di.state, then open the file above or drop it on this page. <code>st.history</code> output works too.</p>
+      <pre id="snip">`:changelog.json 0: enlist st.tojson st.changelog[]</pre>
+      <button class="btn" id="copy" type="button">Copy</button>
+      <p class="note">Or paste the JSON here:</p>
+      <textarea id="json" aria-label="Changelog JSON" spellcheck="false"></textarea>
+      <p><button class="btn solid" id="loadjson" type="button">Load pasted JSON</button> <span id="msg" class="err"></span></p>
+    </details>
+  </section>
+</div>
+
+<script type="application/json" id="sampledata">
+[{"ts":"2026.12.22D02:38:08.776701158","snap":"ipc.pg","user":"alice","handle":6,"query":".cfg.limits[`maxqty]:2500","ns":".cfg","name":".cfg.limits","kind":"var","change":"changed","before":"`maxqty`maxpx!(1000;500f)","after":"`maxqty`maxpx!(2500;500f)","detail":"keys ~[maxqty: 1000 -> 2500]"},{"ts":"2026.12.22D02:38:09.677499735","snap":"ipc.ps","user":"risk","handle":10,"query":".cfg.limits[`maxpx]:450f","ns":".cfg","name":".cfg.limits","kind":"var","change":"changed","before":"`maxqty`maxpx!(2500;500f)","after":"`maxqty`maxpx!(2500;450f)","detail":"keys ~[maxpx: 500f -> 450f]"},{"ts":"2026.12.22D02:38:10.878759990","snap":"ipc.pg","user":"bob","handle":7,"query":".api.quote:{[s] :exec max price from trade where sym=s;}","ns":".api","name":".api.quote","kind":"var","change":"changed","before":"{[s] :exec last price from trade where sym=s;}","after":"{[s] :exec max price from trade where sym=s;}","detail":"{[s] :exec last price from trade where sym=s;} -> {[s] :exec max price from trade where sym=s;}"},{"ts":"2026.12.22D02:38:11.980241722","snap":"ipc.pg","user":"ops","handle":8,"query":"system\"t 500\"","ns":"\\","name":"\\t","kind":"sys","change":"changed","before":"1000i","after":"500i","detail":"1000i -> 500i"},{"ts":"2026.12.22D02:38:13.080995258","snap":"ipc.pg","user":"deploy","handle":9,"query":".api.vwap:{[s]\n  t:select from trade where sym=s,size>0;\n  :exec size wavg price from t;\n  }","ns":".api","name":".api.vwap","kind":"var","change":"changed","before":"{[s]\n  t:select from trade where sym=s;\n  :exec size wavg price from t;\n  }","after":"{[s]\n  t:select from trade where sym=s,size>0;\n  :exec size wavg price from t;\n  }","detail":"-   t:select from trade where sym=s; (+2 lines) | +   t:select from trade where sym=s,size>0; (+1 lines)"},{"ts":"2026.12.22D02:38:13.581812738","snap":"ipc.pg","user":"deploy","handle":9,"query":"`.cfg.instruments upsert(`d;`NYSE;100)","ns":".cfg","name":".cfg.instruments","kind":"var","change":"changed","before":"(+(,`sym)!,`a`b`c)!+`exch`tick!(`NYSE`LSE`XETR;1 5 10)","after":"(+(,`sym)!,`a`b`c`d)!+`exch`tick!(`NYSE`LSE`XETR`NYSE;1 5 10 100)","detail":"rows: 3 -> 4 (+1)"},{"ts":"2026.12.22D02:38:14.882726919","snap":"ipc.ps","user":"risk","handle":10,"query":".cfg.limits[`maxpx]:500f","ns":".cfg","name":".cfg.limits","kind":"var","change":"changed","before":"`maxqty`maxpx!(2500;450f)","after":"`maxqty`maxpx!(2500;500f)","detail":"keys ~[maxpx: 450f -> 500f]"},{"ts":"2026.12.22D02:38:15.683920719","snap":"ipc.pg","user":"bob","handle":7,"query":".api.debug:{[x] -1 .Q.s x;}","ns":".api","name":".api.debug","kind":"var","change":"added","before":"","after":"{[x] -1 .Q.s x;}","detail":"added fn {[x] -1 .Q.s x;}"},{"ts":"2026.12.22D02:38:16.284754807","snap":"ipc.pg","user":"alice","handle":6,"query":"(set;`.cfg.mode;`maintenance)","ns":".cfg","name":".cfg.mode","kind":"var","change":"changed","before":"`live","after":"`maintenance","detail":"`live -> `maintenance"},{"ts":"2026.12.22D02:38:17.685833589","snap":"ipc.pg","user":"ops","handle":8,"query":"system\"P 4\"","ns":"\\","name":"\\P","kind":"sys","change":"changed","before":"7i","after":"4i","detail":"7i -> 4i"},{"ts":"2026.12.22D02:38:18.186638029","snap":"ipc.pg","user":"bob","handle":7,"query":".cfg.retries:5;'`downstream","ns":".cfg","name":".cfg.retries","kind":"var","change":"changed","before":"3","after":"5","detail":"3 -> 5"},{"ts":"2026.12.22D02:38:19.087356706","snap":"ipc.pg","user":"deploy","handle":9,"query":"update lot:100 from`.cfg.instruments","ns":".cfg","name":".cfg.instruments","kind":"var","change":"changed","before":"(+(,`sym)!,`a`b`c`d)!+`exch`tick!(`NYSE`LSE`XETR`NYSE;1 5 10 100)","after":"(+(,`sym)!,`a`b`c`d)!+`exch`tick`lot!(`NYSE`LSE`XETR`NYSE;1 5 10 100;100 100 100 100)","detail":"cols +[lot], attrs changed"},{"ts":"2026.12.22D02:38:20.088153570","snap":"ipc.pg","user":"bob","handle":7,"query":"delete debug from`.api","ns":".api","name":".api.debug","kind":"var","change":"removed","before":"{[x] -1 .Q.s x;}","after":"","detail":"removed fn {[x] -1 .Q.s x;}"},{"ts":"2026.12.22D02:38:20.788967859","snap":"ipc.pg","user":"alice","handle":6,"query":"(set;`.cfg.mode;`live)","ns":".cfg","name":".cfg.mode","kind":"var","change":"changed","before":"`maintenance","after":"`live","detail":"`maintenance -> `live"},{"ts":"2026.12.22D02:38:21.389774248","snap":"ipc.pg","user":"ops","handle":8,"query":"system\"t 1000\"","ns":"\\","name":"\\t","kind":"sys","change":"changed","before":"500i","after":"1000i","detail":"500i -> 1000i"}]
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CHANGES=['changed','added','removed'];
+let rows=[],src='sample',srcName='',st={q:'',off:{change:[],kind:[]},by:'',sel:-1,zoom:null};
+
+/* q timestamp "2026.12.22D02:37:18.787541003" (UTC) -> ms since epoch */
+function qts(s){
+  const m=/^(\d{4})\.(\d\d)\.(\d\d)D(\d\d):(\d\d):(\d\d)(?:\.(\d+))?/.exec(String(s||''));
+  if(!m)return NaN;
+  return Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6])+(m[7]?+(m[7]+'000').slice(0,3):0);
+}
+const p2=n=>String(n).padStart(2,'0');
+const hms=(t,ms)=>{const d=new Date(t);return p2(d.getUTCHours())+':'+p2(d.getUTCMinutes())+':'+p2(d.getUTCSeconds())+(ms?'.'+String(d.getUTCMilliseconds()).padStart(3,'0'):'')};
+const ymd=t=>{const d=new Date(t);return d.getUTCFullYear()+'.'+p2(d.getUTCMonth()+1)+'.'+p2(d.getUTCDate())};
+function dur(ms){
+  if(!(ms>0))return '0s';
+  const s=ms/1000;
+  if(s<60)return (s<10?s.toFixed(1):Math.round(s))+'s';
+  const m=s/60;if(m<60)return Math.round(m)+'m';
+  const h=m/60;if(h<48)return (h<10?h.toFixed(1):Math.round(h))+'h';
+  return Math.round(h/24)+'d';
+}
+
+/* accept a JSON array of records (tojson of a table), or a column dict (tojson of a dict of lists) */
+function normalise(d){
+  if(d&&!Array.isArray(d)&&typeof d==='object'){
+    const k=Object.keys(d);
+    if(k.length&&k.every(c=>Array.isArray(d[c]))){const n=d[k[0]].length;d=Array.from({length:n},(_,i)=>Object.fromEntries(k.map(c=>[c,d[c][i]])))}
+  }
+  if(!Array.isArray(d))throw new Error('expected a JSON array of changes, as st.tojson gives');
+  const out=d.filter(r=>r&&typeof r==='object').map((r,i)=>({
+    i,ts:String(r.ts??''),t:qts(r.ts),snap:String(r.snap??''),user:String(r.user??''),handle:r.handle??'',
+    query:String(r.query??''),ns:String(r.ns??''),name:String(r.name??''),kind:String(r.kind??''),
+    change:String(r.change??''),before:String(r.before??''),after:String(r.after??''),detail:String(r.detail??'')}));
+  if(!out.length)throw new Error('no changes in that file');
+  if(out.every(r=>isNaN(r.t)))throw new Error('no q timestamps in a ts column');
+  out.sort((a,b)=>(a.t-b.t)||(a.i-b.i));
+  out.forEach((r,i)=>r.i=i);
+  return out;
+}
+
+function setData(d,from,name){
+  rows=normalise(d);src=from;srcName=name||'';
+  const hasUser=rows.some(r=>r.user);
+  st={q:'',off:{change:[],kind:[]},by:hasUser?'user':'snap',sel:-1,zoom:null};
+  $('q').value='';$('by').value=st.by;
+  $('src').innerHTML=from==='sample'?'Sample: <code>viewer/sample.json</code>, made by <code>viewer/sample.q</code> with di.state\'s audit':'Loaded: <code>'+esc(name||'pasted JSON')+'</code>';
+  $('sample').hidden=from==='sample';
+  chips();draw();
+}
+
+function chips(){
+  const kinds=[...new Set(rows.map(r=>r.kind))].sort();
+  const ch=CHANGES.filter(c=>rows.some(r=>r.change===c));
+  $('gchange').innerHTML='<b>Change</b>'+ch.map(c=>`<button type="button" class="chip" data-g="change" data-v="${esc(c)}" aria-pressed="${!st.off.change.includes(c)}"><span class="g ${esc(c)}"></span>${esc(c)}</button>`).join('');
+  $('gkind').innerHTML='<b>Kind</b>'+kinds.map(k=>`<button type="button" class="chip" data-g="kind" data-v="${esc(k)}" aria-pressed="${!st.off.kind.includes(k)}">${esc(k)}</button>`).join('');
+}
+
+const laneOf=r=>(r[st.by]||'(none)');
+function filtered(){
+  const q=st.q.trim().toLowerCase();
+  return rows.filter(r=>!st.off.change.includes(r.change)&&!st.off.kind.includes(r.kind)&&
+    (!q||[r.name,r.query,r.detail,r.before,r.after,r.user,r.snap].some(s=>s.toLowerCase().includes(q))));
+}
+function range(list){
+  const ts=list.map(r=>r.t).filter(t=>!isNaN(t));
+  let a=Math.min(...ts),b=Math.max(...ts);
+  if(!ts.length){a=0;b=1}
+  if(st.zoom){a=st.zoom[0];b=st.zoom[1]}
+  else{const pad=Math.max((b-a)*.03,500);a-=pad;b+=pad}
+  return [a,b];
+}
+
+function draw(){
+  const all=filtered();
+  const [a,b]=range(rows.filter(r=>!isNaN(r.t)));
+  const shown=all.filter(r=>r.t>=a&&r.t<=b);
+  if(!shown.some(r=>r.i===st.sel))st.sel=shown.length?shown[shown.length-1].i:-1;
+  const x=t=>((t-a)/(b-a)*100).toFixed(3)+'%';
+  const lanes=[...new Set(rows.map(laneOf))];
+  const on=new Set(shown.map(r=>r.i));
+  const sel=rows[st.sel];
+
+  $('lanes').innerHTML=lanes.map(l=>`<div class="lane"><div class="lbl" title="${esc(l)}">${esc(l)}</div><div class="track">${
+    rows.filter(r=>laneOf(r)===l&&r.t>=a&&r.t<=b).map(r=>`<button type="button" class="mk ${esc(r.change)}${r.i===st.sel?' on':''}${on.has(r.i)?'':' dim'}" style="left:${x(r.t)}" data-i="${r.i}" aria-label="${esc(hms(r.t,1)+' '+laneOf(r)+' '+r.change+' '+r.name)}" title="${esc(hms(r.t,1)+'  '+r.name+'  '+r.detail)}"><i></i></button>`).join('')
+  }${sel&&laneOf(sel)===l&&sel.t>=a&&sel.t<=b?`<div class="ptr" style="left:${x(sel.t)}"></div>`:''}</div></div>`).join('');
+
+  /* axis: a step that gives roughly one label per 110px */
+  const w=$('ticks').clientWidth||600,span=b-a;
+  const steps=[100,250,500,1e3,2e3,5e3,1e4,15e3,3e4,6e4,12e4,3e5,6e5,9e5,18e5,36e5,72e5,108e5,216e5,432e5,864e5,1728e5,6048e5];
+  const step=steps.find(s=>span/s<=Math.max(2,w/110))||steps[steps.length-1];
+  const ticks=[];for(let t=Math.ceil(a/step)*step;t<=b;t+=step)ticks.push(t);
+  const multiDay=ymd(a)!==ymd(b);
+  $('ticks').innerHTML=ticks.map(t=>`<span style="left:${x(t)}">${esc(multiDay&&step>=36e5?ymd(t).slice(5)+' '+hms(t).slice(0,5):hms(t,step<1e3))}</span>`).join('');
+
+  $('nshow').textContent=shown.length===rows.length?String(rows.length):shown.length+' of '+rows.length;
+  const nl=new Set(shown.map(laneOf)).size;
+  $('nlane').textContent=String(nl);
+  $('nlanek').textContent={user:'Users',ns:'Namespaces',kind:'Kinds',snap:'Snapshots'}[st.by];
+  $('lanecol').textContent={user:'User',ns:'Namespace',kind:'Kind',snap:'Snapshot'}[st.by];
+  const ts=shown.map(r=>r.t);
+  $('span').textContent=ts.length>1?dur(Math.max(...ts)-Math.min(...ts)):'–';
+  $('zoomnote').innerHTML=st.zoom?`Zoomed to ${esc(hms(a,1))} – ${esc(hms(b,1))} · <button type="button" id="unzoom">Show all</button>`:'';
+
+  $('rows').innerHTML=shown.map(r=>`<tr data-i="${r.i}" class="${r.i===st.sel?'on':''}"><td class="t">${esc(hms(r.t,1))}</td><td>${esc(laneOf(r))}</td><td class="n">${esc(r.name)}</td><td>${esc(r.change)}</td></tr>`).join('');
+  $('none').hidden=shown.length>0;
+  readout(sel);detail(sel);
+}
+
+function readout(r){
+  if(!r){$('selv').textContent='–';$('seld').textContent='';return}
+  $('selk').textContent='Selected change · '+(ymd(r.t))+' '+hms(r.t,1)+' UTC';
+  $('selv').textContent=(r.user||r.snap||'')+' '+r.change+' '+r.name;
+  $('seld').textContent=r.detail;
+}
+
+/* longest-common-subsequence diff of two token lists -> [[op,text]] with op ' ','-','+' */
+function lcs(A,B){
+  const n=A.length,m=B.length;
+  if(n*m>2e6)return [['-',A.join('')],['+',B.join('')]];
+  const L=Array.from({length:n+1},()=>new Uint32Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  const out=[];let i=0,j=0;
+  const push=(o,t)=>{const p=out[out.length-1];if(p&&p[0]===o)p[1]+=t;else out.push([o,t])};
+  while(i<n&&j<m){if(A[i]===B[j]){push(' ',A[i]);i++;j++}else if(L[i+1][j]>=L[i][j+1])push('-',A[i++]);else push('+',B[j++])}
+  while(i<n)push('-',A[i++]);while(j<m)push('+',B[j++]);
+  return out;
+}
+function diffPanes(b,a){
+  const multi=b.includes('\n')||a.includes('\n');
+  const tok=s=>multi?s.split(/(?<=\n)/):(s.match(/[A-Za-z0-9_.]+|\s+|[^A-Za-z0-9_.\s]/g)||[]);
+  const d=lcs(tok(b),tok(a));
+  return [d.filter(p=>p[0]!=='+').map(([o,t])=>o==='-'?`<del>${esc(t)}</del>`:esc(t)).join(''),
+          d.filter(p=>p[0]!=='-').map(([o,t])=>o==='+'?`<ins>${esc(t)}</ins>`:esc(t)).join('')];
+}
+
+function detail(r){
+  if(!r){$('detail').innerHTML='<p class="note">Pick a change on the timeline or in the list.</p>';return}
+  let bh=esc(r.before),ah=esc(r.after);
+  if(r.change==='changed'&&r.before&&r.after)[bh,ah]=diffPanes(r.before,r.after);
+  const meta=[['When',ymd(r.t)+' '+hms(r.t,1)+' UTC'],['User',r.user],['Handle',r.handle],['Snapshot',r.snap],['Kind',r.kind],['Namespace',r.ns]].filter(x=>x[1]!==''&&x[1]!=null);
+  const fp=/^fp\(/.test(r.before)||/^fp\(/.test(r.after);
+  $('detail').innerHTML=`<h2><code>${esc(r.name)}</code> ${esc(r.change)}</h2>
+    <dl>${meta.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    ${r.query?`<div class="pane"><h3>Query</h3></div><div class="qline">${esc(r.query)}</div>`:''}
+    <div class="panes"><div class="pane"><h3>Before</h3><pre>${r.change==='added'?'<span class="note">did not exist</span>':bh}</pre></div>
+    <div class="pane"><h3>After</h3><pre>${r.change==='removed'?'<span class="note">removed</span>':ah}</pre></div></div>
+    <p class="note">${esc(r.detail)}${fp?' · fp(...) is a fingerprint: the value was too large to keep, so only its type, count and size were recorded':''}</p>`;
+}
+
+function select(i){st.sel=i;draw();const tr=document.querySelector(`#rows tr[data-i="${i}"]`);tr?.scrollIntoView({block:'nearest'})}
+function step(dir){
+  const [a,b]=range(rows);const s=filtered().filter(r=>r.t>=a&&r.t<=b);
+  if(!s.length)return;
+  const k=s.findIndex(r=>r.i===st.sel);
+  select(s[Math.max(0,Math.min(s.length-1,(k<0?0:k+dir)))].i);
+}
+
+/* events */
+document.addEventListener('click',e=>{
+  const mk=e.target.closest('.mk,#rows tr');if(mk){select(+mk.dataset.i);return}
+  const c=e.target.closest('.chip');
+  if(c){const g=st.off[c.dataset.g],v=c.dataset.v,k=g.indexOf(v);k<0?g.push(v):g.splice(k,1);c.setAttribute('aria-pressed',String(k>=0));draw();return}
+  if(e.target.id==='unzoom'){st.zoom=null;draw()}
+});
+$('q').addEventListener('input',e=>{st.q=e.target.value;draw()});
+$('by').addEventListener('change',e=>{st.by=e.target.value;draw()});
+document.addEventListener('keydown',e=>{
+  if(e.target.closest?.('input,textarea,select'))return;
+  if(e.key==='ArrowRight'||e.key==='j'){step(1);e.preventDefault()}
+  if(e.key==='ArrowLeft'||e.key==='k'){step(-1);e.preventDefault()}
+  if(e.key==='Escape'&&st.zoom){st.zoom=null;draw()}
+});
+
+/* drag across a track to zoom */
+let drag=null;
+$('lanes').addEventListener('pointerdown',e=>{
+  const tr=e.target.closest('.track');if(!tr||e.target.closest('.mk')||e.button)return;
+  const r=tr.getBoundingClientRect();
+  drag={tr,r,x0:e.clientX,el:Object.assign(document.createElement('div'),{className:'brush'})};
+  tr.appendChild(drag.el);tr.setPointerCapture(e.pointerId);
+});
+$('lanes').addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const l=Math.max(drag.r.left,Math.min(e.clientX,drag.x0)),rr=Math.min(drag.r.right,Math.max(e.clientX,drag.x0));
+  Object.assign(drag.el.style,{left:(l-drag.r.left)+'px',width:(rr-l)+'px'});
+});
+$('lanes').addEventListener('pointerup',e=>{
+  if(!drag)return;
+  const {r,x0}=drag;drag.el.remove();drag=null;
+  if(Math.abs(e.clientX-x0)<8)return;
+  const [a,b]=range(rows),f=px=>a+(Math.max(0,Math.min(r.width,px-r.left))/r.width)*(b-a);
+  const z=[f(Math.min(x0,e.clientX)),f(Math.max(x0,e.clientX))];
+  if(z[1]-z[0]>=20){st.zoom=z;draw()}
+});
+const roScale=new ResizeObserver(()=>rows.length&&draw());roScale.observe($('ticks'));
+
+/* loading */
+function loadText(text,from,name){
+  try{setData(JSON.parse(text),from,name);$('msg').textContent='';return true}
+  catch(err){$('msg').textContent='Could not load it: '+err.message;$('pastebox').open=true;return false}
+}
+$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(f)loadText(await f.text(),'file',f.name);e.target.value=''});
+$('paste').addEventListener('click',()=>{$('pastebox').open=true;$('json').focus();$('pastebox').scrollIntoView({block:'start'})});
+$('loadjson').addEventListener('click',()=>{if(loadText($('json').value,'paste','pasted JSON'))scrollTo({top:0})});
+$('sample').addEventListener('click',()=>setData(JSON.parse($('sampledata').textContent),'sample'));
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('snip').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select and copy'}setTimeout(()=>$('copy').textContent='Copy',1600)});
+addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
+addEventListener('drop',async e=>{e.preventDefault();document.body.classList.remove('drag');const f=e.dataTransfer.files[0];if(f)loadText(await f.text(),'file',f.name)});
+
+/* Markdown export gets every change, not just the drawn ones */
+addEventListener('claude:export',e=>e.detail.setRows('#list',rows.map(r=>({Time:r.ts,User:r.user,Handle:String(r.handle),Snapshot:r.snap,Name:r.name,Kind:r.kind,Change:r.change,Query:r.query,Before:r.before,After:r.after,Detail:r.detail}))));
+
+/* keep filters, selection and loaded data across a reload of the page */
+const hot=window.claude?.hot;
+function start(saved){
+  try{
+    if(saved&&saved.data){setData(saved.data,saved.src||'file',saved.name)}
+    else setData(JSON.parse($('sampledata').textContent),'sample');
+    if(saved&&saved.st){st=Object.assign(st,saved.st);$('q').value=st.q;$('by').value=st.by;chips();draw()}
+  }catch(err){$('detail').innerHTML='<p class="err">'+esc(err.message)+'</p>'}
+  hot?.snapshot?.(()=>({st,src,name:srcName,data:src==='sample'?null:(rows.length<5000?rows.map(({t,i,...r})=>r):null)}));
+}
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,188 @@
+action,ms,bytes,lang,code,repeat,minver,comment
+before,0,0,q,st:use`di.state,1,,load the module
+before,0,0,q,st.ignore`.m.di.0k4unit,1,,"leave out k4unit, whose results change between rows"
+true,0,0,q,"st.version~first read0 hsym`$.Q.m.mp[`di.state],""/VERSION""",1,,version comes from the VERSION file
+comment,0,0,q,,1,,defaults
+true,0,0,q,all `.q`.Q`.h`.j in st.ignored[],1,,the built-in namespaces are left out by default
+true,0,0,q,"not any (string key st.getstate[]`vars) like "".Q.*""",1,,...so a capture does not walk them
+true,0,0,q,`hybrid~.m.di.0state.startup`mode,1,,the startup capture holds no references to the process's data
+comment,0,0,q,,1,,capture and compare
+fail,0,0,q,"st.setstate""a""",1,,a state name must be a symbol atom
+run,0,0,q,st.setstate`a,1,,
+run,0,0,q,.tst.x:1;tstv:2,1,,
+run,0,0,q,st.setstate`b,1,,
+true,0,0,q,`a`b~st.statenames[],1,,saved states are listed in order
+run,0,0,q,r:st.comparestate[`a;`b],1,,
+true,0,0,q,"1~count select from r where name=`.tst,ns=`.,kind=`ns,change=`added",1,,a new namespace is one ns row
+true,0,0,q,"(enlist 1)~exec after from r where name=`.tst.x,ns=`.tst,kind=`var,change=`added",1,,a var in a new namespace is reported with its value
+true,0,0,q,"(enlist 2)~exec after from r where name=`tstv,ns=`.,kind=`var,change=`added",1,,a root var keeps its bare name
+true,0,0,q,(enlist(::))~exec before from r where name=`tstv,1,,a missing value shows as ::
+true,0,0,q,`.tst`tstv~exec name from st.collapse r,1,,collapse folds a new namespace to its ns row
+true,0,0,q,"1 0 1 0 0~""j""$value st.summary[r]`.",1,,summary counts the changes in each namespace
+comment,0,0,q,,1,,changes and removals
+run,0,0,q,tstv:3;.tst.sub.a:1,1,,
+run,0,0,q,st.setstate`c,1,,
+run,0,0,q,delete x from `.tst;delete sub from `.tst,1,,
+run,0,0,q,st.setstate`d,1,,
+run,0,0,q,l:st.lastchanges[],1,,
+true,0,0,q,"`.tst.sub.a`.tst.x~asc exec name from l where kind=`var,change=`removed",1,,lastchanges reports removed vars
+true,0,0,q,"(enlist`.tst.sub)~exec name from l where kind=`ns,change=`removed",1,,...and a removed namespace
+true,0,0,q,not `.tst.sub.a in exec name from st.collapse l,1,,collapse folds a removed namespace too
+true,0,0,q,"2 3~first each exec (before;after) from st.comparestate[`b;`c] where name=`tstv,change=`changed",1,,a changed var shows before and after
+comment,0,0,q,,1,,without capturing
+run,0,0,q,.tst.y:5,1,,
+true,0,0,q,`.tst.y in exec name from st.sincelast[],1,,sincelast sees changes since the last capture
+true,0,0,q,`a`b`c`d~st.statenames[],1,,...without saving a state
+true,0,0,q,`.tst.y in exec name from st.sincestartup[],1,,sincestartup sees changes since the load
+run,0,0,q,s0:st.getstate[];.tst.z:1,1,,
+true,0,0,q,(enlist`.tst.z)~exec name from st.diff[s0;st.getstate[]] where ns=`.tst,1,,diff compares any two getstate results
+comment,0,0,q,,1,,what is left out and capture-time filtering
+true,0,0,q,"not any (string exec name from st.sincestartup[]) like "".m.di.0state*""",1,,...so its saved states are never reported
+run,0,0,q,st.setstate`e;st.setstate`f,1,,
+true,0,0,q,0=count st.lastchanges[],1,,two captures in a row report nothing
+run,0,0,q,st.ignore`.tst,1,,
+true,0,0,q,not any `.tst`.tst.y in exec name from st.sincestartup[],1,,an ignored namespace hides everything below it
+true,0,0,q,not `.tst.y in key st.getstate[]`vars,1,,ignored vars are skipped at capture time too
+run,0,0,q,st.unignore`.tst,1,,
+true,0,0,q,`.tst.y in exec name from st.sincestartup[],1,,unignore reports it again
+run,0,0,q,"st.ignore`.;st.setstate`ig1;system""P 5"";st.setstate`ig2;system""P 7"";st.unignore`.",1,,
+true,0,0,q,"(enlist`$""\\P"")~exec name from st.comparestate[`ig1;`ig2] where kind=`sys",1,,ignoring root does not hide system settings
+run,0,0,q,"st.watch `.tst,`$""\\""",1,,
+run,0,0,q,sw:st.getstate[],1,,
+true,0,0,q,"all (string key sw`vars) like "".tst.*""",1,,watch restricts capture to watched namespaces
+true,0,0,q,0<count sw`sys,1,,watch includes sys settings when backslash is watched
+run,0,0,q,st.unwatch st.watched[],1,,
+true,0,0,q,0=count st.watched[],1,,unwatch clears allowlist
+comment,0,0,q,,1,,namespace detection
+run,0,0,q,.tst.nullkey:(``a`b)!0 1 2,1,,
+run,0,0,q,snk:st.getstate[],1,,
+true,0,0,q,`.tst.nullkey in key snk`vars,1,,a dict whose first key is null with non-null value is a var
+true,0,0,q,not `.tst.nullkey in snk`ns,1,,...and not mistaken for a namespace
+comment,0,0,q,,1,,errors and cleanup
+fail,0,0,q,st.comparestate[`a;`nosuch],1,,comparing with an unknown state fails
+fail,0,0,q,"st.comparestate[""a"";`b]",1,,...and with a name that is not a symbol
+run,0,0,q,st.dropstate`a,1,,
+true,0,0,q,`b`c`d`e`f`ig1`ig2~st.statenames[],1,,dropstate forgets a state
+fail,0,0,q,st.dropstate`a,1,,...and fails for one that is not saved
+comment,0,0,q,,1,,"attributes, views and system settings"
+run,0,0,q,ta:1 2 3,1,,
+run,0,0,q,st.setstate`p1,1,,
+run,0,0,q,ta:`s#ta,1,,
+run,0,0,q,st.setstate`p2,1,,
+true,0,0,q,(enlist`ta)~exec name from st.lastchanges[] where change=`changed,1,,an attribute added in place is a change
+run,0,0,q,vhits:0;vsrc:1,1,,
+run,0,0,q,vv::{vhits+:1;x+1}vsrc,1,,
+run,0,0,q,st.setstate`v1,1,,
+true,0,0,q,0=vhits,1,,views are not evaluated on capture by default
+run,0,0,q,vv::{vhits+:1;x+2}vsrc,1,,
+run,0,0,q,vdef:st.sincelast[],1,,
+true,0,0,q,(enlist`view)~exec kind from vdef where name=`vv,1,,a view definition change is reported as a view
+true,0,0,q,"(first exec after from vdef where name=`vv) like ""*x+2*""",1,,...with its new definition string
+run,0,0,q,st.configure enlist[`evalviews]!enlist 1b,1,,
+run,0,0,q,st.setstate`ve1;vsrc:5;ve:st.sincelast[],1,,
+true,0,0,q,(enlist`view)~exec kind from ve where name=`vv,1,,with evalviews enabled a view is evaluated
+true,0,0,q,7~first exec after from ve where name=`vv,1,,...and reports its new value
+run,0,0,q,st.configure enlist[`evalviews]!enlist 0b,1,,
+run,0,0,q,"st.setstate`y1;system""P 5"";st.setstate`y2;system""P 7""",1,,
+true,0,0,q,"(enlist`$""\\P"")~exec name from st.lastchanges[] where kind=`sys",1,,a system setting is reported
+true,0,0,q,`st in exec name from st.sincestartup[],1,,a module handle at root is one variable
+true,0,0,q,"not any (string exec name from st.sincestartup[]) like ""st.*""",1,,...not a namespace
+comment,0,0,q,,1,,around with error trapping
+run,0,0,q,w:st.around[{[x] .tst.w:x;:x*2;};enlist 21],1,,
+true,0,0,q,42~w`result,1,,around returns what the function gives
+true,0,0,q,"""""~w`error",1,,...with empty error on success
+true,0,0,q,(enlist`.tst.w)~exec name from w`changes,1,,...and what it changed
+run,0,0,q,"we:st.around[{[x] .tst.partial:x;'""boom""};enlist 9]",1,,
+true,0,0,q,"""boom""~we`error",1,,around traps errors
+true,0,0,q,(::)~we`result,1,,...returns :: as result on error
+true,0,0,q,(enlist`.tst.partial)~exec name from we`changes,1,,...and still reports partial side effects
+comment,0,0,q,,1,,fingerprints and hybrid snapshots
+run,0,0,q,st.setfingerprint`f1;.tst.f:1;st.setfingerprint`f2,1,,
+true,0,0,q,(enlist`.tst.f)~exec name from st.lastchanges[] where ns=`.tst,1,,fingerprints show what changed
+run,0,0,q,.tst.f:2,1,,
+true,0,0,q,(enlist`.tst.f)~exec name from st.sincelast[] where change=`changed,1,,a fingerprint compares against the live state
+run,0,0,q,fs:st.fingerprint st.getstate[];.tst.g:1,1,,
+true,0,0,q,fs`fp,1,,fingerprint marks the state
+true,0,0,q,(enlist`.tst.g)~exec name from st.diff[fs;st.getstate[]] where ns=`.tst,1,,diff compares a fingerprint with a state
+run,0,0,q,"fsf:hsym`$""/tmp/statetest"",string .z.i;fsf set fs",1,,
+run,0,0,q,st.addstate[`disk;get fsf],1,,
+true,0,0,q,(enlist`.tst.g)~exec name from st.diff[st.getstate[];get fsf] where ns=`.tst,1,,a fingerprint survives a round trip to disk
+true,0,0,q,`disk in st.statenames[],1,,addstate saves a state
+fail,0,0,q,st.addstate[`bad;1 2 3],1,,...and refuses something that is not a state
+run,0,0,q,.tst.small:`k1`k2!1 2;.tst.big:([]a:til 5000;b:5000?10f);st.configure enlist[`valuelimit]!enlist 4096,1,,
+run,0,0,q,hs1:st.snapshot st.getstate[],1,,
+true,0,0,q,`hybrid~hs1`mode,1,,snapshot sets hybrid mode
+true,0,0,q,`.tst.big in hs1`fpvars,1,,large values are fingerprinted in hybrid snapshots
+true,0,0,q,not `.tst.small in hs1`fpvars,1,,small values are kept detached in hybrid snapshots
+run,0,0,q,.tst.small[`k1]:99;`.tst.big insert (5000;1.5),1,,
+run,0,0,q,hr:st.explain st.diff[hs1;st.snapshot st.getstate[]],1,,
+true,0,0,q,"1~count select from hr where name=`.tst.small,detail like ""*k1: 1 -> 99*""",1,,hybrid diff explains dict key changes with values
+true,0,0,q,"1~count select from hr where name=`.tst.big,detail like ""*5000 -> 5001*""",1,,hybrid diff explains large table row deltas via fingerprint
+run,0,0,q,st.configure enlist[`valuelimit]!enlist 65536,1,,
+comment,0,0,q,,1,,structured diffs (explain and dictdiff)
+run,0,0,q,dd:st.dictdiff[`a`b`c!1 2 3;`b`c`d!99 3 4],1,,
+true,0,0,q,`a`d`b~dd`keycol,1,,dictdiff reports removed added and changed keys
+run,0,0,q,.tst.fn:{[x] x+1};st.setstate`fn1;.tst.fn:{[x] x*2};st.setstate`fn2,1,,
+run,0,0,q,fnr:st.explain st.comparestate[`fn1;`fn2],1,,
+true,0,0,q,"""{[x] x+1} -> {[x] x*2}""~first exec detail from fnr where name=`.tst.fn",1,,explain shows function source diff
+comment,0,0,q,,1,,checkpoints history changelog and retention
+run,0,0,q,st.clearchangelog[];st.configure enlist[`maxstates]!enlist 4,1,,
+run,0,0,q,.tst.hist:1;c1:st.checkpointsnap`cp1;.tst.hist:2;c2:st.checkpointsnap`cp2;.tst.hist:3;c3:st.checkpointsnap`cp3;.tst.hist:4;c4:st.checkpointsnap`cp4;.tst.hist:5;c5:st.checkpointsnap`cp5,1,,
+true,0,0,q,4=count st.statenames[],1,,maxstates caps the number of saved states
+true,0,0,q,`cp2`cp3`cp4`cp5~st.statenames[],1,,oldest states are evicted first
+true,0,0,q,4=count st.snapshots[],1,,snapshots returns metadata table for saved states
+true,0,0,q,all `name`ts`mode`nvars`nns`dur in cols st.snapshots[],1,,snapshots has expected metadata columns
+run,0,0,q,hh:st.history`.tst.hist,1,,
+true,0,0,q,3=count hh,1,,history tracks a variable across saved states
+true,0,0,q,`cp3`cp4`cp5~hh`snap,1,,...in chronological order
+true,0,0,q,0<count select from st.changelog[] where name=`.tst.hist,1,,checkpoints append to changelog
+run,0,0,q,st.configure enlist[`maxstates]!enlist 0N,1,,
+run,0,0,q,st.clearchangelog[];st.checkpoint`lt1;`.tst.big insert (5001;2.5);st.checkpoint`lt2,1,,
+true,0,0,q,1~count select from st.changelog[] where name=`.tst.big,1,,a full checkpoint logs a changed large table
+true,0,0,q,`md5 in key first exec after from st.changelog[] where name=`.tst.big,1,,...as a fingerprint, so the changelog holds no reference to it
+true,0,0,q,"""rows: 5001 -> 5002 (+1)""~first exec detail from st.changelog[] where name=`.tst.big",1,,...with the detail worked out from the full values
+comment,0,0,q,,1,,IPC audit hooks
+run,0,0,q,audcb:0;st.clearchangelog[];st.watch`.tst,1,,
+run,0,0,q,st.audit`handlers`mode`onchange!(`pg;`hybrid;{[rows] audcb+:count rows}),1,,
+true,0,0,q,(enlist`pg)~st.auditing[],1,,audit activates pg hook
+run,0,0,q,".z.pg"".tst.hist""",1,,
+true,0,0,q,0=audcb,1,,read-only IPC query does not fire audit callback
+run,0,0,q,".z.pg"".tst.ipcvar:777""",1,,
+true,0,0,q,1=audcb,1,,mutating IPC query fires audit callback
+true,0,0,q,1~count select from st.changelog[] where name=`.tst.ipcvar,snap=`ipc.pg,1,,IPC mutation is recorded in changelog with snap ipc.pg
+fail,0,0,q,".z.pg"".tst.ipcerr:1;'`kaboom""",1,,IPC error is still re-thrown
+true,0,0,q,1~count select from st.changelog[] where name=`.tst.ipcerr,1,,...after logging partial mutation
+run,0,0,q,.z.pg(set;`.tst.fq;1),1,,
+true,0,0,q,"""(set;`.tst.fq;1)""~first exec query from st.changelog[] where name=`.tst.fq",1,,a functional query on a built-in is logged with its name
+run,0,0,q,st.checkpointsnap`ab0;.z.pg".tst.dbl:1";.tst.tmr:1;ab:st.checkpointsnap`ab1,1,,
+true,0,0,q,not `.tst.dbl in ab`name,1,,a checkpoint does not log again a change audit has logged
+true,0,0,q,`.tst.tmr in ab`name,1,,...but still logs a change made outside an audited query
+true,0,0,q,1~count select from st.changelog[] where name=`.tst.dbl,1,,...so the changelog has the audited change once
+run,0,0,q,".z.pg"".tst.dbl:2;delete tmr from `.tst"";ab:st.checkpointsnap`ab2",1,,
+true,0,0,q,0=count ab,1,,changes and removals over IPC are both folded into the checkpoint baseline
+run,0,0,q,st.unaudit[];st.unwatch st.watched[],1,,
+true,0,0,q,0=count st.auditing[],1,,unaudit clears active hooks
+true,0,0,q,not `pg in key .z,1,,unaudit removes hook when no original handler existed
+run,0,0,q,st.audit`pg;.z.pg:{[x] value x};st.unaudit[],1,,
+true,0,0,q,{[x] value x}~.z.pg,1,,unaudit leaves alone a handler replaced since audit
+run,0,0,q,delete pg from `.z,1,,
+fail,0,0,q,st.audit`ws,1,,audit refuses a handler the process does not define
+fail,0,0,q,st.audit`pw,1,,...and one it cannot wrap
+comment,0,0,q,,1,,extra process state persistence and export
+run,0,0,q,st.configure`captureenv`capturehandles`capturememlimit!(`QPATH;1b;1b),1,,
+run,0,0,q,sx:st.getstate[],1,,
+true,0,0,q,`env.QPATH in key sx`env,1,,captureenv captures configured env vars
+true,0,0,q,"(`$""\\w"")in key sx`sys",1,,capturememlimit captures workspace limit
+run,0,0,q,st.configure`captureenv`capturehandles`capturememlimit!(0#`;0b;0b),1,,
+run,0,0,q,"sf2:st.savestate[""/tmp/statetest2_"",string .z.i;`cp5]",1,,
+run,0,0,q,st.loadstate[sf2;`cp5loaded],1,,
+true,0,0,q,`cp5loaded in st.statenames[],1,,savestate and loadstate round-trip a state
+true,0,0,q,0=count st.comparestate[`cp5;`cp5loaded],1,,loaded state matches saved state
+true,0,0,q,10h=type st.tojson hr,1,,tojson serialises a report to JSON string
+true,0,0,q,0<count st.tocsv hr,1,,tocsv serialises a report to CSV lines
+true,0,0,q,"10h=type st.tojson st.comparestate[`cp5;`cp5loaded]",1,,tojson handles empty reports
+true,0,0,q,"1=count st.tocsv st.comparestate[`cp5;`cp5loaded]",1,,tocsv handles empty reports
+comment,0,0,q,,1,,config validation
+fail,0,0,q,st.configure enlist[`nosuch]!enlist 1,1,,configure rejects unknown keys
+fail,0,0,q,st.configure 1 2 3,1,,configure rejects non-dicts
+after,0,0,q,"hdel fsf;hdel sf2;delete tstv,r,l,s0,sw,snk,ta,vhits,vsrc,vv,vdef,ve,w,we,fs,fsf,sf2,hs1,hr,dd,fnr,c1,c2,c3,c4,c5,hh,audcb,sx,ab from `.;delete x,y,z,w,f,g,nullkey,partial,small,big,fn,hist,ipcvar,ipcerr,fq,dbl from `.tst",1,,tidy up
